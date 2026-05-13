@@ -2,7 +2,10 @@ import { Command } from "commander";
 import { CURRENT_SCHEMA_VERSION } from "./domain/schema.js";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient } from "./engine/client.js";
+import { dossierMarkdown, taskListCsv } from "./export/exporters.js";
 import { buildSampleWorld } from "./fixtures/sampleWorld.js";
+import { PlanningRepository } from "./storage/repository.js";
+import { seedWorldFromTemplate, type TemplateId } from "./templates/templates.js";
 
 const program = new Command();
 
@@ -47,5 +50,72 @@ program.command("validate-sample").description("Validate the bundled sparse samp
   process.stdout.write(JSON.stringify(validation, null, 2) + "\n");
   if (!validation.ok) process.exitCode = 1;
 });
+
+program
+  .command("init-sample")
+  .description("Persist the bundled sample PlanningWorld into local SQLite.")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const world = buildSampleWorld();
+      repo.saveNewWorld(world);
+      process.stdout.write(`${world.case.id}\n`);
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("new")
+  .description("Seed a sparse plan from a template.")
+  .requiredOption("--goal <goal>", "desired outcome")
+  .option("--template <id>", "business_launch | skill_acquisition | decision_evaluation", "business_launch")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { goal: string; template: TemplateId; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const world = seedWorldFromTemplate(options.template, options.goal);
+      repo.saveNewWorld(world);
+      process.stdout.write(`${world.case.id}\n`);
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("export")
+  .description("Export a case as json, markdown, or task csv.")
+  .requiredOption("--case <id>", "case id")
+  .option("--format <format>", "json | markdown | tasks-csv", "json")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { case: string; format: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const world = repo.getWorld(options.case);
+      if (!world) throw new Error(`case not found: ${options.case}`);
+      if (options.format === "markdown") process.stdout.write(dossierMarkdown(world));
+      else if (options.format === "tasks-csv") process.stdout.write(taskListCsv(world) + "\n");
+      else process.stdout.write(repo.exportWorld(options.case) + "\n");
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("restore")
+  .description("Restore a prior plan version by creating a new current version.")
+  .requiredOption("--case <id>", "case id")
+  .requiredOption("--version <id>", "version id")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { case: string; version: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const world = repo.restoreVersion(options.case, options.version, { actorId: "local-user", actorType: "user", source: "cli" });
+      process.stdout.write(`${world.planVersions.at(-1)?.id}\n`);
+    } finally {
+      repo.close();
+    }
+  });
 
 program.parseAsync();
