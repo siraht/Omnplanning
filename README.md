@@ -14,6 +14,18 @@ Run:
 
 ```bash
 npm install
+python3 -m venv .venv
+.venv/bin/pip install -r engine/requirements.txt
 npm run verify
 npm run cli -- smoke
 ```
+
+Useful local commands:
+
+```bash
+npm run cli -- init-sample
+npm run cli -- export --case case-001 --format markdown
+npm run dev:api
+```
+
+The API listens on `http://localhost:5175` by default. Mutating endpoints require `idempotency-key`, `x-actor-id`, and `x-actor-source` metadata.

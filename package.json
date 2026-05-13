@@ -12,7 +12,7 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc",
-    "verify": "npm run check && npm test && npm run cli -- smoke"
+    "verify": "npm run check && npm test && npm run build && npm run cli -- smoke"
   },
   "dependencies": {
     "better-sqlite3": "^12.5.0",
