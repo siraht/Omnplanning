@@ -12,7 +12,7 @@ Core intent:
 - Omnplanning answers: "Given a desired future, what paths, decisions, evidence, and adaptive actions best move me there?"
 - The connection is not a hard Omndiction runtime dependency in v1. It is spec-informed: ScenarioOS concepts shape the ontology, route scoring, evidence ledger, uncertainty labels, and calibration design.
 - AI is the translator/interviewer/compiler, not the sole planner. Deterministic code owns schemas, validation, scoring, simulation, ledgers, and repeatable updates.
-- Probabilities are always conditional on a horizon, policy/intervention, model class, assumptions, and evidence. Route outcome probabilities are not treated as mutually exclusive unless the scenario contract says they are.
+- Probabilities are always conditional on a horizon, policy/intervention, model class, assumptions, and evidence. Route outcome probabilities are conditional on different policies and are not normalized against each other; only explicit route-choice weights can form a mutually exclusive choice distribution.
 
 ## Architecture
 
@@ -20,7 +20,7 @@ Use a TypeScript app plus Python engine.
 
 - TypeScript/React: AI interview workspace, dossier, dashboard, route portfolio, evidence ledger, decision journal, reinterview queue, API orchestration.
 - Python engine: Monte Carlo simulation, constraint solving, route/risk/evidence scoring, probabilistic modeling, future causal/Omndiction integration.
-- Local-first storage: SQLite first behind a repository boundary; optional local Postgres-compatible storage later. Keep immutable ledgers separate from mutable read models. Design encryption hooks from the start, and do not position sensitive-domain use as production-ready until at-rest encryption exists.
+- Local-first storage: SQLite first behind a repository boundary; optional local Postgres-compatible storage later. Keep immutable ledgers separate from mutable read models. Design encryption, retention, export, deletion, and access-control hooks from the start, and do not position sensitive-domain use as production-ready until these controls exist.
 - Current Omnplanning app: mine useful concepts, tests, and CLI/API ideas, then replace with v2 architecture rather than incremental refactor.
 
 Primary system object: `PlanningWorld`.
@@ -43,7 +43,7 @@ Add these public model contracts first.
 - `PlanningCase`
   - id, createdAt, updatedAt, userGoal, horizon, domainTags, privacyTags, status.
 - `PlanningWorld`
-  - case metadata, ontology graph, compiled scenario spec, routes, tasks, decisions, evidence, ledgers, computation runs.
+  - case metadata, domain safety profile, utility preferences, ontology graph, compiled scenario spec, routes, tasks, decisions, evidence, ledgers, computation runs.
 - `OutcomeContract`
   - target outcome, success criteria, non-goals, resolution rule, maintenance condition, minimum acceptable result.
 - `CurrentReality`
@@ -54,9 +54,9 @@ Add these public model contracts first.
   - event definition, horizon, policy/intervention context, model/assumption set, evidence basis, probability or credal range, prior/source type, calibration scope, uncertainty status, semantics.
 - `PlanGraph`
   - typed nodes: outcome, state, gap, variable, resource, constraint, action, task, milestone, route, scenario, evidence, decision, risk, metric.
-  - typed edges: requires, enables, blocks, measures, updates, causes, assumes, constrains, resolves, alternatives_to.
+  - typed edges: requires, enables, blocks, measures, updates, causes, assumes, constrains, resolves, alternatives_to; causal edges require temporal direction and identifiability status.
 - `RouteScenario`
-  - route id, path narrative, intervention policy, outcome probability assessment under that policy, optional route-selection weight, expected utility, downside exposure, regret, robustness, value of information, leading indicators, decision triggers.
+  - route id, path narrative, intervention policy, outcome probability assessment under that policy, optional route-choice weight, optional portfolio allocation weight, expected utility with unit/scale, downside exposure, regret, robustness, value of information, leading indicators, decision triggers.
 - `ScenarioSpec`
   - Omndiction-compatible planning scenario: query type, reference policy, intervention policies, variables, scenario events, resolution/scoring contract.
 - `EvidenceRecord`
@@ -83,6 +83,8 @@ Public API endpoints:
 - `GET /api/cases/:id/reinterview`
 - `GET /api/cases/:id/ledger`
 
+All mutating endpoints must carry a case id, actor/source, and idempotency key so evidence and replan writes are auditable and retry-safe.
+
 ## Implementation Plan
 
 ### 1. Mine Current Omnplanning Prototype
@@ -92,7 +94,7 @@ Read and preserve the strongest current ideas:
 - Backwards phases, route scenarios, ScenarioSpec, probability summary, evidence updates, forecast, calibration, route portfolio, decision gate, commitment ladder, stop-loss, dashboard exports.
 - Treat current TypeScript modules as prototype/reference, not final architecture.
 - Create a migration note mapping old concepts to new `PlanningWorld` objects.
-- Explicitly fix inherited probability ambiguity: normalized route-choice weights, route success probabilities, and scenario event probabilities must become separate fields.
+- Explicitly fix inherited probability ambiguity: normalized route-choice weights, route success probabilities, portfolio allocation weights, and scenario event probabilities must become separate fields.
 
 Deliverable: `docs/omnplanning-v2-architecture.md` plus type mapping from current `PlanResult` to new ontology.
 
@@ -111,8 +113,10 @@ Validation rules:
 - Every route must map to an outcome contract.
 - Every probability must declare the event being estimated, horizon, policy/intervention context, model/assumption set, evidence basis, and calibration/uncertainty status.
 - Every task must support at least one route, risk control, evidence need, or maintenance objective.
-- Every scenario must declare partitioned, overlapping, or ranked/qualitative semantics; partitioned means mutually exclusive and collectively exhaustive, and only partitioned scenario probabilities may be normalized or summed to 1.
-- Route success probabilities and route-selection weights must be stored and displayed separately.
+- Every scenario must declare partitioned, overlapping, or ranked/qualitative semantics; partitioned means mutually exclusive and collectively exhaustive, and partitioned scenario probabilities must sum to 1 within a declared tolerance.
+- Route success probabilities, route-choice weights, and portfolio allocation weights must be stored and displayed separately.
+- Portfolio allocation weights are resource shares, not probabilities.
+- Calibration claims must state reference class, comparable-history count, horizon, and policy context; otherwise the status is insufficient history.
 - Causal claims must declare identifiability status; non-identifiable effects can be simulated only as assumption-driven scenarios.
 - Sensitive-domain cases must include a `DomainSafetyProfile` before recommendations are generated.
 - Every recommendation must cite the assumptions, evidence, utility terms, and tradeoff weights that support it.
@@ -145,9 +149,9 @@ Do not average incompatible outputs into fake precision. The ensemble reconciles
 Required v1 methods:
 
 - Route/risk/evidence scoring.
-- Monte Carlo simulation for timing, capacity, downside, and outcome bands, using explicit input distributions and fixed seeds for reproducibility.
+- Monte Carlo simulation for timing, capacity, downside, and outcome bands, using explicit input distributions and recorded seeds; tests use fixed seeds for reproducibility.
 - Constraint/solver pass for schedule, dependency, capacity, and hard constraints.
-- Decision analysis for expected utility, regret, reversibility, value of information.
+- Decision analysis for expected utility, regret, reversibility, risk constraints, multi-objective tradeoffs, and value of information.
 - Symbolic graph checks for missing dependencies, unsupported tasks, unresolved blockers, circular assumptions.
 - Model diagnostic pass that widens uncertainty or fails closed when inputs, assumptions, or solver/model checks are inadequate.
 - Advisory AI critique pass to identify incoherence, missing perspectives, and weak assumptions.
@@ -185,7 +189,7 @@ Dashboard views:
 - Current recommended route or portfolio posture.
 - Next actions.
 - Blockers.
-- Route outcome probabilities, route-selection weights, and uncertainty labels.
+- Route outcome probabilities, route-choice weights, portfolio allocation weights, and uncertainty labels.
 - Evidence queue.
 - Reinterview queue.
 - Decision journal.
@@ -216,8 +220,8 @@ On evidence arrival:
 
 - Attach the evidence to affected variables/routes.
 - Apply a declared likelihood/update rule when one exists; otherwise mark the evidence as review-needed instead of inventing a posterior update.
-- Re-run computation ensemble.
-- Produce proposed plan changes.
+- Re-run the computation ensemble when affected model state changes; otherwise update review queues and audit state without pretending the evidence changed beliefs.
+- Produce proposed plan changes only when a model update, constraint violation, or explicit review finding supports them.
 - Queue reinterview prompts for missing or ambiguous evidence.
 - Preserve prior state, resulting state if updated, update rule, and warnings in the immutable ledger.
 - Require user approval for commits, pivots, irreversible changes, or major task rewrites.
@@ -255,7 +259,7 @@ First screen is the AI interview workspace.
 - User can switch between Adaptive and Deep interview.
 - After enough context, generate dossier/dashboard.
 - User can continue answering questions, uploading evidence, or approving proposed replans.
-- The system should remain useful as decision support in sensitive domains, while clearly labeling uncertainty, assumptions, escalation needs, blocked recommendation classes, and non-professional status for medical, legal, financial, safety, and similar decisions.
+- The system can support sensitive-domain planning only as bounded decision support, while clearly labeling uncertainty, assumptions, escalation needs, blocked recommendation classes, and non-professional status for medical, legal, financial, safety, and similar decisions.
 
 ## Test Plan
 
@@ -265,9 +269,10 @@ Schema tests:
 - Sparse plans preserve unknowns.
 - Route outcome probabilities require evidence basis and uncertainty/calibration label.
 - Probability records require event definition, conditioning context, and semantics.
-- Route success probability and route-selection weight cannot occupy the same field.
+- Route success probability, route-choice weight, and portfolio allocation weight cannot occupy the same field.
+- Calibration claims require reference class, sample count, horizon, and policy context.
 - Scenarios require resolution/scoring semantics.
-- Overlapping scenario probabilities are not normalized as a partition.
+- Partitioned scenario probabilities sum to 1 within tolerance; overlapping scenario probabilities are never normalized as a partition.
 - Causal-effect recommendations fail validation when identifiability status is missing.
 - Sensitive-domain plans require a `DomainSafetyProfile`.
 - Decision records require utility terms, units/normalization, and user-stated or default tradeoff weights.
@@ -276,14 +281,14 @@ Schema tests:
 
 Interview tests:
 
-- Minimal interview asks only high-impact missing questions.
+- Minimal interview asks only high-impact missing questions until minimum ontology and decision-quality gates pass.
 - Deep interview covers all ontology layers.
 - Contradictory answers create clarification prompts.
 - Sensitive-domain plans remain decision-support only and include uncertainty labels, assumptions, blocked recommendation classes, and escalation boundaries.
 
 Computation tests:
 
-- Monte Carlo outputs stable quantiles with fixed seed.
+- Monte Carlo outputs stable quantiles with fixed test seed and records run seeds.
 - Monte Carlo reports input distributions and sensitivity to dominant priors/assumptions.
 - Solver respects hard constraints before utility ranking.
 - Route scoring changes when relevant evidence with a declared update rule arrives.
@@ -309,7 +314,7 @@ Acceptance criteria:
 - The same plan can be viewed as dossier, dashboard, route portfolio, evidence ledger, decision journal, and reinterview queue.
 - Evidence updates either change route beliefs through declared update rules or queue review prompts without overwriting history.
 - The tool can explain why the current route or portfolio posture is recommended and what would change it.
-- The tool can explain whether displayed probabilities are outcome probabilities, event probabilities, or route-selection weights.
+- The tool can explain whether displayed numbers are outcome probabilities, event probabilities, route-choice weights, or portfolio allocation weights.
 - Current Omnplanning functionality is either migrated, intentionally replaced, or documented as out of scope.
 
 ## Assumptions And Defaults
