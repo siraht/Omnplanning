@@ -1,0 +1,35 @@
+{
+  "name": "omnplanning-v2",
+  "version": "0.1.0",
+  "description": "Local-first backwards-planning engine with explicit probability semantics.",
+  "type": "module",
+  "bin": {
+    "omnplan-v2": "./dist/cli.js"
+  },
+  "scripts": {
+    "cli": "tsx src/cli.ts",
+    "dev:api": "tsx src/server.ts",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc",
+    "verify": "npm run check && npm test && npm run cli -- smoke"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.5.0",
+    "commander": "^14.0.2",
+    "express": "^5.2.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.10.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.15"
+  },
+  "engines": {
+    "node": ">=24",
+    "python": ">=3.11"
+  }
+}
