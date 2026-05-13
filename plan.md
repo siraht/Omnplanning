@@ -4,7 +4,7 @@
 
 Build a new local-first Omnplanning v2 that is adjacent to Omndiction, uses `/home/travis/Projects/Omndiction/pro55synthesis_v4.md` as design doctrine, and is intended to replace the current Omnplanning prototype after mining it for useful primitives.
 
-The product is a universal backwards-planning system for serious solo operators. It starts with an AI interview workspace, compiles messy human goals into a formal planning ontology, runs multiple deterministic and probabilistic planning methods concurrently, then outputs a living plan dossier plus execution dashboard.
+The product is a universal backwards-planning system for serious solo operators. It starts with an AI interview workspace, compiles messy human goals into a formal planning ontology, runs deterministic and probabilistic planning methods under explicit contracts, then produces a living plan dossier plus execution dashboard.
 
 Core intent:
 
@@ -12,6 +12,7 @@ Core intent:
 - Omnplanning answers: "Given a desired future, what paths, decisions, evidence, and adaptive actions best move me there?"
 - The connection is not a hard Omndiction runtime dependency in v1. It is spec-informed: ScenarioOS concepts shape the ontology, route scoring, evidence ledger, uncertainty labels, and calibration design.
 - AI is the translator/interviewer/compiler, not the sole planner. Deterministic code owns schemas, validation, scoring, simulation, ledgers, and repeatable updates.
+- Probabilities are always conditional on a horizon, policy/intervention, model class, assumptions, and evidence. Route probabilities are not treated as mutually exclusive unless the scenario contract says they are.
 
 ## Architecture
 
@@ -19,7 +20,7 @@ Use a TypeScript app plus Python engine.
 
 - TypeScript/React: AI interview workspace, dossier, dashboard, route portfolio, evidence ledger, decision journal, reinterview queue, API orchestration.
 - Python engine: Monte Carlo simulation, constraint solving, route/risk/evidence scoring, probabilistic modeling, future causal/Omndiction integration.
-- Local-first storage: SQLite or local Postgres-compatible abstraction, encrypted data directory later.
+- Local-first storage: SQLite first behind a repository boundary; optional local Postgres-compatible storage later. Keep immutable ledgers separate from mutable read models, with encrypted data directory support later.
 - Current Omnplanning app: mine useful concepts, tests, and CLI/API ideas, then replace with v2 architecture rather than incremental refactor.
 
 Primary system object: `PlanningWorld`.
@@ -27,7 +28,7 @@ Primary system object: `PlanningWorld`.
 `PlanningWorld` is not centered on only outcomes, routes, or decisions. It is a multi-view ontology. Each interface is a projection over the same model:
 
 - Outcome-state view: desired destination, current reality, gap, preconditions, success criteria.
-- Route view: alternative paths, policies, assumptions, evidence, probability, utility, downside, regret.
+- Route view: alternative paths, policies, assumptions, evidence, probability assessments, utility, downside, regret.
 - Decision view: decision points, options, constraints, reversibility, triggers, approvals.
 - Execution view: tasks, dependencies, schedule, capacity, blockers, next actions.
 - Evidence view: observations, files, metrics, provenance, confidence, missing evidence.
@@ -47,15 +48,17 @@ Add these public model contracts first.
   - target outcome, success criteria, non-goals, resolution rule, maintenance condition, minimum acceptable result.
 - `CurrentReality`
   - baseline state, resources, constraints, stakeholders, known facts, unknowns, stale assumptions.
+- `ProbabilityAssessment`
+  - event definition, horizon, policy/intervention context, model/assumption set, evidence basis, probability or credal range, calibration status, semantics.
 - `PlanGraph`
   - typed nodes: outcome, state, gap, variable, resource, constraint, action, task, milestone, route, scenario, evidence, decision, risk, metric.
   - typed edges: requires, enables, blocks, measures, updates, causes, assumes, constrains, resolves, alternatives_to.
 - `RouteScenario`
-  - route id, path narrative, intervention policy, probability, confidence band, expected utility, downside exposure, regret, robustness, value of information, leading indicators, decision triggers.
+  - route id, path narrative, intervention policy, outcome probability assessment under that policy, optional route-selection weight, expected utility, downside exposure, regret, robustness, value of information, leading indicators, decision triggers.
 - `ScenarioSpec`
   - Omndiction-compatible planning scenario: query type, reference policy, intervention policies, variables, scenario events, resolution/scoring contract.
 - `EvidenceRecord`
-  - source type, observation, metric/file/task event, timestamp, provenance, affected variables/routes, strength, direction, reliability, freshness.
+  - source type, observation, metric/file/task event, timestamp, provenance, affected variables/routes, strength, direction, reliability, freshness, update rule or review status.
 - `DecisionRecord`
   - decision point, options, chosen option, rejected options, rationale, assumptions, trigger, reversibility, approval state.
 - `ReinterviewPrompt`
@@ -87,6 +90,7 @@ Read and preserve the strongest current ideas:
 - Backwards phases, route scenarios, ScenarioSpec, probability summary, evidence updates, forecast, calibration, route portfolio, decision gate, commitment ladder, stop-loss, dashboard exports.
 - Treat current TypeScript modules as prototype/reference, not final architecture.
 - Create a migration note mapping old concepts to new `PlanningWorld` objects.
+- Explicitly fix inherited probability ambiguity: normalized route-choice weights, route success probabilities, and scenario event probabilities must become separate fields.
 
 Deliverable: `docs/omnplanning-v2-architecture.md` plus type mapping from current `PlanResult` to new ontology.
 
@@ -103,9 +107,10 @@ Implement schema-first.
 Validation rules:
 
 - Every route must map to an outcome contract.
-- Every probability must declare evidence basis and confidence status.
+- Every probability must declare the event being estimated, horizon, policy/intervention context, model/assumption set, evidence basis, and calibration/confidence status.
 - Every task must support at least one route, risk control, evidence need, or maintenance objective.
-- Every scenario must declare partitioned, overlapping, or qualitative semantics.
+- Every scenario must declare partitioned, overlapping, or ranked/qualitative semantics; only partitioned scenario probabilities may be normalized or summed to 1.
+- Route success probabilities and route-selection weights must be stored and displayed separately.
 - Every recommendation must cite the assumptions and evidence that support it.
 
 ### 3. Build AI Interview Workspace
@@ -120,7 +125,8 @@ AI responsibilities:
 - Parse goal and context.
 - Identify missing high-impact fields.
 - Convert answers into structured ontology updates.
-- Translate qualitative scenarios into calculable variables and assumptions.
+- Translate qualitative scenarios into calculable variables and assumptions without fabricating numeric priors.
+- Propose quantitative priors only when they are tagged as data-estimated, user-elicited, expert-elicited, or heuristic.
 - Generate reinterview prompts when evidence is missing, stale, contradictory, or decision-relevant.
 - Explain assumptions and uncertainty.
 
@@ -130,18 +136,21 @@ AI must not silently finalize probabilities, causal claims, or irreversible reco
 
 Run multiple methods concurrently and synthesize them into one integrated answer.
 
+Do not average incompatible outputs into fake precision. The ensemble reconciles methods by query type, probability semantics, shared assumptions, and decision rule; disagreement is an output, not a defect to hide.
+
 Required v1 methods:
 
 - Route/risk/evidence scoring.
-- Monte Carlo simulation for timing, capacity, downside, outcome bands.
+- Monte Carlo simulation for timing, capacity, downside, and outcome bands, using explicit input distributions and fixed seeds for reproducibility.
 - Constraint/solver pass for schedule, dependency, capacity, and hard constraints.
 - Decision analysis for expected utility, regret, reversibility, value of information.
 - Symbolic graph checks for missing dependencies, unsupported tasks, unresolved blockers, circular assumptions.
-- AI critique pass to identify incoherence, missing perspectives, and weak assumptions.
+- Advisory AI critique pass to identify incoherence, missing perspectives, and weak assumptions.
 
 The final output should show:
 
 - Integrated recommendation.
+- Decision rule and tradeoff weights used.
 - Method agreement/disagreement.
 - Confidence status.
 - Top assumptions.
@@ -170,7 +179,7 @@ Dashboard views:
 - Current best route.
 - Next actions.
 - Blockers.
-- Route probabilities and uncertainty labels.
+- Route outcome probabilities, route-selection weights, and uncertainty labels.
 - Evidence queue.
 - Reinterview queue.
 - Decision journal.
@@ -199,11 +208,12 @@ Design integration seams now:
 
 On evidence arrival:
 
-- Update affected variables/routes.
+- Attach the evidence to affected variables/routes.
+- Apply a declared likelihood/update rule when one exists; otherwise mark the evidence as review-needed instead of inventing a posterior update.
 - Re-run computation ensemble.
 - Produce proposed plan changes.
 - Queue reinterview prompts for missing or ambiguous evidence.
-- Preserve old state in immutable ledger.
+- Preserve prior state, posterior state, update rule, and warnings in the immutable ledger.
 - Require user approval for commits, pivots, irreversible changes, or major task rewrites.
 
 ### 7. Omndiction Integration Path
@@ -213,8 +223,9 @@ V1:
 - Load Omndiction synthesis document.
 - Extract/encode ScenarioOS doctrine into local configuration:
   - scenario semantics
-  - probability labels
+  - probability labels, conditioning, and partition/overlap rules
   - causal caution
+  - identifiability gates before causal claims
   - evidence/update loop
   - calibration/resolution rules
   - decision metrics
@@ -238,7 +249,7 @@ First screen is the AI interview workspace.
 - User can switch between Adaptive and Deep interview.
 - After enough context, generate dossier/dashboard.
 - User can continue answering questions, uploading evidence, or approving proposed replans.
-- The system should be fully useful for sensitive domains, while clearly labeling uncertainty, assumptions, and non-professional decision-support status.
+- The system should remain useful as decision support in sensitive domains, while clearly labeling uncertainty, assumptions, escalation needs, and non-professional status for medical, legal, financial, safety, and similar decisions.
 
 ## Test Plan
 
@@ -246,9 +257,13 @@ Schema tests:
 
 - Invalid plans fail closed.
 - Sparse plans preserve unknowns.
-- Route probabilities require evidence basis and confidence label.
+- Route outcome probabilities require evidence basis and confidence label.
+- Probability records require event definition, conditioning context, and semantics.
+- Route success probability and route-selection weight cannot occupy the same field.
 - Scenarios require resolution/scoring semantics.
+- Overlapping scenario probabilities are not normalized as a partition.
 - Evidence records require provenance and affected targets.
+- Evidence records without update rules create review-needed prompts instead of posterior deltas.
 
 Interview tests:
 
@@ -260,10 +275,12 @@ Interview tests:
 Computation tests:
 
 - Monte Carlo outputs stable quantiles with fixed seed.
+- Monte Carlo reports input distributions and sensitivity to dominant priors/assumptions.
 - Solver respects hard constraints before utility ranking.
-- Route scoring changes when evidence updates.
+- Route scoring changes when relevant evidence with a declared update rule arrives.
 - Value-of-information ranking prioritizes evidence that can change decisions.
 - Method disagreement is surfaced, not hidden.
+- Incompatible method outputs are not averaged into a precise-looking recommendation.
 
 End-to-end scenarios:
 
@@ -280,8 +297,9 @@ Acceptance criteria:
 - A user can create a plan from sparse input using Adaptive mode.
 - A user can create a more aligned plan using Deep mode.
 - The same plan can be viewed as dossier, dashboard, route portfolio, evidence ledger, decision journal, and reinterview queue.
-- Evidence updates change route beliefs and propose replans without overwriting history.
+- Evidence updates either change route beliefs through declared update rules or queue review prompts without overwriting history.
 - The tool can explain why the current path is recommended and what would change it.
+- The tool can explain whether displayed probabilities are outcome probabilities, event probabilities, or route-selection weights.
 - Current Omnplanning functionality is either migrated, intentionally replaced, or documented as out of scope.
 
 ## Assumptions And Defaults
@@ -293,7 +311,7 @@ Acceptance criteria:
 - Sparse evidence still produces provisional outputs, but with confidence labels and reinterview prompts.
 - Replanning recommends changes; the user approves major plan updates.
 - Omndiction integration begins spec-informed and becomes runtime-based later.
-- Reference anchors: current Omndiction plan at `/home/travis/Projects/Omndiction/pro55synthesis_v4.md`, current Omnplanning prototype at `/home/travis/Projects/Omnplanning`, recent work on LLM/HTN planning, planning under uncertainty, and agent memory/evidence systems:
-  - https://arxiv.org/abs/2605.07707
-  - https://arxiv.org/abs/2510.18442
-  - https://arxiv.org/abs/2603.07670
+- Reference anchors: current Omndiction synthesis document at `/home/travis/Projects/Omndiction/pro55synthesis_v4.md`, current Omnplanning prototype at `/home/travis/Projects/Omnplanning`, and recent research pointers verified on 2026-05-13 for design context rather than direct product requirements:
+  - https://arxiv.org/abs/2605.07707 - "Hierarchical Task Network Planning with LLM-Generated Heuristics" for HTN heuristic inspiration.
+  - https://arxiv.org/abs/2510.18442 - "PlanU: Large Language Model Reasoning through Planning under Uncertainty" for LLM planning under stochastic environment uncertainty.
+  - https://arxiv.org/abs/2603.07670 - "Memory for Autonomous LLM Agents:Mechanisms, Evaluation, and Emerging Frontiers" for evidence/memory design context.
