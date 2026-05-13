@@ -114,7 +114,7 @@ export class PlanningRepository {
     if (!validation.ok) throw new Error(`invalid restored PlanningWorld: ${validation.errors.join("; ")}`);
     const tx = this.db.transaction(() => {
       this.appendLedger({
-        id: crypto.randomUUID(),
+        id: randomUUID(),
         caseId,
         eventType: "version_restored",
         actorSource,
@@ -132,6 +132,25 @@ export class PlanningRepository {
     const world = this.getWorld(caseId);
     if (!world) throw new Error(`case not found: ${caseId}`);
     return JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION, exportedAt: new Date().toISOString(), world }, null, 2);
+  }
+
+  listLedger(caseId: string): Array<Record<string, unknown>> {
+    const rows = this.db
+      .prepare("SELECT sequence, id, event_type, actor_source_json, payload_json, payload_hash, created_at FROM ledger_entries WHERE case_id = ? ORDER BY sequence ASC")
+      .all(caseId) as Array<Record<string, string | number>>;
+    return rows.map((row) => ({
+      sequence: row.sequence,
+      id: row.id,
+      eventType: row.event_type,
+      actorSource: JSON.parse(String(row.actor_source_json)),
+      payload: JSON.parse(String(row.payload_json)),
+      payloadHash: row.payload_hash,
+      createdAt: row.created_at
+    }));
+  }
+
+  appendAuditEvent(entry: LedgerEntry): void {
+    this.appendLedger(entry);
   }
 
   importWorld(payload: string): PlanningWorld {

@@ -26,25 +26,40 @@ export function seedWorldFromTemplate(templateId: TemplateId, goal: string): Pla
   const world = buildSampleWorld();
   const template = templateCatalog.find((item) => item.id === templateId);
   if (!template) throw new Error(`unknown template ${templateId}`);
+  const caseId = randomUUID();
+  const outcomeId = randomUUID();
+  const horizon = world.case.horizon;
   return {
     ...world,
     id: randomUUID(),
     case: {
       ...world.case,
-      id: randomUUID(),
+      id: caseId,
       userGoal: goal,
       domainTags: [templateId]
     },
     outcome: {
       ...world.outcome,
-      id: randomUUID(),
+      id: outcomeId,
       targetOutcome: goal,
       successCriteria: [`User-confirmed success criteria for ${template.name}`],
       minimumAcceptableResult: "Minimum acceptable result requires interview confirmation."
     },
+    routes: world.routes.map((route) => ({
+      ...route,
+      outcomeContractId: outcomeId,
+      outcomeProbabilityAssessment: {
+        ...route.outcomeProbabilityAssessment,
+        horizon
+      }
+    })),
     currentReality: {
       ...world.currentReality,
       unknowns: [...world.currentReality.unknowns, ...template.focusAreas.map((area) => `Need details on ${area}`)]
-    }
+    },
+    planVersions: world.planVersions.map((version) => ({
+      ...version,
+      caseId
+    }))
   };
 }
