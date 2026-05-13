@@ -2,6 +2,7 @@ import express, { type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient } from "./engine/client.js";
+import { runComputationEnsemble } from "./computation/ensemble.js";
 import { dossierMarkdown, flatTaskList } from "./export/exporters.js";
 import { PlanningRepository } from "./storage/repository.js";
 import { seedWorldFromTemplate, type TemplateId } from "./templates/templates.js";
@@ -91,7 +92,7 @@ app.post("/api/compile", (request, response) => {
     return;
   }
   const validation = validatePlanningWorld(world);
-  response.json({ caseId, validation, proposedChangesRequireApproval: false });
+  response.json({ caseId, validation, ensemble: runComputationEnsemble(world), proposedChangesRequireApproval: false });
 });
 
 async function computeEndpoint(method: string, request: Request, response: Response): Promise<void> {
