@@ -51,14 +51,14 @@ Add these public model contracts first.
 - `DomainSafetyProfile`
   - sensitive domain flags, harm constraints, escalation triggers, non-professional boundary text, blocked recommendation classes.
 - `ProbabilityAssessment`
-  - event definition, horizon, policy/intervention context, model/assumption set, evidence basis, probability or credal range, prior/source type, calibration scope, uncertainty status, semantics.
+  - event definition, horizon, policy/intervention context, model/assumption set, evidence basis, numeric probability, credal range, or no-quantification status, prior/source type, calibration scope, uncertainty status, semantics.
 - `PlanGraph`
   - typed nodes: outcome, state, gap, variable, resource, constraint, action, task, milestone, route, scenario, evidence, decision, risk, metric.
-  - typed edges: requires, enables, blocks, measures, updates, causes, assumes, constrains, resolves, alternatives_to; causal edges require temporal direction and identifiability status.
+  - typed edges: requires, enables, blocks, measures, updates, causes, assumes, constrains, resolves, alternatives_to; causal edges require temporal direction, mechanism assumptions, and evidence status.
 - `RouteScenario`
   - route id, path narrative, intervention policy, outcome probability assessment under that policy, optional route-choice weight, optional portfolio allocation weight, expected utility with unit/scale, downside exposure, regret, robustness, value of information, leading indicators, decision triggers.
 - `ScenarioSpec`
-  - Omndiction-compatible planning scenario: query type, reference policy, intervention policies, variables, scenario events, resolution/scoring contract.
+  - Omndiction-shaped planning scenario: query type, reference policy, intervention policies, variables, scenario events, resolution/scoring contract.
 - `EvidenceRecord`
   - source type, observation, metric/file/task event, timestamp, provenance, affected variables/routes, strength, direction, reliability, freshness, update rule or review status.
 - `DecisionRecord`
@@ -66,7 +66,7 @@ Add these public model contracts first.
 - `ReinterviewPrompt`
   - question, reason, affected uncertainty, expected decision impact, urgency, answer schema.
 - `ComputationRun`
-  - method used, inputs hash, outputs, diagnostics, uncertainty status, warnings, disagreement with other methods.
+  - method used, inputs hash, code/model version, random seed if any, outputs, diagnostics, uncertainty status, warnings, disagreement with other methods.
 
 Public API endpoints:
 
@@ -83,7 +83,7 @@ Public API endpoints:
 - `GET /api/cases/:id/reinterview`
 - `GET /api/cases/:id/ledger`
 
-All mutating endpoints must carry a case id, actor/source, and idempotency key so evidence and replan writes are auditable and retry-safe.
+All mutating endpoints against an existing case must carry a case id, actor/source, and idempotency key so evidence and replan writes are auditable and retry-safe. Case-creation endpoints return the case id and still require actor/source and idempotency metadata.
 
 ## Implementation Plan
 
@@ -111,7 +111,7 @@ Implement schema-first.
 Validation rules:
 
 - Every route must map to an outcome contract.
-- Every probability must declare the event being estimated, horizon, policy/intervention context, model/assumption set, evidence basis, and calibration/uncertainty status.
+- Every probability assessment must declare the event being estimated, horizon, policy/intervention context, model/assumption set, evidence basis, quantification status, and calibration/uncertainty status.
 - Every task must support at least one route, risk control, evidence need, or maintenance objective.
 - Every scenario must declare partitioned, overlapping, or ranked/qualitative semantics; partitioned means mutually exclusive and collectively exhaustive, and partitioned scenario probabilities must sum to 1 within a declared tolerance.
 - Route success probabilities, route-choice weights, and portfolio allocation weights must be stored and displayed separately.
@@ -119,7 +119,7 @@ Validation rules:
 - Calibration claims must state reference class, comparable-history count, horizon, and policy context; otherwise the status is insufficient history.
 - Causal claims must declare identifiability status; non-identifiable effects can be simulated only as assumption-driven scenarios.
 - Sensitive-domain cases must include a `DomainSafetyProfile` before recommendations are generated.
-- Every recommendation must cite the assumptions, evidence, utility terms, and tradeoff weights that support it.
+- Every recommendation must cite the assumptions, evidence, utility terms, tradeoff weights, and safety constraints that support it.
 
 ### 3. Build AI Interview Workspace
 
@@ -221,7 +221,7 @@ On evidence arrival:
 - Attach the evidence to affected variables/routes.
 - Apply a declared likelihood/update rule when one exists; otherwise mark the evidence as review-needed instead of inventing a posterior update.
 - Re-run the computation ensemble when affected model state changes; otherwise update review queues and audit state without pretending the evidence changed beliefs.
-- Produce proposed plan changes only when a model update, constraint violation, or explicit review finding supports them.
+- Produce proposed plan changes only when a model update, constraint violation, or explicit review finding supports them; otherwise record a no-change audit note.
 - Queue reinterview prompts for missing or ambiguous evidence.
 - Preserve prior state, resulting state if updated, update rule, and warnings in the immutable ledger.
 - Require user approval for commits, pivots, irreversible changes, or major task rewrites.
@@ -257,7 +257,7 @@ First screen is the AI interview workspace.
 - User starts by entering a desired outcome.
 - The tool shows a live ontology sidebar: known, unknown, assumptions, constraints, routes, evidence needs.
 - User can switch between Adaptive and Deep interview.
-- After enough context, generate dossier/dashboard.
+- After minimum ontology, safety, and decision-quality gates pass, generate dossier/dashboard.
 - User can continue answering questions, uploading evidence, or approving proposed replans.
 - The system can support sensitive-domain planning only as bounded decision support, while clearly labeling uncertainty, assumptions, escalation needs, blocked recommendation classes, and non-professional status for medical, legal, financial, safety, and similar decisions.
 
@@ -268,9 +268,9 @@ Schema tests:
 - Invalid plans fail closed.
 - Sparse plans preserve unknowns.
 - Route outcome probabilities require evidence basis and uncertainty/calibration label.
-- Probability records require event definition, conditioning context, and semantics.
+- Probability assessments require event definition, conditioning context, quantification status, and semantics.
 - Route success probability, route-choice weight, and portfolio allocation weight cannot occupy the same field.
-- Calibration claims require reference class, sample count, horizon, and policy context.
+- Calibration claims require reference class, comparable-history count, horizon, and policy context.
 - Scenarios require resolution/scoring semantics.
 - Partitioned scenario probabilities sum to 1 within tolerance; overlapping scenario probabilities are never normalized as a partition.
 - Causal-effect recommendations fail validation when identifiability status is missing.
@@ -278,6 +278,7 @@ Schema tests:
 - Decision records require utility terms, units/normalization, and user-stated or default tradeoff weights.
 - Evidence records require provenance and affected targets.
 - Evidence records without update rules create review-needed prompts instead of posterior deltas.
+- Evidence updates that do not support a model or task change create a no-change audit note.
 
 Interview tests:
 
@@ -312,7 +313,7 @@ Acceptance criteria:
 - A user can create a plan from sparse input using Adaptive mode.
 - A user can create a more aligned plan using Deep mode.
 - The same plan can be viewed as dossier, dashboard, route portfolio, evidence ledger, decision journal, and reinterview queue.
-- Evidence updates either change route beliefs through declared update rules or queue review prompts without overwriting history.
+- Evidence updates either change model state through declared update rules, queue review prompts, or record no-change audit notes without overwriting history.
 - The tool can explain why the current route or portfolio posture is recommended and what would change it.
 - The tool can explain whether displayed numbers are outcome probabilities, event probabilities, route-choice weights, or portfolio allocation weights.
 - Current Omnplanning functionality is either migrated, intentionally replaced, or documented as out of scope.
@@ -324,7 +325,7 @@ Acceptance criteria:
 - Use manual/file evidence in v1, with connector interfaces for future integrations.
 - AI is a structured compiler/interviewer/critic, not the source of unchecked truth.
 - Sparse evidence can produce provisional outputs with uncertainty labels and reinterview prompts, but the system may refuse quantification and return qualitative uncertainty when numeric estimates would be misleading.
-- Replanning recommends changes; the user approves major plan updates.
+- Replanning may recommend changes; when it does, the user approves major plan updates.
 - Omndiction integration begins spec-informed and becomes runtime-based later.
 - Reference anchors: current Omndiction synthesis document at `/home/travis/Projects/Omndiction/pro55synthesis_v4.md`, current Omnplanning prototype at `/home/travis/Projects/Omnplanning`, and recent research pointers checked against the arXiv API feed updated 2026-05-13 UTC for design context rather than direct product requirements:
   - https://arxiv.org/abs/2605.07707 - "Hierarchical Task Network Planning with LLM-Generated Heuristics" for HTN heuristic inspiration.
