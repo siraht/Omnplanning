@@ -26,8 +26,25 @@ def _ping(_: dict[str, Any]) -> dict[str, Any]:
     return {
         "engineVersion": ENGINE_VERSION,
         "protocolVersion": PROTOCOL_VERSION,
-        "loadedModelCount": 0,
+        "loadedModelCount": 1,
         "memoryMb": _memory_mb(),
+        "capabilities": [
+            {
+                "id": "route_risk_evidence_scoring",
+                "status": "available",
+                "semantics": "decision-analysis score; not a probability",
+            },
+            {
+                "id": "planning_monte_carlo",
+                "status": "unavailable",
+                "reason": "Omnplanning delegates supported policy forecasts to Omndiction in M4.",
+            },
+            {
+                "id": "constraint_solver",
+                "status": "unavailable",
+                "reason": "Scheduled for Omnplanning M2.",
+            },
+        ],
     }
 
 
@@ -53,27 +70,10 @@ def _score_routes(params: dict[str, Any]) -> dict[str, Any]:
     return {"routes": scored, "method": "route_risk_evidence_scoring"}
 
 
-def _monte_carlo(params: dict[str, Any]) -> dict[str, Any]:
-    samples = int(params.get("samples", 1000))
-    seed = int(params.get("seed", 1))
-    # Deterministic lightweight placeholder distribution for Phase 0 smoke tests.
-    values = [((seed * 1103515245 + i * 12345) % 10000) / 10000 for i in range(samples)]
-    values.sort()
-    return {
-        "samples": samples,
-        "seed": seed,
-        "p10": values[int(samples * 0.1)],
-        "p50": values[int(samples * 0.5)],
-        "p90": values[int(samples * 0.9)],
-        "label": "conditional simulation summary under declared assumptions",
-    }
-
-
 METHODS = {
     "ping": _ping,
     "validate_probability": _validate_probability,
     "score_routes": _score_routes,
-    "monte_carlo": _monte_carlo,
 }
 
 

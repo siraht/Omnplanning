@@ -1,8 +1,10 @@
-import { existsSync } from "node:fs";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { CURRENT_SCHEMA_VERSION } from "../domain/schema.js";
+
+const EXPECTED_PROTOCOL_VERSION = "1.0.0";
 
 export type EngineStatus = "available" | "unavailable" | "restarting";
 
@@ -38,31 +40,37 @@ export class EngineClient {
   status: EngineStatus = "unavailable";
 
   constructor(
-    private readonly command = process.env.OMNPLANNING_ENGINE_PYTHON ?? (existsSync(".venv/bin/python") ? ".venv/bin/python" : "python3"),
+    private readonly command =
+      process.env.OMNPLANNING_ENGINE_PYTHON ?? (existsSync(".venv/bin/python") ? ".venv/bin/python" : "python3"),
     private readonly args = ["-m", "engine.omnplanning_engine.main"]
   ) {}
 
   start(): void {
     if (this.child && !this.child.killed) return;
-    this.child = spawn(this.command, this.args, { cwd: process.cwd(), stdio: ["pipe", "pipe", "pipe"] });
-    this.status = "available";
-    const reader = createInterface({ input: this.child.stdout });
+    this.status = "restarting";
+    const child = spawn(this.command, this.args, { cwd: process.cwd(), stdio: ["pipe", "pipe", "pipe"] });
+    this.child = child;
+    child.once("spawn", () => {
+      if (this.child === child) this.status = "available";
+    });
+    const reader = createInterface({ input: child.stdout });
     reader.on("line", (line) => this.handleLine(line));
-    this.child.stderr.on("data", (chunk) => {
+    child.stderr.on("data", (chunk) => {
       process.stderr.write(`[omnplanning-engine] ${chunk.toString()}`);
     });
-    this.child.on("exit", () => {
-      this.status = "unavailable";
-      for (const [id, pending] of this.pending) {
-        clearTimeout(pending.timeout);
-        pending.resolve({
-          id,
-          error: { code: "engine_exited", message: "Engine process exited before response." },
-          schemaVersion: CURRENT_SCHEMA_VERSION
-        });
+    child.once("error", (error) => {
+      if (this.child === child) {
+        this.invalidateProcess("engine_spawn_failed", error.message, child);
       }
-      this.pending.clear();
-      this.activeComputeId = undefined;
+    });
+    child.once("exit", (code, signal) => {
+      if (this.child === child) {
+        this.invalidateProcess(
+          "engine_exited",
+          `Engine process exited before response (code=${code ?? "none"}, signal=${signal ?? "none"}).`,
+          child
+        );
+      }
     });
   }
 
@@ -88,6 +96,8 @@ export class EngineClient {
       const timeout = setTimeout(() => {
         this.pending.delete(id);
         if (this.activeComputeId === id) this.activeComputeId = undefined;
+        const child = this.child;
+        if (child) this.invalidateProcess("engine_aborted", "Engine was terminated after request timeout.", child);
         resolve({
           id,
           error: { code: "timed_out", message: `Engine request timed out after ${timeoutMs}ms.` },
@@ -107,12 +117,24 @@ export class EngineClient {
   }
 
   async ping(): Promise<EngineResponse> {
-    return this.request("ping", {}, { timeoutMs: 5_000 });
+    const response = await this.request("ping", {}, { timeoutMs: 5_000 });
+    if (response.result && response.result.protocolVersion !== EXPECTED_PROTOCOL_VERSION) {
+      return {
+        id: response.id,
+        error: {
+          code: "incompatible_protocol",
+          message: `Expected engine protocol ${EXPECTED_PROTOCOL_VERSION}, received ${String(response.result.protocolVersion)}.`
+        },
+        schemaVersion: CURRENT_SCHEMA_VERSION
+      };
+    }
+    return response;
   }
 
   async stop(): Promise<void> {
-    if (!this.child || this.child.killed) return;
-    this.child.kill("SIGTERM");
+    const child = this.child;
+    if (!child) return;
+    this.invalidateProcess("engine_stopped", "Engine was stopped by the application.", child);
   }
 
   private handleLine(line: string): void {
@@ -127,6 +149,30 @@ export class EngineClient {
     clearTimeout(pending.timeout);
     this.pending.delete(response.id);
     if (this.activeComputeId === response.id) this.activeComputeId = undefined;
+    if (response.schemaVersion !== CURRENT_SCHEMA_VERSION) {
+      pending.resolve({
+        id: response.id,
+        error: {
+          code: "incompatible_schema",
+          message: `Expected schema version ${CURRENT_SCHEMA_VERSION}, received ${response.schemaVersion}.`
+        },
+        schemaVersion: CURRENT_SCHEMA_VERSION
+      });
+      return;
+    }
     pending.resolve(response);
+  }
+
+  private invalidateProcess(code: string, message: string, child: ChildProcessWithoutNullStreams): void {
+    if (this.child !== child) return;
+    this.child = undefined;
+    this.status = "unavailable";
+    if (!child.killed) child.kill("SIGKILL");
+    for (const [id, pending] of this.pending) {
+      clearTimeout(pending.timeout);
+      pending.resolve({ id, error: { code, message }, schemaVersion: CURRENT_SCHEMA_VERSION });
+    }
+    this.pending.clear();
+    this.activeComputeId = undefined;
   }
 }

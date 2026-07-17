@@ -30,7 +30,7 @@ export type LedgerEntry = {
 
 export type StoredIdempotentResponse = {
   status: number;
-  body: Record<string, unknown>;
+  body: unknown;
 };
 
 export class IdempotencyConflictError extends Error {
@@ -250,7 +250,7 @@ export class PlanningRepository {
     if (row.request_hash !== hashJson(request)) {
       throw new IdempotencyConflictError("idempotency key was already used with a different request");
     }
-    return { status: row.response_status, body: JSON.parse(row.response_json) as Record<string, unknown> };
+    return { status: row.response_status, body: JSON.parse(row.response_json) as unknown };
   }
 
   storeIdempotentResponse(
