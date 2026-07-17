@@ -3,6 +3,11 @@ import { CURRENT_SCHEMA_VERSION, type PlanningWorld } from "../domain/schema.js"
 import { hashJson } from "../domain/validation.js";
 
 export type TemplateId = "business_launch" | "skill_acquisition" | "decision_evaluation";
+type ActorSource = {
+  actorId: string;
+  actorType: "user" | "system" | "ai" | "import" | "engine";
+  source: string;
+};
 
 export const templateCatalog = [
   {
@@ -34,14 +39,17 @@ export const templateCatalog = [
   }
 ] as const;
 
-export function seedWorldFromTemplate(templateId: TemplateId, goal: string): PlanningWorld {
+export function seedWorldFromTemplate(
+  templateId: TemplateId,
+  goal: string,
+  actorSource: ActorSource = { actorId: "local-user", actorType: "user", source: `template:${templateId}` }
+): PlanningWorld {
   const template = templateCatalog.find((item) => item.id === templateId);
   if (!template) throw new Error(`unknown template ${templateId}`);
   const now = new Date();
   const createdAt = now.toISOString();
   const horizonEnd = new Date(now);
   horizonEnd.setUTCDate(horizonEnd.getUTCDate() + 90);
-  const actorSource = { actorId: "local-user", actorType: "user" as const, source: `template:${templateId}` };
   const base = {
     schemaVersion: CURRENT_SCHEMA_VERSION as 1,
     createdAt,

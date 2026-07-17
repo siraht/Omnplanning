@@ -1,6 +1,5 @@
 import express, { type Express, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
-import { runComputationEnsemble } from "./computation/ensemble.js";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient, type EngineResponse } from "./engine/client.js";
 import { dossierMarkdown, flatTaskList } from "./export/exporters.js";
@@ -11,6 +10,15 @@ import {
 } from "./storage/repository.js";
 import { seedWorldFromTemplate, templateCatalog, type TemplateId } from "./templates/templates.js";
 import { hashJson } from "./domain/validation.js";
+import {
+  answerInterview,
+  compileInterview,
+  optionalQuestions,
+  questions,
+  questionIds,
+  startInterview,
+  type QuestionId
+} from "./interview/workflow.js";
 
 type ActorSource = {
   actorId: string;
@@ -152,7 +160,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   });
 
   app.post("/api/cases", (request, response) => {
-    void executeMutation(request, response, "POST:/api/cases", () => {
+    void executeMutation(request, response, "POST:/api/cases", (actorSource) => {
       const goal = String(request.body.userGoal ?? request.body.goal ?? "").trim();
       if (!goal) return { status: 400, body: { error: { code: "goal_required", message: "goal is required" } } };
       const template = String(request.body.template ?? "business_launch");
@@ -168,40 +176,159 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           }
         };
       }
-      const world = seedWorldFromTemplate(template, goal);
+      const world = seedWorldFromTemplate(template, goal, actorSource);
       repository.saveNewWorld(world);
       return { status: 201, body: { caseId: world.case.id, world } };
     });
   });
 
   app.post("/api/interview/start", (request, response) => {
-    void executeMutation(request, response, "POST:/api/interview/start", () =>
-      unavailable("adaptive_interview", "Omnplanning M1")
-    );
+    void executeMutation(request, response, "POST:/api/interview/start", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      if (!repository.getWorld(caseId)) {
+        return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      }
+      const session = startInterview(caseId);
+      repository.createInterviewSession(session, actorSource);
+      return {
+        status: 201,
+        body: {
+          interviewId: session.id,
+          caseId,
+          mode: session.mode,
+          status: session.status,
+          question: session.currentQuestionId ? questions[session.currentQuestionId] : undefined
+        }
+      };
+    });
   });
 
   app.post("/api/interview/answer", (request, response) => {
-    void executeMutation(request, response, "POST:/api/interview/answer", () =>
-      unavailable("adaptive_interview", "Omnplanning M1")
-    );
+    void executeMutation(request, response, "POST:/api/interview/answer", (actorSource) => {
+      const interviewId = String(request.body.interviewId ?? "");
+      const questionId = String(request.body.questionId ?? "");
+      const session = repository.getInterviewSession(interviewId);
+      if (!session) {
+        return { status: 404, body: { error: { code: "interview_not_found", message: "interview not found" } } };
+      }
+      if (!questionIds.includes(questionId as QuestionId)) {
+        return {
+          status: 400,
+          body: { error: { code: "unknown_question", message: `unknown interview question: ${questionId}` } }
+        };
+      }
+      try {
+        const updated = answerInterview(session, questionId as QuestionId, request.body.answer);
+        repository.saveInterviewSession(updated, actorSource, "interview_answered", {
+          questionId,
+          answer: updated.answers[questionId as QuestionId],
+          status: updated.status
+        });
+        return {
+          status: 200,
+          body: {
+            interviewId,
+            caseId: updated.caseId,
+            status: updated.status,
+            answeredQuestionId: questionId,
+            question: updated.currentQuestionId ? questions[updated.currentQuestionId] : undefined,
+            optionalQuestions: updated.status === "ready" ? optionalQuestions(updated) : []
+          }
+        };
+      } catch (error) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "invalid_interview_answer",
+              message: error instanceof Error ? error.message : "invalid interview answer"
+            }
+          }
+        };
+      }
+    });
   });
 
   app.post("/api/compile", (request, response) => {
-    void executeMutation(request, response, "POST:/api/compile", () => {
-      const caseId = String(request.body.caseId ?? "");
-      const world = repository.getWorld(caseId);
+    void executeMutation(request, response, "POST:/api/compile", (actorSource) => {
+      const interviewId = String(request.body.interviewId ?? "");
+      const session = repository.getInterviewSession(interviewId);
+      if (!session) {
+        return { status: 404, body: { error: { code: "interview_not_found", message: "interview not found" } } };
+      }
+      const world = repository.getWorld(session.caseId);
       if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
-      const validation = validatePlanningWorld(world);
-      return {
-        status: 200,
-        body: {
-          caseId,
-          validation,
-          ensemble: runComputationEnsemble(world),
-          proposedChangesRequireApproval: true,
-          proposedChanges: []
+      if (session.status === "compiled") {
+        return {
+          status: 409,
+          body: { error: { code: "interview_already_compiled", message: "interview was already compiled" } }
+        };
+      }
+      try {
+        const proposed = compileInterview(world, session, actorSource);
+        const validation = validatePlanningWorld(proposed);
+        if (!validation.ok) {
+          return {
+            status: 422,
+            body: { error: { code: "compiled_world_invalid", message: validation.errors.join("; ") }, validation }
+          };
         }
-      };
+        const proposedChanges = {
+          successCriteria: proposed.outcome.successCriteria,
+          minimumAcceptableResult: proposed.outcome.minimumAcceptableResult,
+          horizon: proposed.case.horizon,
+          routePolicies: proposed.routes.map((route) => route.interventionPolicy),
+          resources: proposed.currentReality.resources,
+          constraints: proposed.currentReality.constraints,
+          safetyProfileAdded: Boolean(proposed.domainSafetyProfile),
+          remainingQuestions: proposed.reinterviewQueue.map((item) => item.question)
+        };
+        if (request.body.approve !== true) {
+          return {
+            status: 200,
+            body: {
+              caseId: session.caseId,
+              interviewId,
+              validation,
+              proposedChangesRequireApproval: true,
+              committed: false,
+              proposedChanges,
+              preview: proposed
+            }
+          };
+        }
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "approved_replan",
+          `Approved adaptive interview compilation ${interviewId}.`
+        );
+        const compiledSession = { ...session, status: "compiled" as const, updatedAt: new Date().toISOString() };
+        repository.saveInterviewSession(compiledSession, actorSource, "interview_compiled", {
+          versionId: committed.planVersions.at(-1)?.id
+        });
+        return {
+          status: 200,
+          body: {
+            caseId: session.caseId,
+            interviewId,
+            proposedChangesRequireApproval: true,
+            committed: true,
+            proposedChanges,
+            world: committed
+          }
+        };
+      } catch (error) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "compile_gate_failed",
+              message: error instanceof Error ? error.message : "compile gate failed"
+            }
+          }
+        };
+      }
     });
   });
 

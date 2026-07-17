@@ -94,7 +94,6 @@ describe("API mutation integrity", () => {
 
   it("reports placeholders as unavailable instead of returning synthetic success", async () => {
     for (const [path, capability] of [
-      ["/api/interview/start", "adaptive_interview"],
       ["/api/simulate", "planning_monte_carlo"],
       ["/api/solve", "constraint_solver"],
       ["/api/replan", "versioned_replanning"]
@@ -105,6 +104,75 @@ describe("API mutation integrity", () => {
         error: { code: "capability_unavailable", capability }
       });
     }
+  });
+
+  it("previews and commits a complete adaptive interview only after approval", async () => {
+    const created = await post("/api/cases", "interview-case", {
+      goal: "Launch a sustainable consulting offer",
+      template: "business_launch"
+    });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const started = await post("/api/interview/start", "interview-start", { caseId });
+    const startedBody = (await started.json()) as {
+      interviewId: string;
+      status: string;
+      question?: { id: string };
+    };
+    expect(started.status).toBe(201);
+    let state = startedBody;
+    const future = new Date();
+    future.setUTCDate(future.getUTCDate() + 120);
+    const answers: Record<string, unknown> = {
+      safety_domains: ["financial"],
+      success_criteria: ["One paid pilot", "Delivery completed within twenty hours"],
+      minimum_result: "One paid pilot with a repeatable delivery checklist",
+      resolution_rule: "Resolve from a signed scope, reconciled payment, and completed delivery checklist",
+      horizon_end: future.toISOString().slice(0, 10),
+      current_reality: "I have ten hours per week, three warm prospects, and no defined offer",
+      constraints: ["No debt", "Maximum twenty delivery hours per week"],
+      resources: ["Ten hours per week", "USD 5,000 launch budget"],
+      route_ideas: ["Direct outreach to a narrow paid pilot", "Partner-led referrals"]
+    };
+    let answerIndex = 0;
+    while (state.question) {
+      const questionId = state.question.id;
+      const response = await post("/api/interview/answer", `interview-answer-${answerIndex}`, {
+        interviewId: state.interviewId,
+        questionId,
+        answer: answers[questionId]
+      });
+      expect(response.status).toBe(200);
+      state = (await response.json()) as typeof state;
+      answerIndex += 1;
+    }
+    expect(state.status).toBe("ready");
+
+    const preview = await post("/api/compile", "compile-preview", {
+      interviewId: state.interviewId,
+      approve: false
+    });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({
+      committed: false,
+      proposedChangesRequireApproval: true,
+      proposedChanges: {
+        routePolicies: ["Direct outreach to a narrow paid pilot", "Partner-led referrals"],
+        safetyProfileAdded: true
+      }
+    });
+    expect(repository.listVersions(caseId)).toHaveLength(1);
+
+    const approved = await post("/api/compile", "compile-approve", {
+      interviewId: state.interviewId,
+      approve: true
+    });
+    expect(approved.status).toBe(200);
+    const approvedBody = (await approved.json()) as { committed: boolean; world: { routes: unknown[] } };
+    expect(approvedBody.committed).toBe(true);
+    expect(approvedBody.world.routes).toHaveLength(2);
+    expect(repository.listVersions(caseId)).toHaveLength(2);
+    expect(repository.rebuildReadModel(caseId).routes).toHaveLength(2);
+    expect(repository.getInterviewSession(state.interviewId)?.status).toBe("compiled");
   });
 
   it("records evidence proposals once without changing model state", async () => {

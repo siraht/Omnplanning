@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CURRENT_SCHEMA_VERSION, planningWorldSchema, type PlanVersion, type PlanningWorld } from "../domain/schema.js";
 import { hashJson, validatePlanningWorld } from "../domain/validation.js";
+import { parseInterviewSession, type InterviewSession } from "../interview/workflow.js";
 
 const CURRENT_EVENT_VERSION = 1;
 const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
@@ -16,7 +17,10 @@ export type LedgerEventType =
   | "plan_version_created"
   | "version_restored"
   | "computation_recorded"
-  | "manual_edit";
+  | "manual_edit"
+  | "interview_started"
+  | "interview_answered"
+  | "interview_compiled";
 
 export type LedgerEntry = {
   id: string;
@@ -181,6 +185,127 @@ export class PlanningRepository {
     });
     tx();
     return restored;
+  }
+
+  commitWorld(
+    proposed: PlanningWorld,
+    actorSource: Record<string, unknown>,
+    trigger: PlanVersion["trigger"],
+    changeSummary: string
+  ): PlanningWorld {
+    const current = this.getWorld(proposed.case.id);
+    if (!current) throw new Error(`case not found: ${proposed.case.id}`);
+    const now = new Date().toISOString();
+    const version: PlanVersion = {
+      id: randomUUID(),
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      createdAt: now,
+      actorSource: actorSource as PlanVersion["actorSource"],
+      provenance: ["approved world commit"],
+      caseId: proposed.case.id,
+      parentVersionId: current.planVersions.at(-1)?.id,
+      trigger,
+      snapshotHash: hashJson(proposed),
+      ledgerSequence: this.latestLedgerSequence(proposed.case.id),
+      ledgerHash: this.ledgerHash(proposed.case.id),
+      changeSummary,
+      tags: [trigger]
+    };
+    const committed: PlanningWorld = {
+      ...proposed,
+      updatedAt: now,
+      planVersions: [...current.planVersions, version]
+    };
+    const validation = validatePlanningWorld(committed);
+    if (!validation.ok) throw new Error(`invalid committed PlanningWorld: ${validation.errors.join("; ")}`);
+    this.db.transaction(() => {
+      this.appendLedger({
+        id: randomUUID(),
+        caseId: committed.case.id,
+        eventType: "plan_version_created",
+        actorSource,
+        payload: { versionId: version.id, world: committed },
+        createdAt: now
+      });
+      this.db
+        .prepare(
+          `UPDATE planning_cases SET schema_version = ?, user_goal = ?, status = ?, payload_json = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .run(
+          CURRENT_SCHEMA_VERSION,
+          committed.case.userGoal,
+          committed.case.status,
+          JSON.stringify(committed.case),
+          now,
+          committed.case.id
+        );
+      this.upsertReadModel(committed, version.id);
+      this.insertPlanVersion(version, committed);
+    })();
+    return committed;
+  }
+
+  createInterviewSession(session: InterviewSession, actorSource: Record<string, unknown>): void {
+    const parsed = parseInterviewSession(session);
+    this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO interview_sessions(id, case_id, schema_version, mode, status, state_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          parsed.id,
+          parsed.caseId,
+          CURRENT_SCHEMA_VERSION,
+          parsed.mode,
+          parsed.status,
+          JSON.stringify(parsed),
+          parsed.createdAt,
+          parsed.updatedAt
+        );
+      this.appendLedger({
+        id: randomUUID(),
+        caseId: parsed.caseId,
+        eventType: "interview_started",
+        actorSource,
+        payload: { interviewId: parsed.id, mode: parsed.mode },
+        createdAt: parsed.createdAt
+      });
+    })();
+  }
+
+  getInterviewSession(interviewId: string): InterviewSession | undefined {
+    const row = this.db.prepare("SELECT state_json FROM interview_sessions WHERE id = ?").get(interviewId) as
+      | { state_json: string }
+      | undefined;
+    return row ? parseInterviewSession(JSON.parse(row.state_json)) : undefined;
+  }
+
+  saveInterviewSession(
+    session: InterviewSession,
+    actorSource: Record<string, unknown>,
+    eventType: "interview_answered" | "interview_compiled",
+    eventPayload: Record<string, unknown>
+  ): void {
+    const parsed = parseInterviewSession(session);
+    this.db.transaction(() => {
+      const result = this.db
+        .prepare(
+          `UPDATE interview_sessions SET status = ?, state_json = ?, updated_at = ?
+           WHERE id = ? AND case_id = ?`
+        )
+        .run(parsed.status, JSON.stringify(parsed), parsed.updatedAt, parsed.id, parsed.caseId);
+      if (result.changes !== 1) throw new Error(`interview session not found: ${parsed.id}`);
+      this.appendLedger({
+        id: randomUUID(),
+        caseId: parsed.caseId,
+        eventType,
+        actorSource,
+        payload: { interviewId: parsed.id, ...eventPayload },
+        createdAt: parsed.updatedAt
+      });
+    })();
   }
 
   rebuildReadModel(caseId: string): PlanningWorld {
