@@ -1,31 +1,50 @@
 # Omnplanning v2
 
-Local-first backwards-planning foundation based on `plan.md`.
+Omnplanning is a local-first, evidence-aware backwards-planning workspace. Its current vertical slice turns a rough goal into a reviewed `PlanningWorld`, keeps plan versions and evidence auditable in SQLite, checks structured execution capacity, and invokes the sibling Omndiction runtime for policy-conditioned financial-runway forecasts.
 
-Phase 0 includes:
+Every numeric field preserves its semantics. Outcome probabilities, route-choice weights, resource allocations, utilities, and descriptive scores are separate contracts; unsupported capabilities fail explicitly instead of returning synthetic success.
 
-- TypeScript Zod schemas for the `PlanningWorld` ontology.
-- Python Pydantic models and NDJSON engine subprocess protocol.
-- Explicit probability semantics for route outcomes, route-choice weights, portfolio allocation weights, and scenario events.
-- Validation gates for graph layers, probability modes, evidence application, route weights, and sensitive-domain safety profiles.
-- CLI smoke test and architecture mapping from the old prototype.
+## Run the workspace
 
-Run:
+Requirements: Node.js 24+, Python 3.11+, and the Omndiction repository at `../Omndiction` for runway forecasts.
 
 ```bash
 npm install
 python3 -m venv .venv
 .venv/bin/pip install -r engine/requirements.txt
-npm run verify
-npm run cli -- smoke
+npm run dev
 ```
 
-Useful local commands:
+Open `http://localhost:5176`. The Vite development server proxies the API on port 5175. Case data is stored in `.omnplanning/omnplanning-v2.db`; mutating API requests are idempotent and include explicit local actor metadata.
+
+For the production-served bundle:
 
 ```bash
-npm run cli -- init-sample
-npm run cli -- export --case case-001 --format markdown
-npm run dev:api
+npm run build
+npm start
 ```
 
-The API listens on `http://localhost:5175` by default. Mutating endpoints require `idempotency-key`, `x-actor-id`, and `x-actor-source` metadata.
+Open `http://localhost:5175`. The build copies versioned migrations into the server distribution and the verification workflow boots the production entry point before considering the build valid.
+
+## Verify
+
+```bash
+npm run verify
+```
+
+This runs server and browser type checks, 46 unit/integration tests including the real Omndiction subprocess contract, server and web production builds, a packaged-production startup smoke test, and the CLI/engine smoke workflow.
+
+Useful focused commands:
+
+```bash
+npm test
+npm run cli -- smoke
+npm run cli -- new --goal "Launch a bounded paid pilot"
+npm run cli -- export --case <case-id> --format markdown
+```
+
+## Implemented workflows and limits
+
+The browser supports case creation and recovery, the nine-question minimum interview, compilation preview and approval, outcome/current-reality inspection, distinct route policies, evidence proposal and review, real Omndiction runway forecasts, version history, restore, and dossier export.
+
+Execution cards are currently inspection-only; persisted task transitions, decision-journal editing, optional follow-up answers, forecast resolution, evidence-driven model updates, and full replanning remain visible roadmap work in `IMPLEMENTATION_PLAN.md`. Omndiction runway v1 accepts independent cash-flow mechanisms only and labels its forecasts insufficient-history unless resolved history supports stronger calibration claims.
