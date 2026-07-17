@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
 import { createApp, type EngineGateway } from "../src/server.js";
 import { PlanningRepository } from "../src/storage/repository.js";
+import type {
+  OmndictionCapabilities,
+  OmndictionRunEnvelope,
+  OmndictionScenarioSpec
+} from "../src/omndiction/contracts.js";
+import type { OmndictionGateway } from "../src/omndiction/client.js";
 
 class FakeEngine implements EngineGateway {
   async ping() {
@@ -22,14 +28,100 @@ class FakeEngine implements EngineGateway {
   }
 }
 
+class FakeOmndiction implements OmndictionGateway {
+  readonly requests: Array<{ scenario: OmndictionScenarioSpec; policyId: string; seed: number; samples: number }> = [];
+
+  async capabilities(): Promise<OmndictionCapabilities> {
+    return {
+      contractVersion: "1.0",
+      runtimeVersion: "test",
+      capabilities: [
+        {
+          id: "financial_runway",
+          version: "1.0.0",
+          status: "available",
+          domains: ["financial_runway"],
+          prediction_types: ["binary", "continuous"]
+        }
+      ]
+    };
+  }
+
+  async forecast(
+    scenario: OmndictionScenarioSpec,
+    policyId: string,
+    options: { seed: number; samples: number }
+  ): Promise<OmndictionRunEnvelope> {
+    this.requests.push({ scenario, policyId, seed: options.seed, samples: options.samples });
+    const base = {
+      scenario_id: scenario.scenario_id,
+      scenario_hash: `hash:${scenario.scenario_id}`,
+      model_version: "1.0.0",
+      reference_policy_id: scenario.reference_policy.id,
+      calibration_status: "insufficient_history" as const,
+      diagnostics: ["test forecast"]
+    };
+    return {
+      run: {
+        contract_version: "1.0",
+        run_id: `run:${policyId}`,
+        scenario_id: scenario.scenario_id,
+        policy_id: policyId,
+        model_id: "financial_runway",
+        model_version: "1.0.0",
+        random_seed: options.seed,
+        sample_count: options.samples,
+        forecasts: [
+          {
+            ...base,
+            forecast_id: `forecast:${policyId}:shortfall`,
+            model_id: "financial_runway",
+            event_id: "cash_shortfall",
+            prediction: { prediction_type: "binary", probability: policyId.startsWith("reference:") ? 0.4 : 0.2 }
+          },
+          {
+            ...base,
+            forecast_id: `forecast:${policyId}:balance`,
+            model_id: "financial_runway",
+            target_variable: "cash_balance",
+            prediction: {
+              prediction_type: "continuous",
+              quantiles: [
+                { level: 0.1, value: 500 },
+                { level: 0.5, value: 2_000 },
+                { level: 0.9, value: 5_000 }
+              ]
+            }
+          }
+        ],
+        domain_output: {
+          currency: "USD",
+          openingCash: 10_000,
+          shortfallProbability: policyId.startsWith("reference:") ? 0.4 : 0.2,
+          endingBalanceQuantiles: { "0.1": 500, "0.5": 2_000, "0.9": 5_000 },
+          deterministicEndingBalance: 2_100,
+          deterministicShortfall: false,
+          balancePath: [],
+          sensitivityDrivers: [],
+          dependenceAssumption: "independent"
+        },
+        diagnostics: ["test run"]
+      },
+      ledgerEntries: [`ledger:${policyId}:shortfall`, `ledger:${policyId}:balance`]
+    };
+  }
+}
+
 describe("API mutation integrity", () => {
   let repository: PlanningRepository;
+  let omndiction: FakeOmndiction;
   let server: Server;
   let baseUrl: string;
 
   beforeEach(async () => {
     repository = new PlanningRepository(":memory:");
-    server = createApp({ repository, engine: new FakeEngine() }).listen(0);
+    omndiction = new FakeOmndiction();
+    server = createApp({ repository, engine: new FakeEngine(), omndiction }).listen(0);
     await new Promise<void>((resolve) => server.once("listening", resolve));
     const address = server.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${address.port}`;
@@ -93,16 +185,68 @@ describe("API mutation integrity", () => {
   });
 
   it("reports placeholders as unavailable instead of returning synthetic success", async () => {
-    for (const [path, capability] of [
-      ["/api/simulate", "planning_monte_carlo"],
-      ["/api/replan", "versioned_replanning"]
-    ]) {
+    for (const [path, capability] of [["/api/replan", "versioned_replanning"]]) {
       const response = await post(path, `unavailable:${capability}`, {});
       expect(response.status).toBe(501);
       expect(await response.json()).toMatchObject({
         error: { code: "capability_unavailable", capability }
       });
     }
+  });
+
+  it("runs policy-conditioned runway forecasts without normalizing them as route weights", async () => {
+    const created = await post("/api/cases", "forecast-case", {
+      goal: "Keep a solo service business solvent",
+      template: "business_launch"
+    });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const world = repository.getWorld(caseId)!;
+    const referenceId = `reference:${caseId}`;
+    const routeId = world.routes[0].id;
+    const policy = (income: number) => ({
+      recurringCashFlows: [
+        {
+          id: `income-${income}`,
+          label: "Monthly receipts",
+          direction: "inflow",
+          amountPerPeriod: { kind: "fixed", value: income, provenance: ["user-confirmed input"] }
+        },
+        {
+          id: `expenses-${income}`,
+          label: "Monthly expenses",
+          direction: "outflow",
+          amountPerPeriod: { kind: "fixed", value: 4_000, provenance: ["reconciled expense history"] }
+        }
+      ],
+      dependenceAssumption: "independent"
+    });
+    const start = world.case.horizon.startsAt!.slice(0, 10);
+    const end = world.case.horizon.endsAt!.slice(0, 10);
+    const periodCount = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000);
+    const response = await post("/api/simulate", "forecast-run", {
+      caseId,
+      seed: 41,
+      samples: 500,
+      financialRunway: {
+        currency: "USD",
+        openingCash: 10_000,
+        periodCount,
+        step: "daily",
+        assumptions: ["No outside financing during the horizon."],
+        policies: { [referenceId]: policy(2_000), [routeId]: policy(6_000) }
+      }
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      semantics: string;
+      results: Array<{ run: { policy_id: string; domain_output: { shortfallProbability: number } } }>;
+    };
+    expect(body.semantics).toContain("not normalized");
+    expect(body.results.map((result) => result.run.policy_id)).toEqual([referenceId, routeId]);
+    expect(body.results.map((result) => result.run.domain_output.shortfallProbability)).toEqual([0.4, 0.2]);
+    expect(omndiction.requests).toHaveLength(2);
+    expect(omndiction.requests.every((request) => request.seed === 41 && request.samples === 500)).toBe(true);
+    expect(repository.listLedger(caseId).at(-1)).toMatchObject({ eventType: "computation_recorded" });
   });
 
   it("previews and commits a complete adaptive interview only after approval", async () => {

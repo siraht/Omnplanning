@@ -25,6 +25,8 @@ import {
   reviewEvidenceProposal
 } from "./evidence/review.js";
 import { solveExecutionPlan } from "./planning/solver.js";
+import { OmndictionClient, OmndictionUnavailableError, type OmndictionGateway } from "./omndiction/client.js";
+import { compileFinancialRunwayScenario, referencePolicyId } from "./omndiction/contracts.js";
 
 type ActorSource = {
   actorId: string;
@@ -49,6 +51,7 @@ export type EngineGateway = {
 export type AppDependencies = {
   repository?: PlanningRepository;
   engine?: EngineGateway;
+  omndiction?: OmndictionGateway;
 };
 
 type PendingMutation = {
@@ -100,6 +103,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   const app = express();
   const repository = dependencies.repository ?? new PlanningRepository(process.env.OMNPLANNING_DB);
   const engine = dependencies.engine ?? new EngineClient();
+  const omndiction = dependencies.omndiction ?? new OmndictionClient();
   const pendingMutations = new Map<string, PendingMutation>();
   app.use(express.json({ limit: "5mb" }));
 
@@ -162,7 +166,18 @@ export function createApp(dependencies: AppDependencies = {}): Express {
 
   app.get("/api/health", async (_request, response) => {
     const ping = await engine.ping();
-    response.json({ api: "ok", engine: ping.result ?? ping.error });
+    let omndictionStatus: unknown;
+    try {
+      omndictionStatus = await omndiction.capabilities();
+    } catch (error) {
+      omndictionStatus = {
+        error: {
+          code: error instanceof OmndictionUnavailableError ? error.code : "omndiction_health_failed",
+          message: error instanceof Error ? error.message : "Omndiction health check failed"
+        }
+      };
+    }
+    response.json({ api: "ok", engine: ping.result ?? ping.error, omndiction: omndictionStatus });
   });
 
   app.post("/api/cases", (request, response) => {
@@ -358,9 +373,114 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     void executeMutation(request, response, "POST:/api/plan", (actorSource) => scoreRoutes(request, actorSource));
   });
   app.post("/api/simulate", (request, response) => {
-    void executeMutation(request, response, "POST:/api/simulate", () =>
-      unavailable("planning_monte_carlo", "Omnplanning M4 through Omndiction")
-    );
+    void executeMutation(request, response, "POST:/api/simulate", async (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      const samples = Number(request.body.samples ?? 10_000);
+      const seed = Number(request.body.seed ?? 1);
+      if (!Number.isInteger(samples) || samples < 100 || samples > 100_000 || !Number.isInteger(seed)) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "invalid_simulation_budget",
+              message: "samples must be an integer from 100 through 100000 and seed must be an integer"
+            }
+          }
+        };
+      }
+      try {
+        const capabilities = await omndiction.capabilities();
+        const runway = capabilities.capabilities.find((capability) => capability.id === "financial_runway");
+        if (!runway || runway.status !== "available") {
+          return {
+            status: 503,
+            body: {
+              error: {
+                code: "omndiction_capability_unavailable",
+                capability: "financial_runway",
+                message: runway?.reason ?? "Omndiction does not advertise financial_runway capability"
+              },
+              reducedMode: true
+            }
+          };
+        }
+        const scenario = compileFinancialRunwayScenario(world, request.body.financialRunway);
+        const validPolicyIds = [referencePolicyId(caseId), ...world.routes.map((route) => route.id)];
+        const policyIds = request.body.policyIds ? (request.body.policyIds as unknown[]) : validPolicyIds;
+        if (
+          !Array.isArray(policyIds) ||
+          policyIds.length === 0 ||
+          policyIds.some((policyId) => typeof policyId !== "string" || !validPolicyIds.includes(policyId))
+        ) {
+          return {
+            status: 422,
+            body: {
+              error: {
+                code: "invalid_policy_selection",
+                message: `policyIds must contain declared policies: ${validPolicyIds.join(", ")}`
+              }
+            }
+          };
+        }
+        const results = [];
+        for (const policyId of policyIds as string[]) {
+          const result = await omndiction.forecast(scenario, policyId, { seed, samples });
+          if (result.run.scenario_id !== scenario.scenario_id || result.run.policy_id !== policyId) {
+            throw new Error("Omndiction response does not match the requested scenario and policy");
+          }
+          results.push(result);
+        }
+        const auditPayload = {
+          integration: "omndiction-contract-v1",
+          scenarioId: scenario.scenario_id,
+          scenarioHash: hashJson(scenario),
+          inputWorldVersionId: world.planVersions.at(-1)?.id,
+          seed,
+          samples,
+          policyForecasts: results.map((result) => ({
+            policyId: result.run.policy_id,
+            runId: result.run.run_id,
+            forecastIds: result.run.forecasts.map((forecast) => forecast.forecast_id),
+            scenarioHashes: [...new Set(result.run.forecasts.map((forecast) => forecast.scenario_hash))]
+          }))
+        };
+        repository.appendAuditEvent({
+          id: randomUUID(),
+          caseId,
+          eventType: "computation_recorded",
+          actorSource,
+          payload: auditPayload,
+          createdAt: new Date().toISOString()
+        });
+        return {
+          status: 200,
+          body: {
+            caseId,
+            inputWorldVersionId: world.planVersions.at(-1)?.id,
+            contractVersion: "1.0",
+            scenarioId: scenario.scenario_id,
+            semantics:
+              "Policy-conditioned outcome forecasts are separate estimates and are not normalized as route-choice weights.",
+            results,
+            audit: auditPayload
+          }
+        };
+      } catch (error) {
+        const unavailableError = error instanceof OmndictionUnavailableError;
+        return {
+          status: unavailableError ? 503 : 422,
+          body: {
+            error: {
+              code: unavailableError ? error.code : "omndiction_contract_failed",
+              message: error instanceof Error ? error.message : "Omndiction integration failed"
+            },
+            reducedMode: true
+          }
+        };
+      }
+    });
   });
   app.post("/api/solve", (request, response) => {
     void executeMutation(request, response, "POST:/api/solve", () => {
