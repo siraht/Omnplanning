@@ -1,9 +1,13 @@
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { CURRENT_SCHEMA_VERSION, planningWorldSchema, type PlanVersion, type PlanningWorld } from "../domain/schema.js";
 import { hashJson, validatePlanningWorld } from "../domain/validation.js";
+
+const CURRENT_EVENT_VERSION = 1;
+const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
 
 export type LedgerEventType =
   | "case_created"
@@ -21,15 +25,31 @@ export type LedgerEntry = {
   actorSource: Record<string, unknown>;
   payload: Record<string, unknown>;
   createdAt: string;
+  eventVersion?: number;
 };
+
+export type StoredIdempotentResponse = {
+  status: number;
+  body: Record<string, unknown>;
+};
+
+export class IdempotencyConflictError extends Error {
+  readonly code = "idempotency_conflict";
+}
+
+export class LedgerIntegrityError extends Error {
+  readonly code = "ledger_integrity_error";
+}
 
 export class PlanningRepository {
   readonly db: Database.Database;
 
   constructor(path = ".omnplanning/omnplanning-v2.db") {
-    mkdirSync(dirname(path), { recursive: true });
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new Database(path);
-    this.db.pragma("journal_mode = WAL");
+    this.db.pragma("foreign_keys = ON");
+    this.db.pragma("busy_timeout = 5000");
+    if (path !== ":memory:") this.db.pragma("journal_mode = WAL");
     this.migrate();
   }
 
@@ -38,29 +58,53 @@ export class PlanningRepository {
   }
 
   migrate(): void {
-    const migration = readFileSync(resolve("migrations/001_initial.sql"), "utf8");
-    this.db.exec(migration);
+    this.db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
+    const applied = new Set(
+      (this.db.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>).map(
+        (row) => row.version
+      )
+    );
+    const migrations = readdirSync(migrationsDirectory)
+      .filter((name) => /^\d+_.+\.sql$/.test(name))
+      .map((name) => ({ name, version: Number(name.split("_", 1)[0]) }))
+      .sort((left, right) => left.version - right.version);
+    for (const migration of migrations) {
+      if (applied.has(migration.version)) continue;
+      const sql = readFileSync(resolve(migrationsDirectory, migration.name), "utf8");
+      this.db.transaction(() => {
+        this.db.exec(sql);
+        this.db
+          .prepare("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)")
+          .run(migration.version, new Date().toISOString());
+      })();
+    }
   }
 
   saveNewWorld(world: PlanningWorld): void {
     const validation = validatePlanningWorld(world);
     if (!validation.ok) throw new Error(`invalid PlanningWorld: ${validation.errors.join("; ")}`);
     const now = new Date().toISOString();
-    const worldHash = hashJson(world);
     const tx = this.db.transaction(() => {
       this.db
         .prepare(
           `INSERT INTO planning_cases(id, schema_version, user_goal, status, payload_json, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET status=excluded.status, payload_json=excluded.payload_json, updated_at=excluded.updated_at`
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(world.case.id, CURRENT_SCHEMA_VERSION, world.case.userGoal, world.case.status, JSON.stringify(world.case), world.case.createdAt, now);
+        .run(
+          world.case.id,
+          CURRENT_SCHEMA_VERSION,
+          world.case.userGoal,
+          world.case.status,
+          JSON.stringify(world.case),
+          world.case.createdAt,
+          now
+        );
       this.appendLedger({
         id: randomUUID(),
         caseId: world.case.id,
         eventType: "case_created",
         actorSource: world.case.actorSource ?? { actorType: "system", actorId: "unknown", source: "repository" },
-        payload: { worldHash },
+        payload: { world },
         createdAt: now
       });
       this.upsertReadModel(world, world.planVersions.at(-1)?.id);
@@ -70,20 +114,30 @@ export class PlanningRepository {
   }
 
   getWorld(caseId: string): PlanningWorld | undefined {
-    const row = this.db.prepare("SELECT world_json FROM planning_world_read_models WHERE case_id = ?").get(caseId) as { world_json: string } | undefined;
+    const row = this.db.prepare("SELECT world_json FROM planning_world_read_models WHERE case_id = ?").get(caseId) as
+      | { world_json: string }
+      | undefined;
     if (!row) return undefined;
     return planningWorldSchema.parse(JSON.parse(row.world_json));
   }
 
   listVersions(caseId: string): PlanVersion[] {
     const rows = this.db
-      .prepare("SELECT snapshot_json FROM plan_versions WHERE case_id = ? ORDER BY created_at ASC")
-      .all(caseId) as Array<{ snapshot_json: string }>;
-    return rows.map((row) => planningWorldSchema.parse(JSON.parse(row.snapshot_json)).planVersions.at(-1)).filter((item): item is PlanVersion => Boolean(item));
+      .prepare("SELECT id, snapshot_json FROM plan_versions WHERE case_id = ? ORDER BY created_at ASC")
+      .all(caseId) as Array<{ id: string; snapshot_json: string }>;
+    return rows
+      .map((row) =>
+        planningWorldSchema
+          .parse(JSON.parse(row.snapshot_json))
+          .planVersions.find((version) => version.id === row.id)
+      )
+      .filter((item): item is PlanVersion => Boolean(item));
   }
 
   getVersionSnapshot(caseId: string, versionId: string): PlanningWorld | undefined {
-    const row = this.db.prepare("SELECT snapshot_json FROM plan_versions WHERE case_id = ? AND id = ?").get(caseId, versionId) as { snapshot_json: string } | undefined;
+    const row = this.db
+      .prepare("SELECT snapshot_json FROM plan_versions WHERE case_id = ? AND id = ?")
+      .get(caseId, versionId) as { snapshot_json: string } | undefined;
     return row ? planningWorldSchema.parse(JSON.parse(row.snapshot_json)) : undefined;
   }
 
@@ -91,13 +145,14 @@ export class PlanningRepository {
     const snapshot = this.getVersionSnapshot(caseId, versionId);
     if (!snapshot) throw new Error(`version not found: ${versionId}`);
     const current = this.getWorld(caseId);
+    if (!current) throw new Error(`case not found: ${caseId}`);
     const now = new Date().toISOString();
-    const restoredVersion = {
+    const restoredVersion: PlanVersion = {
       ...snapshot.planVersions.at(-1)!,
       id: randomUUID(),
       createdAt: now,
-      parentVersionId: current?.planVersions.at(-1)?.id,
-      trigger: "restore" as const,
+      parentVersionId: current.planVersions.at(-1)?.id,
+      trigger: "restore",
       changeSummary: `Restored snapshot from ${versionId}.`,
       actorSource: actorSource as PlanVersion["actorSource"],
       snapshotHash: hashJson(snapshot),
@@ -107,7 +162,7 @@ export class PlanningRepository {
     };
     const restored: PlanningWorld = {
       ...snapshot,
-      planVersions: [...snapshot.planVersions, restoredVersion],
+      planVersions: [...current.planVersions, restoredVersion],
       updatedAt: now
     };
     const validation = validatePlanningWorld(restored);
@@ -118,7 +173,7 @@ export class PlanningRepository {
         caseId,
         eventType: "version_restored",
         actorSource,
-        payload: { restoredFromVersionId: versionId, newVersionId: restoredVersion.id },
+        payload: { restoredFromVersionId: versionId, newVersionId: restoredVersion.id, world: restored },
         createdAt: now
       });
       this.upsertReadModel(restored, restoredVersion.id);
@@ -128,6 +183,26 @@ export class PlanningRepository {
     return restored;
   }
 
+  rebuildReadModel(caseId: string): PlanningWorld {
+    const entries = this.verifiedLedger(caseId);
+    let world: PlanningWorld | undefined;
+    for (const entry of entries) {
+      const upcast = this.upcastEvent(entry);
+      if (
+        (upcast.eventType === "case_created" ||
+          upcast.eventType === "plan_version_created" ||
+          upcast.eventType === "version_restored") &&
+        upcast.payload.world
+      ) {
+        world = planningWorldSchema.parse(upcast.payload.world);
+      }
+    }
+    if (!world) throw new LedgerIntegrityError(`No replayable world snapshot exists for case ${caseId}`);
+    const currentVersionId = world.planVersions.at(-1)?.id;
+    this.upsertReadModel(world, currentVersionId);
+    return world;
+  }
+
   exportWorld(caseId: string): string {
     const world = this.getWorld(caseId);
     if (!world) throw new Error(`case not found: ${caseId}`);
@@ -135,17 +210,15 @@ export class PlanningRepository {
   }
 
   listLedger(caseId: string): Array<Record<string, unknown>> {
-    const rows = this.db
-      .prepare("SELECT sequence, id, event_type, actor_source_json, payload_json, payload_hash, created_at FROM ledger_entries WHERE case_id = ? ORDER BY sequence ASC")
-      .all(caseId) as Array<Record<string, string | number>>;
-    return rows.map((row) => ({
-      sequence: row.sequence,
-      id: row.id,
-      eventType: row.event_type,
-      actorSource: JSON.parse(String(row.actor_source_json)),
-      payload: JSON.parse(String(row.payload_json)),
-      payloadHash: row.payload_hash,
-      createdAt: row.created_at
+    return this.verifiedLedger(caseId).map((entry) => ({
+      sequence: entry.sequence,
+      id: entry.id,
+      eventType: entry.eventType,
+      eventVersion: entry.eventVersion,
+      actorSource: entry.actorSource,
+      payload: entry.payload,
+      payloadHash: entry.payloadHash,
+      createdAt: entry.createdAt
     }));
   }
 
@@ -160,22 +233,69 @@ export class PlanningRepository {
     return world;
   }
 
+  getIdempotentResponse(
+    scope: string,
+    idempotencyKey: string,
+    request: Record<string, unknown>
+  ): StoredIdempotentResponse | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT request_hash, response_status, response_json
+         FROM idempotency_records WHERE scope = ? AND idempotency_key = ?`
+      )
+      .get(scope, idempotencyKey) as
+      | { request_hash: string; response_status: number; response_json: string }
+      | undefined;
+    if (!row) return undefined;
+    if (row.request_hash !== hashJson(request)) {
+      throw new IdempotencyConflictError("idempotency key was already used with a different request");
+    }
+    return { status: row.response_status, body: JSON.parse(row.response_json) as Record<string, unknown> };
+  }
+
+  storeIdempotentResponse(
+    scope: string,
+    idempotencyKey: string,
+    request: Record<string, unknown>,
+    response: StoredIdempotentResponse
+  ): void {
+    const existing = this.getIdempotentResponse(scope, idempotencyKey, request);
+    if (existing) return;
+    this.db
+      .prepare(
+        `INSERT INTO idempotency_records(scope, idempotency_key, request_hash, response_status, response_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(scope, idempotencyKey, hashJson(request), response.status, JSON.stringify(response.body), new Date().toISOString());
+  }
+
   private upsertReadModel(world: PlanningWorld, currentVersionId?: string): void {
     this.db
       .prepare(
-        `INSERT INTO planning_world_read_models(case_id, schema_version, current_version_id, world_json, world_hash, rebuilt_through_sequence, updated_at)
+        `INSERT INTO planning_world_read_models(case_id, schema_version, current_version_id, world_json, world_hash,
+          rebuilt_through_sequence, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(case_id) DO UPDATE SET current_version_id=excluded.current_version_id, world_json=excluded.world_json,
-           world_hash=excluded.world_hash, rebuilt_through_sequence=excluded.rebuilt_through_sequence, updated_at=excluded.updated_at`
+         ON CONFLICT(case_id) DO UPDATE SET schema_version=excluded.schema_version,
+           current_version_id=excluded.current_version_id, world_json=excluded.world_json,
+           world_hash=excluded.world_hash, rebuilt_through_sequence=excluded.rebuilt_through_sequence,
+           updated_at=excluded.updated_at`
       )
-      .run(world.case.id, CURRENT_SCHEMA_VERSION, currentVersionId, JSON.stringify(world), hashJson(world), this.latestLedgerSequence(world.case.id), new Date().toISOString());
+      .run(
+        world.case.id,
+        CURRENT_SCHEMA_VERSION,
+        currentVersionId,
+        JSON.stringify(world),
+        hashJson(world),
+        this.latestLedgerSequence(world.case.id),
+        new Date().toISOString()
+      );
   }
 
   private insertPlanVersion(version: PlanVersion, world: PlanningWorld): void {
     this.db
       .prepare(
-        `INSERT OR IGNORE INTO plan_versions(id, case_id, schema_version, parent_version_id, trigger, snapshot_json, snapshot_hash,
-          ledger_sequence, ledger_hash, change_summary, tags_json, created_at, actor_source_json)
+        `INSERT OR IGNORE INTO plan_versions(id, case_id, schema_version, parent_version_id, trigger, snapshot_json,
+          snapshot_hash, ledger_sequence, ledger_hash, change_summary, tags_json, created_at, actor_source_json)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
@@ -199,19 +319,75 @@ export class PlanningRepository {
     const payloadJson = JSON.stringify(entry.payload);
     this.db
       .prepare(
-        `INSERT INTO ledger_entries(id, case_id, schema_version, event_type, actor_source_json, payload_json, payload_hash, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO ledger_entries(id, case_id, schema_version, event_version, event_type, actor_source_json,
+          payload_json, payload_hash, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(entry.id, entry.caseId, CURRENT_SCHEMA_VERSION, entry.eventType, JSON.stringify(entry.actorSource), payloadJson, hashJson(entry.payload), entry.createdAt);
+      .run(
+        entry.id,
+        entry.caseId,
+        CURRENT_SCHEMA_VERSION,
+        entry.eventVersion ?? CURRENT_EVENT_VERSION,
+        entry.eventType,
+        JSON.stringify(entry.actorSource),
+        payloadJson,
+        hashJson(entry.payload),
+        entry.createdAt
+      );
+  }
+
+  private verifiedLedger(caseId: string): Array<{
+    sequence: number;
+    id: string;
+    eventType: LedgerEventType;
+    eventVersion: number;
+    actorSource: Record<string, unknown>;
+    payload: Record<string, unknown>;
+    payloadHash: string;
+    createdAt: string;
+  }> {
+    const rows = this.db
+      .prepare(
+        `SELECT sequence, id, event_type, event_version, actor_source_json, payload_json, payload_hash, created_at
+         FROM ledger_entries WHERE case_id = ? ORDER BY sequence ASC`
+      )
+      .all(caseId) as Array<Record<string, string | number>>;
+    return rows.map((row) => {
+      const payload = JSON.parse(String(row.payload_json)) as Record<string, unknown>;
+      if (hashJson(payload) !== row.payload_hash) {
+        throw new LedgerIntegrityError(`Ledger payload hash mismatch at sequence ${row.sequence}`);
+      }
+      return {
+        sequence: Number(row.sequence),
+        id: String(row.id),
+        eventType: String(row.event_type) as LedgerEventType,
+        eventVersion: Number(row.event_version),
+        actorSource: JSON.parse(String(row.actor_source_json)) as Record<string, unknown>,
+        payload,
+        payloadHash: String(row.payload_hash),
+        createdAt: String(row.created_at)
+      };
+    });
+  }
+
+  private upcastEvent<T extends { eventVersion: number }>(entry: T): T {
+    if (entry.eventVersion !== CURRENT_EVENT_VERSION) {
+      throw new LedgerIntegrityError(`Unsupported event version ${entry.eventVersion}`);
+    }
+    return entry;
   }
 
   private latestLedgerSequence(caseId: string): number {
-    const row = this.db.prepare("SELECT COALESCE(MAX(sequence), 0) AS sequence FROM ledger_entries WHERE case_id = ?").get(caseId) as { sequence: number };
+    const row = this.db
+      .prepare("SELECT COALESCE(MAX(sequence), 0) AS sequence FROM ledger_entries WHERE case_id = ?")
+      .get(caseId) as { sequence: number };
     return row.sequence;
   }
 
   private ledgerHash(caseId: string): string {
-    const rows = this.db.prepare("SELECT payload_hash FROM ledger_entries WHERE case_id = ? ORDER BY sequence").all(caseId) as Array<{ payload_hash: string }>;
+    const rows = this.db
+      .prepare("SELECT payload_hash FROM ledger_entries WHERE case_id = ? ORDER BY sequence")
+      .all(caseId) as Array<{ payload_hash: string }>;
     return hashJson(rows.map((row) => row.payload_hash));
   }
 }
