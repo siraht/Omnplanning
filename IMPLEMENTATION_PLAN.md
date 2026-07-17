@@ -11,6 +11,27 @@ Audited starting state on 2026-07-17:
 - Current v2 simulation is synthetic, solve/replan aliases scoring, interview and SSE responses are fixed, evidence writes only an audit record, idempotency keys are not enforced, replay/upcasting is absent, template graphs leak sample references, and there is no browser UI. Those endpoints must become real or return a typed `capability_unavailable` response until implemented.
 - The full product remains aspirational. The immediate target is one trustworthy end-to-end loop for a 90-day solo service-business launch, integrated with Omndiction’s financial-runway slice.
 
+## Progress and decisions
+
+Status on 2026-07-17 after the first implementation campaign:
+
+- M0’s recoverable foundation is complete across `d51cc6c`, `e524f20`, and `94a2a57`: ordered migrations independent of the working directory, foreign keys and WAL, event upcasting and replay, projection rebuild, snapshot validation, restore-as-history, idempotent API mutations, isolated sparse templates, truthful engine capabilities, and typed failure behavior. Production asset packaging and startup regression coverage were added in `f2a7b16` after dogfooding found a missing-migrations release defect.
+- M1’s deterministic manual path is complete in `013dd6b`: persisted adaptive interviews, nine required high-impact questions, optional follow-ups, answer validation and contradiction checks, sensitive-domain boundaries, preview-only compilation, and explicit approval. Provider-neutral AI wording and compilation remain optional and unimplemented; manual operation is the supported path.
+- M2 is partially complete in `ef0944a`: the available solver handles structured dependencies, deadlines, periods, and resource capacities and fails hard constraints before utility. Full backwards milestone generation, soft-constraint tradeoffs, symbolic graph diagnostics, and user-confirmed utility/regret comparison remain open.
+- M3 is partially complete in `ef0944a`: evidence proposals carry source identity, provenance, reliability, dependence, duplicate links, and explicit accept-no-change/reject review. Accepted descriptive evidence creates a version without altering forecasts. Task state transitions, file/CSV/JSON ingestion, validated update rules, model-impact preview, and a real replan workflow remain open.
+- M4’s runnable forecast path is complete across `727dae7` and `21c3b26`: byte-identical cross-project fixture, contract-v1 adapter, exact time-grid validation, capability negotiation, timeout/output limits, reduced-mode errors, separate policy-conditioned runway forecasts, and audited forecast IDs/hashes. Forecast resolution still needs a first-class Omnplanning workflow, and forecasts are audited rather than attached to `PlanningWorld.computationRuns`; those gaps keep the full milestone open.
+- M5’s first human-facing vertical slice is complete across `630325c`, `0ff46cf`, and `1b8d46b`: production-served React fieldbook, resumable case/interview state, compilation review and approval, outcome/reality/routes/execution/evidence/runway/history views, plan recovery, responsive navigation, and accessible labels and landmarks. Black-box dogfooding completed the entire case → interview → approval → evidence → forecast → reload path; its four findings were fixed. Editing tasks, decisions, monitoring, and optional follow-up answers still need real workflows before M5 as a whole is complete.
+
+Implementation decisions now fixed by evidence:
+
+- The browser workspace uses a focused fieldbook rather than migrating the prototype’s report forest. Primary navigation is limited to overview, route frontier, execution, evidence, runway, and history.
+- Recent cases come from SQLite and reopen through persisted interview state; browser storage only remembers the active selection and is never the only route to preserved data.
+- Financial-runway UI inputs are visibly user-entered assumptions. For an arbitrary approved horizon, monthly averages are converted to exact daily fixed flows with the conversion stated in the scenario assumptions; no calendar mismatch is silently rounded.
+- Current execution is labeled inspection-only. A task-like card cannot imply a persisted completion state until task transition contracts and events exist.
+- Cross-policy forecasts are displayed as separate conditional estimates with insufficient-history language. Omnplanning does not normalize them or convert them into a route recommendation without a separately declared decision rule.
+
+Next implementation order is now: persisted task transitions and decision journal; optional follow-up/reinterview workflow; structured forecast attachment and resolution; declared evidence update-rule proposals; real replan approval; then advanced route/utility and capacity depth. This order closes the current human workflow gaps before adding more reports or research kernels.
+
 ## Product outcome
 
 A serious solo operator should be able to enter a messy goal, answer only the questions that materially improve the next decision, inspect and correct the compiled world, compare feasible policies using explicit decision rules and Omndiction forecasts, approve a plan, execute tasks, review new evidence with provenance, and replan without losing history. Every number must say whether it is an outcome probability, scenario-event probability, route-choice weight, resource allocation, utility, descriptive score, or uncertainty range.
