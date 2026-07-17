@@ -1,5 +1,7 @@
 import express, { type Express, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient, type EngineResponse } from "./engine/client.js";
 import { dossierMarkdown, flatTaskList } from "./export/exporters.js";
@@ -203,6 +205,15 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     });
   });
 
+  app.get("/api/cases/:id", (request, response) => {
+    const world = repository.getWorld(request.params.id);
+    if (!world) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    response.json({ world });
+  });
+
   app.post("/api/interview/start", (request, response) => {
     void executeMutation(request, response, "POST:/api/interview/start", (actorSource) => {
       const caseId = String(request.body.caseId ?? "");
@@ -221,6 +232,23 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           question: session.currentQuestionId ? questions[session.currentQuestionId] : undefined
         }
       };
+    });
+  });
+
+  app.get("/api/interviews/:id", (request, response) => {
+    const session = repository.getInterviewSession(request.params.id);
+    if (!session) {
+      response.status(404).json({ error: { code: "interview_not_found", message: "interview not found" } });
+      return;
+    }
+    response.json({
+      interviewId: session.id,
+      caseId: session.caseId,
+      mode: session.mode,
+      status: session.status,
+      answers: session.answers,
+      question: session.currentQuestionId ? questions[session.currentQuestionId] : undefined,
+      optionalQuestions: session.status === "ready" ? optionalQuestions(session) : []
     });
   });
 
@@ -754,6 +782,18 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       unavailable("computation_cancellation", "Omnplanning M2")
     );
   });
+
+  const webDistribution = resolve(process.cwd(), "web-dist");
+  if (existsSync(webDistribution)) {
+    app.use(express.static(webDistribution));
+    app.use((request, response, next) => {
+      if (request.method !== "GET" || request.path.startsWith("/api/")) {
+        next();
+        return;
+      }
+      response.sendFile(resolve(webDistribution, "index.html"));
+    });
+  }
 
   return app;
 }

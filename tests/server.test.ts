@@ -162,6 +162,27 @@ describe("API mutation integrity", () => {
     expect(await response.json()).toMatchObject({ error: { code: "mutation_metadata_required" } });
   });
 
+  it("returns saved case and interview state for browser resume", async () => {
+    const created = await post("/api/cases", "resume-case", { goal: "Build a durable consulting practice" });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const started = await post("/api/interview/start", "resume-interview", { caseId });
+    const { interviewId } = (await started.json()) as { interviewId: string };
+
+    const [caseResponse, interviewResponse] = await Promise.all([
+      fetch(`${baseUrl}/api/cases/${caseId}`),
+      fetch(`${baseUrl}/api/interviews/${interviewId}`)
+    ]);
+    expect(caseResponse.status).toBe(200);
+    expect(await caseResponse.json()).toMatchObject({ world: { case: { id: caseId } } });
+    expect(interviewResponse.status).toBe(200);
+    expect(await interviewResponse.json()).toMatchObject({
+      interviewId,
+      caseId,
+      status: "active",
+      question: { id: "safety_domains" }
+    });
+  });
+
   it("deduplicates concurrent case creation with the same request", async () => {
     const body = { goal: "Launch a service business", template: "business_launch" };
     const [first, second] = await Promise.all([
