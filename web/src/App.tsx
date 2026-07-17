@@ -217,8 +217,9 @@ function AnswerField({ question, onSubmit, busy }: { question: Question; onSubmi
 function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAnswered: (state: InterviewState) => void; onReady: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const question = state.question;
-  const index = question ? requiredQuestionIds.indexOf(question.id) : requiredQuestionIds.length;
+  const question = state.question ?? (state.status === "ready" ? state.optionalQuestions?.[0] : undefined);
+  const optional = Boolean(question && !question.requiredForCompile);
+  const index = optional ? requiredQuestionIds.length : question ? requiredQuestionIds.indexOf(question.id) : requiredQuestionIds.length;
   const progress = Math.max(0, ((index + (question ? 0 : 1)) / requiredQuestionIds.length) * 100);
 
   async function answer(value: string | string[]) {
@@ -232,7 +233,7 @@ function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAn
         answer: value
       });
       onAnswered(updated);
-      if (updated.status === "ready") onReady();
+      if (updated.status === "ready" && (updated.optionalQuestions?.length ?? 0) === 0) onReady();
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -245,7 +246,7 @@ function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAn
     <main id="main-content" className="interview-shell">
       <aside className="interview-rail" aria-label="Interview progress">
         <p className="eyebrow">Minimum planning interview</p>
-        <div className="progress-number">{String(index + 1).padStart(2, "0")}<span>/{requiredQuestionIds.length}</span></div>
+        <div className="progress-number">{optional ? "✓" : String(index + 1).padStart(2, "0")}<span>/{requiredQuestionIds.length}</span></div>
         <div className="progress-track" aria-hidden="true"><i style={{ width: `${progress}%` }} /></div>
         <p>Each answer changes a named part of the plan. You’ll review the full compilation before anything is committed.</p>
         <dl>
@@ -254,11 +255,12 @@ function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAn
         </dl>
       </aside>
       <section className="question-card" aria-labelledby="question-title">
-        <p className="question-card__type">Required field · {question.answerType.replace("_", " ")}</p>
+        <p className="question-card__type">{optional ? "Optional refinement" : "Required field"} · {question.answerType.replace("_", " ")}</p>
         <h1 id="question-title">{question.prompt}</h1>
         <div className="why-note"><span>WHY THIS MATTERS</span><p>{question.why}</p></div>
         {error && <p className="inline-error" role="alert">{error}</p>}
         <AnswerField key={question.id} question={question} onSubmit={answer} busy={busy} />
+        {optional && <button className="text-button optional-skip" onClick={onReady}>Review without optional details</button>}
       </section>
     </main>
   );
@@ -562,7 +564,9 @@ export function App() {
     api<InterviewState>(`/api/interviews/${interviewId}`).then((state) => {
       setInterview(state);
       if (state.status === "compiled") return refresh();
-      if (state.status === "ready") return prepareReview(state.interviewId);
+      if (state.status === "ready" && (state.optionalQuestions?.length ?? 0) === 0) {
+        return prepareReview(state.interviewId);
+      }
       setView("interview");
     }).catch((caught) => {
       if (caught instanceof ApiError && caught.status === 404) refresh().catch(() => setView("create"));
@@ -588,7 +592,11 @@ export function App() {
         const state = await api<InterviewState>(`/api/interviews/${record.interview.id}`);
         setInterview(state);
         if (state.status === "active") { setView("interview"); return; }
-        if (state.status === "ready") { await prepareReview(state.interviewId); return; }
+        if (state.status === "ready" && (state.optionalQuestions?.length ?? 0) === 0) {
+          await prepareReview(state.interviewId);
+          return;
+        }
+        if (state.status === "ready") { setView("interview"); return; }
       } else {
         localStorage.removeItem("omnplanning.interviewId");
       }

@@ -40,4 +40,41 @@ describe("Omnplanning browser workspace", () => {
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /begin planning/i })).toBeDisabled();
   });
+
+  it("offers optional interview refinements before compilation review", async () => {
+    localStorage.setItem("omnplanning.caseId", "case-optional");
+    localStorage.setItem("omnplanning.interviewId", "interview-optional");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        const body = url.includes("/api/interviews/")
+          ? {
+              interviewId: "interview-optional",
+              caseId: "case-optional",
+              mode: "adaptive",
+              status: "ready",
+              optionalQuestions: [
+                {
+                  id: "utility_priorities",
+                  prompt: "Besides achieving the outcome, which tradeoffs matter most?",
+                  why: "Route recommendations require user-confirmed values.",
+                  affectedFields: ["utilityPreferences"],
+                  answerType: "list",
+                  requiredForCompile: false,
+                  examples: ["Preserve cash"]
+                }
+              ]
+            }
+          : { api: "ok", omndiction: { capabilities: [] } };
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      })
+    );
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: /which tradeoffs matter most/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /review without optional details/i })).toBeInTheDocument();
+  });
 });
