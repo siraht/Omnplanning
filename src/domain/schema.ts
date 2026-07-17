@@ -141,6 +141,13 @@ export const routeScenarioSchema = baseRecordSchema.extend({
 });
 
 export const graphLayerSchema = z.enum(["strategic", "operational", "epistemic"]);
+export const taskExecutionStatusSchema = z.enum(["queued", "in_progress", "blocked", "completed", "cancelled"]);
+export const taskExecutionSchema = z.object({
+  status: taskExecutionStatusSchema,
+  updatedAt: isoDate,
+  rationale: nonEmpty,
+  completionEvidenceIds: z.array(nonEmpty).default([])
+});
 export const graphNodeTypeSchema = z.enum([
   "outcome",
   "state",
@@ -183,7 +190,19 @@ export const planGraphNodeSchema = z.object({
   type: graphNodeTypeSchema,
   label: nonEmpty,
   status: z.enum(["known", "unknown", "assumed", "stale", "review_needed"]),
-  payloadRef: nonEmpty.optional()
+  payloadRef: nonEmpty.optional(),
+  execution: taskExecutionSchema.optional()
+}).superRefine((node, context) => {
+  if (node.execution && node.type !== "task") {
+    context.addIssue({ code: "custom", path: ["execution"], message: "only task nodes may carry execution state" });
+  }
+  if (node.execution?.status === "completed" && node.execution.completionEvidenceIds.length === 0) {
+    context.addIssue({
+      code: "custom",
+      path: ["execution", "completionEvidenceIds"],
+      message: "completed tasks require accepted completion evidence"
+    });
+  }
 });
 
 export const planGraphEdgeSchema = z.object({

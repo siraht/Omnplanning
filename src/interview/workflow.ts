@@ -333,7 +333,13 @@ export function compileInterview(
       layer: "operational" as const,
       type: "task" as const,
       label: `Define the first reversible test for: ${idea}`,
-      status: "unknown" as const
+      status: "unknown" as const,
+      execution: {
+        status: "queued" as const,
+        updatedAt: now,
+        rationale: `Created from approved route policy: ${idea}`,
+        completionEvidenceIds: []
+      }
     };
     taskNodes.push(task);
     edges.push(

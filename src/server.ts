@@ -27,6 +27,7 @@ import {
   reviewEvidenceProposal
 } from "./evidence/review.js";
 import { solveExecutionPlan } from "./planning/solver.js";
+import { transitionTask } from "./execution/tasks.js";
 import { OmndictionClient, OmndictionUnavailableError, type OmndictionGateway } from "./omndiction/client.js";
 import { compileFinancialRunwayScenario, referencePolicyId } from "./omndiction/contracts.js";
 
@@ -552,6 +553,40 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "invalid_execution_problem",
               message: error instanceof Error ? error.message : "invalid execution problem"
+            }
+          }
+        };
+      }
+    });
+  });
+  app.post("/api/tasks/:taskId/status", (request, response) => {
+    void executeMutation(request, response, "POST:/api/tasks/:taskId/status", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposed = transitionTask(world, request.params.taskId, request.body);
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Task ${request.params.taskId} transitioned to ${String(request.body.status)}: ${String(request.body.rationale)}`
+        );
+        return {
+          status: 200,
+          body: {
+            caseId,
+            task: committed.tasks.find((task) => task.id === request.params.taskId),
+            versionId: committed.planVersions.at(-1)?.id
+          }
+        };
+      } catch (error) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "invalid_task_transition",
+              message: error instanceof Error ? error.message : "invalid task transition"
             }
           }
         };

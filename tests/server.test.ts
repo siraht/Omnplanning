@@ -436,4 +436,28 @@ describe("API mutation integrity", () => {
       scheduledTasks: [{ taskId: "validate-offer", period: 1 }]
     });
   });
+
+  it("versions task transitions and refuses evidence-free completion", async () => {
+    const created = await post("/api/cases", "task-case", { goal: "Complete a bounded validation task" });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const taskId = repository.getWorld(caseId)!.tasks[0].id;
+    const started = await post(`/api/tasks/${taskId}/status`, "task-start", {
+      caseId,
+      status: "in_progress",
+      rationale: "The user started the first reversible test."
+    });
+    expect(started.status).toBe(200);
+    expect(await started.json()).toMatchObject({ task: { id: taskId, execution: { status: "in_progress" } } });
+    expect(repository.listVersions(caseId)).toHaveLength(2);
+
+    const completed = await post(`/api/tasks/${taskId}/status`, "task-complete", {
+      caseId,
+      status: "completed",
+      rationale: "Clicked complete without evidence."
+    });
+    expect(completed.status).toBe(422);
+    expect(await completed.json()).toMatchObject({ error: { code: "invalid_task_transition" } });
+    expect(repository.getWorld(caseId)!.tasks[0].execution?.status).toBe("in_progress");
+    expect(repository.listVersions(caseId)).toHaveLength(2);
+  });
 });

@@ -95,7 +95,17 @@ export type PlanningWorld = {
     unknowns: string[];
   };
   routes: Route[];
-  tasks: Array<{ id: string; label: string; status: string }>;
+  tasks: Array<{
+    id: string;
+    label: string;
+    status: string;
+    execution?: {
+      status: "queued" | "in_progress" | "blocked" | "completed" | "cancelled";
+      updatedAt: string;
+      rationale: string;
+      completionEvidenceIds: string[];
+    };
+  }>;
   evidence: Array<{ id: string; observation: string; reviewStatus: string }>;
   reinterviewQueue: Array<{ id: string; question: string; reason: string; urgency: string }>;
   monitoring: { tripwires: string[]; stopLosses: string[]; reinterviewCadence: string };

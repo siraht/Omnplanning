@@ -138,7 +138,13 @@ export function seedWorldFromTemplate(
     layer: "operational" as const,
     type: "task" as const,
     label: "Complete the minimum planning interview",
-    status: "unknown" as const
+    status: "unknown" as const,
+    execution: {
+      status: "queued" as const,
+      updatedAt: createdAt,
+      rationale: "Created by the sparse template; confirm through the planning interview.",
+      completionEvidenceIds: []
+    }
   };
   const graph = {
     nodes: [
