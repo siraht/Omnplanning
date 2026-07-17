@@ -1,10 +1,12 @@
-# Omnplanning v2: AI Backwards-Planning Tool - Spec-Aligned With Omndiction
+# Omnplanning v2: AI Backwards-Planning Tool — Spec-Aligned With Omndiction
 
 ## Summary
 
 Build a new local-first Omnplanning v2 that is adjacent to Omndiction, uses `/home/travis/Projects/Omndiction/pro55synthesis_v4.md` as a design input, and is intended to replace the current Omnplanning prototype after mining it for useful primitives.
 
 The product is a domain-general backwards-planning system for serious solo operators. It starts with an AI interview workspace, compiles messy human goals into a formal planning ontology, runs deterministic and probabilistic planning methods under explicit contracts, then produces a living plan dossier plus execution dashboard.
+
+This document is the normative product specification. [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) is the authoritative execution order, audited status ledger, and release gate. The canonical v2 implementation remains in this repository while `/home/travis/Projects/Omnplanning` is preserved as migration material; no prototype probability, score, confidence, or evidence-update behavior may be carried over without assigning and validating its semantics.
 
 Core intent:
 
