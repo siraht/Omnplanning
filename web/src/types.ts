@@ -107,6 +107,19 @@ export type PlanningWorld = {
     };
   }>;
   evidence: Array<{ id: string; observation: string; reviewStatus: string }>;
+  decisions: Array<{
+    id: string;
+    createdAt: string;
+    decisionPoint: string;
+    options: string[];
+    chosenOption?: string;
+    rejectedOptions: string[];
+    rationale: string;
+    assumptions: string[];
+    trigger: string;
+    reversibility: "easy" | "costly" | "irreversible";
+    approvalState: "draft" | "approved" | "rejected";
+  }>;
   reinterviewQueue: Array<{ id: string; question: string; reason: string; urgency: string }>;
   monitoring: { tripwires: string[]; stopLosses: string[]; reinterviewCadence: string };
   planVersions: PlanVersion[];

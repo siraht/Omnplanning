@@ -28,6 +28,7 @@ import {
 } from "./evidence/review.js";
 import { solveExecutionPlan } from "./planning/solver.js";
 import { transitionTask } from "./execution/tasks.js";
+import { recordApprovedDecision } from "./decisions/journal.js";
 import { OmndictionClient, OmndictionUnavailableError, type OmndictionGateway } from "./omndiction/client.js";
 import { compileFinancialRunwayScenario, referencePolicyId } from "./omndiction/contracts.js";
 
@@ -587,6 +588,37 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "invalid_task_transition",
               message: error instanceof Error ? error.message : "invalid task transition"
+            }
+          }
+        };
+      }
+    });
+  });
+  app.post("/api/decisions", (request, response) => {
+    void executeMutation(request, response, "POST:/api/decisions", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposed = recordApprovedDecision(world, request.body.decision, actorSource);
+        const decision = proposed.decisions.at(-1)!;
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Recorded approved decision ${decision.id}: ${decision.decisionPoint}`
+        );
+        return {
+          status: 201,
+          body: { caseId, decision, versionId: committed.planVersions.at(-1)?.id }
+        };
+      } catch (error) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "invalid_decision_record",
+              message: error instanceof Error ? error.message : "invalid decision record"
             }
           }
         };

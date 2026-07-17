@@ -460,4 +460,30 @@ describe("API mutation integrity", () => {
     expect(repository.getWorld(caseId)!.tasks[0].execution?.status).toBe("in_progress");
     expect(repository.listVersions(caseId)).toHaveLength(2);
   });
+
+  it("records an approved decision as a new plan version", async () => {
+    const created = await post("/api/cases", "decision-case", { goal: "Choose a validation route" });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const response = await post("/api/decisions", "decision-record", {
+      caseId,
+      decision: {
+        decisionPoint: "Which route should begin first?",
+        options: ["Direct outreach", "Partner referral"],
+        chosenOption: "Direct outreach",
+        rationale: "It is faster to reverse and produces direct willingness-to-pay evidence.",
+        assumptions: ["Warm prospects remain reachable."],
+        reversibility: "easy"
+      }
+    });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      decision: {
+        chosenOption: "Direct outreach",
+        rejectedOptions: ["Partner referral"],
+        approvalState: "approved"
+      }
+    });
+    expect(repository.getWorld(caseId)!.decisions).toHaveLength(1);
+    expect(repository.listVersions(caseId)).toHaveLength(2);
+  });
 });

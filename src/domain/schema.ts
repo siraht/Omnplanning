@@ -254,6 +254,17 @@ export const decisionRecordSchema = baseRecordSchema.extend({
   trigger: nonEmpty,
   reversibility: z.enum(["easy", "costly", "irreversible"]),
   approvalState: z.enum(["draft", "approved", "rejected"])
+}).superRefine((decision, context) => {
+  if (decision.chosenOption && !decision.options.includes(decision.chosenOption)) {
+    context.addIssue({ code: "custom", path: ["chosenOption"], message: "chosenOption must be one of the options" });
+  }
+  const invalidRejected = decision.rejectedOptions.filter((option) => !decision.options.includes(option));
+  if (invalidRejected.length) {
+    context.addIssue({ code: "custom", path: ["rejectedOptions"], message: "rejectedOptions must be declared options" });
+  }
+  if (decision.approvalState === "approved" && !decision.chosenOption) {
+    context.addIssue({ code: "custom", path: ["chosenOption"], message: "approved decisions require a chosenOption" });
+  }
 });
 
 export const reinterviewPromptSchema = baseRecordSchema.extend({

@@ -481,6 +481,29 @@ function ForecastView({ world }: { world: PlanningWorld }) {
   );
 }
 
+function DecisionView({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
+  const options = world.routes.map((route) => route.interventionPolicy);
+  const [decisionPoint, setDecisionPoint] = useState("Which route should start the next reversible test?");
+  const [chosenOption, setChosenOption] = useState(options[0] ?? "");
+  const [rationale, setRationale] = useState("");
+  const [assumptions, setAssumptions] = useState("");
+  const [reversibility, setReversibility] = useState<"easy" | "costly" | "irreversible">("easy");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function record(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      await post("/api/decisions", { caseId: world.case.id, decision: {
+        decisionPoint, options, chosenOption, rationale,
+        assumptions: assumptions.split("\n").map((item) => item.trim()).filter(Boolean),
+        trigger: "Explicit decision recorded in the Omnplanning workspace", reversibility
+      }});
+      setRationale(""); setAssumptions(""); await refresh();
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
+  }
+  return <div className="decision-layout"><section className="panel decision-form"><div className="panel__label">Explicit commitment</div><h2>Record a route decision</h2><p>The journal preserves the alternatives, choice, rationale, assumptions, trigger, and reversibility in a new plan version.</p><form onSubmit={record}><label htmlFor="decision-point">Decision point</label><input id="decision-point" value={decisionPoint} onChange={(event) => setDecisionPoint(event.target.value)} required /><label htmlFor="chosen-route">Chosen route</label><select id="chosen-route" value={chosenOption} onChange={(event) => setChosenOption(event.target.value)}>{options.map((option) => <option key={option}>{option}</option>)}</select><label htmlFor="decision-rationale">Rationale</label><textarea id="decision-rationale" rows={4} value={rationale} onChange={(event) => setRationale(event.target.value)} required /><label htmlFor="decision-assumptions">Assumptions (one per line)</label><textarea id="decision-assumptions" rows={3} value={assumptions} onChange={(event) => setAssumptions(event.target.value)} /><label htmlFor="decision-reversibility">Reversibility</label><select id="decision-reversibility" value={reversibility} onChange={(event) => setReversibility(event.target.value as typeof reversibility)}><option value="easy">Easy to reverse</option><option value="costly">Costly to reverse</option><option value="irreversible">Irreversible</option></select>{error && <p className="inline-error" role="alert">{error}</p>}<button className="button button--primary" disabled={busy || options.length < 2}>{busy ? "Recording…" : "Approve and record decision"}</button>{options.length < 2 && <p className="field-hint">At least two distinct routes are required before recording a route decision.</p>}</form></section><section className="decision-journal"><header><p className="eyebrow">Decision journal</p><h2>{world.decisions.length} recorded decision{world.decisions.length === 1 ? "" : "s"}</h2></header>{world.decisions.length === 0 ? <div className="empty-state empty-state--tall"><b>No route decision recorded.</b><span>Unquantified routes remain alternatives until you explicitly choose one.</span></div> : <div className="decision-list">{[...world.decisions].reverse().map((decision) => <article key={decision.id}><div><span>{decision.approvalState}</span><em>{decision.reversibility} to reverse</em></div><h3>{decision.decisionPoint}</h3><strong>{decision.chosenOption}</strong><p>{decision.rationale}</p>{decision.assumptions.length > 0 && <details><summary>Assumptions</summary><ul>{decision.assumptions.map((item) => <li key={item}>{item}</li>)}</ul></details>}<small>{formatDate(decision.createdAt)} · Rejected: {decision.rejectedOptions.join(", ")}</small></article>)}</div>}</section></div>;
+}
+
 function History({ world, onRestored }: { world: PlanningWorld; onRestored: () => Promise<void> }) {
   const [busy, setBusy] = useState(""); const [error, setError] = useState("");
   async function restore(versionId: string) {
@@ -494,8 +517,8 @@ function History({ world, onRestored }: { world: PlanningWorld; onRestored: () =
 
 function Workspace({ world, proposals, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void>; onNew: () => void }) {
   const [tab, setTab] = useState("overview");
-  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["forecast", "Runway"], ["history", "History"]];
-  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "execution" && <Execution world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "forecast" && <ForecastView world={world} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
+  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Runway"], ["history", "History"]];
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "execution" && <Execution world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastView world={world} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
 }
 
 export function App() {
