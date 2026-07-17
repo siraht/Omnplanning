@@ -4,7 +4,7 @@
   "description": "Local-first backwards-planning engine with explicit probability semantics.",
   "type": "module",
   "bin": {
-    "omnplan-v2": "./dist/cli.js"
+    "omnplan-v2": "./dist/src/cli.js"
   },
   "scripts": {
     "cli": "tsx src/cli.ts",
@@ -14,10 +14,11 @@
     "start": "node dist/src/server.js",
     "check": "tsc --noEmit && tsc -p web/tsconfig.json",
     "test": "vitest run",
-    "build:server": "tsc",
+    "build:server": "tsc && node scripts/copy-runtime-assets.mjs",
     "build:web": "vite build --config web/vite.config.ts",
     "build": "npm run build:server && npm run build:web",
-    "verify": "npm run check && npm test && npm run build && npm run cli -- smoke"
+    "verify:production": "node scripts/production-smoke.mjs",
+    "verify": "npm run check && npm test && npm run build && npm run verify:production && npm run cli -- smoke"
   },
   "dependencies": {
     "better-sqlite3": "^12.5.0",
