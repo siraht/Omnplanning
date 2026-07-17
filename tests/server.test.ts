@@ -181,6 +181,18 @@ describe("API mutation integrity", () => {
       status: "active",
       question: { id: "safety_domains" }
     });
+    const listResponse = await fetch(`${baseUrl}/api/cases`);
+    expect(listResponse.status).toBe(200);
+    expect(await listResponse.json()).toMatchObject({
+      cases: [
+        {
+          id: caseId,
+          userGoal: "Build a durable consulting practice",
+          versionCount: 1,
+          interview: { id: interviewId, status: "active" }
+        }
+      ]
+    });
   });
 
   it("deduplicates concurrent case creation with the same request", async () => {

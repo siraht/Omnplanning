@@ -7,6 +7,7 @@ import type {
   InterviewState,
   PlanningWorld,
   Question,
+  RecentCase,
   Route
 } from "./types";
 
@@ -55,11 +56,18 @@ function StatusLine({ state }: { state: "checking" | "ready" | "reduced" }) {
   );
 }
 
-function CreatePlan({ onCreated }: { onCreated: (state: InterviewState) => void }) {
+function CreatePlan({ onCreated, onResume }: { onCreated: (state: InterviewState) => void; onResume: (record: RecentCase) => void }) {
   const [goal, setGoal] = useState("");
   const [template, setTemplate] = useState("business_launch");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recentCases, setRecentCases] = useState<RecentCase[]>([]);
+
+  useEffect(() => {
+    api<{ cases: RecentCase[] }>("/api/cases")
+      .then((result) => setRecentCases(result.cases ?? []))
+      .catch(() => setRecentCases([]));
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -96,6 +104,7 @@ function CreatePlan({ onCreated }: { onCreated: (state: InterviewState) => void 
         </ol>
       </section>
 
+      <div className="start-column">
       <section className="start-card" aria-labelledby="start-title">
         <div className="start-card__index">NEW CASE / 001</div>
         <h2 id="start-title">What are you trying to make true?</h2>
@@ -125,6 +134,21 @@ function CreatePlan({ onCreated }: { onCreated: (state: InterviewState) => void 
         </form>
         <p className="privacy-note"><span aria-hidden="true">◇</span> Stored locally. No AI provider is required.</p>
       </section>
+      {recentCases.length > 0 && (
+        <section className="recent-cases" aria-labelledby="recent-title">
+          <div><p className="eyebrow">Preserved locally</p><h2 id="recent-title">Recent plans</h2></div>
+          <div className="recent-cases__list">
+            {recentCases.slice(0, 4).map((record) => (
+              <button key={record.id} onClick={() => onResume(record)}>
+                <span>{record.userGoal}</span>
+                <small>{record.interview?.status === "compiled" ? `${record.versionCount} versions` : `Interview ${record.interview?.status ?? record.status}`} · Updated {formatDate(record.updatedAt)}</small>
+                <b aria-hidden="true">→</b>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      </div>
     </main>
   );
 }
@@ -273,7 +297,7 @@ function Review({ preview, onApprove, busy, error }: { preview: CompilePreview; 
         </article>
       </section>
       {changes.remainingQuestions.length > 0 && (
-        <section className="remaining-note"><b>{changes.remainingQuestions.length} optional question{changes.remainingQuestions.length === 1 ? "" : "s"} remain</b><span>You can refine values and evidence needs after approval.</span></section>
+        <section className="remaining-note"><b>{changes.remainingQuestions.length} optional question{changes.remainingQuestions.length === 1 ? "" : "s"} remain</b><span>They remain visible as unresolved follow-up prompts after approval.</span></section>
       )}
       {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="approval-bar">
@@ -505,10 +529,30 @@ export function App() {
     } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
   }
 
+  async function resumeCase(record: RecentCase) {
+    localStorage.setItem("omnplanning.caseId", record.id);
+    setError("");
+    try {
+      if (record.interview) {
+        localStorage.setItem("omnplanning.interviewId", record.interview.id);
+        const state = await api<InterviewState>(`/api/interviews/${record.interview.id}`);
+        setInterview(state);
+        if (state.status === "active") { setView("interview"); return; }
+        if (state.status === "ready") { await prepareReview(state.interviewId); return; }
+      } else {
+        localStorage.removeItem("omnplanning.interviewId");
+      }
+      await refresh();
+    } catch (caught) {
+      setError(errorMessage(caught));
+      setView("create");
+    }
+  }
+
   function newPlan() {
     localStorage.removeItem("omnplanning.caseId"); localStorage.removeItem("omnplanning.interviewId");
     setInterview(undefined); setPreview(undefined); setWorld(undefined); setProposals([]); setError(""); setView("create");
   }
 
-  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} refresh={refresh} onNew={newPlan} />}</div>;
+  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} refresh={refresh} onNew={newPlan} />}</div>;
 }

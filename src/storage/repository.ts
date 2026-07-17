@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CURRENT_SCHEMA_VERSION, planningWorldSchema, type PlanVersion, type PlanningWorld } from "../domain/schema.js";
+import {
+  CURRENT_SCHEMA_VERSION,
+  planningCaseSchema,
+  planningWorldSchema,
+  type PlanVersion,
+  type PlanningWorld
+} from "../domain/schema.js";
 import { hashJson, validatePlanningWorld } from "../domain/validation.js";
 import { parseInterviewSession, type InterviewSession } from "../interview/workflow.js";
 import { evidenceProposalSchema, type EvidenceProposal } from "../evidence/review.js";
@@ -40,6 +46,15 @@ export type StoredIdempotentResponse = {
   body: unknown;
 };
 
+export type PlanningCaseSummary = {
+  id: string;
+  userGoal: string;
+  status: string;
+  updatedAt: string;
+  horizon: PlanningWorld["case"]["horizon"];
+  versionCount: number;
+};
+
 export class IdempotencyConflictError extends Error {
   readonly code = "idempotency_conflict";
 }
@@ -62,6 +77,47 @@ export class PlanningRepository {
 
   close(): void {
     this.db.close();
+  }
+
+  listCases(): PlanningCaseSummary[] {
+    const rows = this.db
+      .prepare(
+        `SELECT planning_cases.id, user_goal, status, updated_at, payload_json,
+                (SELECT COUNT(*) FROM plan_versions WHERE case_id = planning_cases.id) AS version_count
+         FROM planning_cases
+         ORDER BY updated_at DESC, id ASC`
+      )
+      .all() as Array<{
+        id: string;
+        user_goal: string;
+        status: string;
+        updated_at: string;
+        payload_json: string;
+        version_count: number;
+      }>;
+    return rows.map((row) => {
+      const caseRecord = planningCaseSchema.parse(JSON.parse(row.payload_json));
+      return {
+        id: row.id,
+        userGoal: row.user_goal,
+        status: row.status,
+        updatedAt: row.updated_at,
+        horizon: caseRecord.horizon,
+        versionCount: row.version_count
+      };
+    });
+  }
+
+  getLatestInterviewSession(caseId: string): InterviewSession | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT state_json FROM interview_sessions
+         WHERE case_id = ?
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 1`
+      )
+      .get(caseId) as { state_json: string } | undefined;
+    return row ? parseInterviewSession(JSON.parse(row.state_json)) : undefined;
   }
 
   migrate(): void {

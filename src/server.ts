@@ -205,6 +205,18 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     });
   });
 
+  app.get("/api/cases", (_request, response) => {
+    response.json({
+      cases: repository.listCases().map((caseRecord) => {
+        const interview = repository.getLatestInterviewSession(caseRecord.id);
+        return {
+          ...caseRecord,
+          interview: interview ? { id: interview.id, status: interview.status } : undefined
+        };
+      })
+    });
+  });
+
   app.get("/api/cases/:id", (request, response) => {
     const world = repository.getWorld(request.params.id);
     if (!world) {

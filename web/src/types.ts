@@ -18,6 +18,16 @@ export type InterviewState = {
   optionalQuestions?: Question[];
 };
 
+export type RecentCase = {
+  id: string;
+  userGoal: string;
+  status: string;
+  updatedAt: string;
+  horizon: { label: string; startsAt?: string; endsAt?: string };
+  versionCount: number;
+  interview?: { id: string; status: "active" | "ready" | "compiled" };
+};
+
 export type ProbabilityAssessment = {
   eventDefinition: string;
   valueMode: "numeric" | "credal_interval" | "unquantified";
