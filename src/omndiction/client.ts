@@ -12,11 +12,20 @@ import {
 
 export type OmndictionGateway = {
   capabilities(): Promise<OmndictionCapabilities>;
-  forecast(spec: OmndictionScenarioSpec, policyId: string, options: { seed: number; samples: number }): Promise<OmndictionRunEnvelope>;
+  forecast(
+    spec: OmndictionScenarioSpec,
+    policyId: string,
+    options: { seed: number; samples: number; signal?: AbortSignal }
+  ): Promise<OmndictionRunEnvelope>;
 };
 
 export class OmndictionUnavailableError extends Error {
-  readonly code = "omndiction_unavailable";
+  constructor(
+    message: string,
+    readonly code: "omndiction_unavailable" | "omndiction_cancelled" = "omndiction_unavailable"
+  ) {
+    super(message);
+  }
 }
 
 export class OmndictionClient implements OmndictionGateway {
@@ -38,7 +47,7 @@ export class OmndictionClient implements OmndictionGateway {
   async forecast(
     spec: OmndictionScenarioSpec,
     policyId: string,
-    options: { seed: number; samples: number }
+    options: { seed: number; samples: number; signal?: AbortSignal }
   ): Promise<OmndictionRunEnvelope> {
     mkdirSync(dirname(this.ledgerPath), { recursive: true, mode: 0o700 });
     const directory = mkdtempSync(join(tmpdir(), "omnplanning-omndiction-"));
@@ -58,56 +67,60 @@ export class OmndictionClient implements OmndictionGateway {
         String(options.samples),
         "--ledger",
         this.ledgerPath
-      ]);
+      ], this.timeoutMs, options.signal);
       return omndictionRunEnvelopeSchema.parse(JSON.parse(output));
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
   }
 
-  private async run(args: string[], timeoutMs = this.timeoutMs): Promise<string> {
+  private async run(args: string[], timeoutMs = this.timeoutMs, signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted) throw new OmndictionUnavailableError("Omndiction run was cancelled", "omndiction_cancelled");
     return await new Promise<string>((resolvePromise, reject) => {
       const child = spawn(this.executable, args, { stdio: ["ignore", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
       let settled = false;
-      const timeout = setTimeout(() => {
+      const finish = (action: () => void) => {
         if (settled) return;
         settled = true;
+        clearTimeout(timeout);
+        signal?.removeEventListener("abort", abort);
+        action();
+      };
+      const abort = () => {
         child.kill("SIGKILL");
-        reject(new OmndictionUnavailableError(`Omndiction timed out after ${timeoutMs}ms`));
+        finish(() => reject(new OmndictionUnavailableError("Omndiction run was cancelled", "omndiction_cancelled")));
+      };
+      const timeout = setTimeout(() => {
+        child.kill("SIGKILL");
+        finish(() => reject(new OmndictionUnavailableError(`Omndiction timed out after ${timeoutMs}ms`)));
       }, timeoutMs);
+      signal?.addEventListener("abort", abort, { once: true });
       child.stdout.on("data", (chunk) => {
         stdout += chunk.toString();
         if (stdout.length > 20_000_000 && !settled) {
-          settled = true;
-          clearTimeout(timeout);
           child.kill("SIGKILL");
-          reject(new OmndictionUnavailableError("Omndiction output exceeded the 20 MB safety limit"));
+          finish(() => reject(new OmndictionUnavailableError("Omndiction output exceeded the 20 MB safety limit")));
         }
       });
       child.stderr.on("data", (chunk) => {
         stderr += chunk.toString();
       });
       child.once("error", (error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        reject(new OmndictionUnavailableError(`Unable to start Omndiction: ${error.message}`));
+        finish(() => reject(new OmndictionUnavailableError(`Unable to start Omndiction: ${error.message}`)));
       });
       child.once("exit", (code, signal) => {
         if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
         if (code !== 0) {
-          reject(
+          finish(() => reject(
             new OmndictionUnavailableError(
               `Omndiction failed (code=${code ?? "none"}, signal=${signal ?? "none"}): ${stderr.trim()}`
             )
-          );
+          ));
           return;
         }
-        resolvePromise(stdout);
+        finish(() => resolvePromise(stdout));
       });
     });
   }

@@ -75,3 +75,45 @@ describe.skipIf(!existsSync(cli))("real Omndiction integration", () => {
     expect(route.ledgerEntries).toHaveLength(4);
   });
 });
+
+describe("Omndiction process cancellation", () => {
+  it("kills an active forecast and returns an explicit cancellation code", async () => {
+    const world = buildSampleWorld();
+    world.case.horizon.startsAt = "2026-07-17T12:00:00.000Z";
+    world.case.horizon.endsAt = "2026-10-17T12:00:00.000Z";
+    const referenceId = referencePolicyId(world.case.id);
+    const routeId = world.routes[0].id;
+    const policy = {
+      recurringCashFlows: [
+        {
+          id: "income",
+          label: "Income",
+          direction: "inflow" as const,
+          amountPerPeriod: { kind: "fixed" as const, value: 1_000, provenance: ["cancellation fixture"] }
+        }
+      ],
+      oneTimeCashFlows: [],
+      taxRate: 0,
+      dependenceAssumption: "independent" as const
+    };
+    const scenario = compileFinancialRunwayScenario(world, {
+      currency: "USD",
+      openingCash: 10_000,
+      periodCount: 3,
+      step: "monthly",
+      assumptions: ["Cancellation test."],
+      policies: { [referenceId]: policy, [routeId]: policy }
+    });
+    const directory = mkdtempSync(join(tmpdir(), "omndiction-cancellation-test-"));
+    temporaryDirectories.push(directory);
+    const client = new OmndictionClient(
+      resolve("tests/fixtures/slow-omndiction.js"),
+      join(directory, "ledger.jsonl"),
+      30_000
+    );
+    const cancellation = new AbortController();
+    const forecast = client.forecast(scenario, referenceId, { seed: 1, samples: 100, signal: cancellation.signal });
+    setTimeout(() => cancellation.abort(), 50);
+    await expect(forecast).rejects.toMatchObject({ code: "omndiction_cancelled" });
+  });
+});

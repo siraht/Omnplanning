@@ -413,6 +413,10 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     void executeMutation(request, response, "POST:/api/plan", (actorSource) => scoreRoutes(request, actorSource));
   });
   app.post("/api/simulate", (request, response) => {
+    const cancellation = new AbortController();
+    response.once("close", () => {
+      if (!response.writableEnded) cancellation.abort();
+    });
     void executeMutation(request, response, "POST:/api/simulate", async (actorSource) => {
       const caseId = String(request.body.caseId ?? "");
       const world = repository.getWorld(caseId);
@@ -466,7 +470,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         }
         const results = [];
         for (const policyId of policyIds as string[]) {
-          const result = await omndiction.forecast(scenario, policyId, { seed, samples });
+          const result = await omndiction.forecast(scenario, policyId, { seed, samples, signal: cancellation.signal });
           if (result.run.scenario_id !== scenario.scenario_id || result.run.policy_id !== policyId) {
             throw new Error("Omndiction response does not match the requested scenario and policy");
           }
