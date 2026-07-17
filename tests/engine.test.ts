@@ -22,7 +22,7 @@ describe("managed Python engine", () => {
     expect(ping.result?.capabilities).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: "planning_monte_carlo", status: "unavailable" }),
-        expect.objectContaining({ id: "constraint_solver", status: "unavailable" })
+        expect.objectContaining({ id: "python_constraint_solver", status: "unavailable" })
       ])
     );
     const removed = await client.request("monte_carlo");

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { CURRENT_SCHEMA_VERSION, planningWorldSchema, type PlanVersion, type PlanningWorld } from "../domain/schema.js";
 import { hashJson, validatePlanningWorld } from "../domain/validation.js";
 import { parseInterviewSession, type InterviewSession } from "../interview/workflow.js";
+import { evidenceProposalSchema, type EvidenceProposal } from "../evidence/review.js";
 
 const CURRENT_EVENT_VERSION = 1;
 const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
@@ -20,7 +21,9 @@ export type LedgerEventType =
   | "manual_edit"
   | "interview_started"
   | "interview_answered"
-  | "interview_compiled";
+  | "interview_compiled"
+  | "evidence_proposed"
+  | "evidence_reviewed";
 
 export type LedgerEntry = {
   id: string;
@@ -304,6 +307,79 @@ export class PlanningRepository {
         actorSource,
         payload: { interviewId: parsed.id, ...eventPayload },
         createdAt: parsed.updatedAt
+      });
+    })();
+  }
+
+  createEvidenceProposal(proposal: EvidenceProposal): void {
+    const parsed = evidenceProposalSchema.parse(proposal);
+    this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO evidence_proposals(id, case_id, source_record_id, status, proposal_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          parsed.id,
+          parsed.caseId,
+          parsed.sourceRecordId,
+          parsed.status,
+          JSON.stringify(parsed),
+          parsed.createdAt,
+          parsed.updatedAt
+        );
+      this.appendLedger({
+        id: randomUUID(),
+        caseId: parsed.caseId,
+        eventType: "evidence_proposed",
+        actorSource: parsed.actorSource,
+        payload: { proposal: parsed },
+        createdAt: parsed.createdAt
+      });
+    })();
+  }
+
+  getEvidenceProposal(proposalId: string): EvidenceProposal | undefined {
+    const row = this.db.prepare("SELECT proposal_json FROM evidence_proposals WHERE id = ?").get(proposalId) as
+      | { proposal_json: string }
+      | undefined;
+    return row ? evidenceProposalSchema.parse(JSON.parse(row.proposal_json)) : undefined;
+  }
+
+  listEvidenceProposals(caseId: string, status?: EvidenceProposal["status"]): EvidenceProposal[] {
+    const rows = status
+      ? (this.db
+          .prepare(
+            "SELECT proposal_json FROM evidence_proposals WHERE case_id = ? AND status = ? ORDER BY created_at ASC"
+          )
+          .all(caseId, status) as Array<{ proposal_json: string }>)
+      : (this.db
+          .prepare("SELECT proposal_json FROM evidence_proposals WHERE case_id = ? ORDER BY created_at ASC")
+          .all(caseId) as Array<{ proposal_json: string }>);
+    return rows.map((row) => evidenceProposalSchema.parse(JSON.parse(row.proposal_json)));
+  }
+
+  saveEvidenceReview(proposal: EvidenceProposal): void {
+    const parsed = evidenceProposalSchema.parse(proposal);
+    if (parsed.status === "review_needed" || !parsed.review) throw new Error("evidence proposal has not been reviewed");
+    const review = parsed.review;
+    this.db.transaction(() => {
+      const result = this.db
+        .prepare("UPDATE evidence_proposals SET status = ?, proposal_json = ?, updated_at = ? WHERE id = ?")
+        .run(parsed.status, JSON.stringify(parsed), parsed.updatedAt, parsed.id);
+      if (result.changes !== 1) throw new Error(`evidence proposal not found: ${parsed.id}`);
+      this.appendLedger({
+        id: randomUUID(),
+        caseId: parsed.caseId,
+        eventType: "evidence_reviewed",
+        actorSource: review.reviewer,
+        payload: {
+          proposalId: parsed.id,
+          decision: review.decision,
+          rationale: review.rationale,
+          modelStateChanged: false
+        },
+        createdAt: review.reviewedAt
       });
     })();
   }

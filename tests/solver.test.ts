@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { solveExecutionPlan } from "../src/planning/solver.js";
+import { seedWorldFromTemplate } from "../src/templates/templates.js";
+
+function problem(routeId: string) {
+  return {
+    periods: 3,
+    periodLabel: "week",
+    resources: [{ id: "operator-hours", label: "Operator hours", capacityPerPeriod: 10 }],
+    tasks: [
+      {
+        id: "task-discovery",
+        routeId,
+        label: "Interview prospects",
+        dependencies: [],
+        resourceRequirements: { "operator-hours": 6 },
+        earliestPeriod: 1,
+        deadlinePeriod: 1
+      },
+      {
+        id: "task-offer",
+        routeId,
+        label: "Draft the validated offer",
+        dependencies: ["task-discovery"],
+        resourceRequirements: { "operator-hours": 8 },
+        earliestPeriod: 1,
+        deadlinePeriod: 2
+      },
+      {
+        id: "task-pilot",
+        routeId,
+        label: "Deliver a paid pilot",
+        dependencies: ["task-offer"],
+        resourceRequirements: { "operator-hours": 10 },
+        earliestPeriod: 1,
+        deadlinePeriod: 3
+      }
+    ]
+  };
+}
+
+describe("hard-constraint execution solver", () => {
+  it("schedules dependencies against declared capacity", () => {
+    const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
+    const solution = solveExecutionPlan(world, problem(world.routes[0].id));
+    expect(solution.status).toBe("feasible");
+    expect(solution.scheduledTasks.map((task) => [task.taskId, task.period])).toEqual([
+      ["task-discovery", 1],
+      ["task-offer", 2],
+      ["task-pilot", 3]
+    ]);
+    expect(solution.semantics).toContain("not a probability or utility score");
+  });
+
+  it("fails when capacity and deadlines cannot fit a task", () => {
+    const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
+    const input = problem(world.routes[0].id);
+    input.resources[0].capacityPerPeriod = 5;
+    const solution = solveExecutionPlan(world, input);
+    expect(solution.status).toBe("infeasible");
+    expect(solution.scheduledTasks).toHaveLength(0);
+    expect(solution.unscheduledTasks[0].reason).toContain("resource capacities");
+    expect(solution.diagnostics[0]).toContain("utility ranking was not used to override");
+  });
+
+  it("detects dependency cycles explicitly", () => {
+    const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
+    const input = problem(world.routes[0].id);
+    input.tasks[0].dependencies = ["task-pilot"];
+    const solution = solveExecutionPlan(world, input);
+    expect(solution.status).toBe("infeasible");
+    expect(solution.unscheduledTasks.every((task) => task.reason === "dependency cycle")).toBe(true);
+  });
+
+  it("rejects tasks assigned to unknown routes", () => {
+    const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
+    const input = problem("missing-route");
+    expect(() => solveExecutionPlan(world, input)).toThrow("unknown route missing-route");
+  });
+});

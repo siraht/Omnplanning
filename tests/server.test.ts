@@ -95,7 +95,6 @@ describe("API mutation integrity", () => {
   it("reports placeholders as unavailable instead of returning synthetic success", async () => {
     for (const [path, capability] of [
       ["/api/simulate", "planning_monte_carlo"],
-      ["/api/solve", "constraint_solver"],
       ["/api/replan", "versioned_replanning"]
     ]) {
       const response = await post(path, `unavailable:${capability}`, {});
@@ -178,20 +177,86 @@ describe("API mutation integrity", () => {
   it("records evidence proposals once without changing model state", async () => {
     const created = await post("/api/cases", "create-3", { goal: "Launch a service business" });
     const { caseId } = (await created.json()) as { caseId: string };
+    const routeId = repository.getWorld(caseId)!.routes[0].id;
     const evidence = {
       caseId,
       evidence: {
+        sourceType: "manual_observation",
+        sourceRecordId: "prospect-interviews-2026-07-17",
         observation: "Three prospects agreed to interviews",
-        source: "user note",
-        provenance: ["manual entry"]
+        observedAt: new Date().toISOString(),
+        provenance: ["manual entry", "prospect notes"],
+        affectedVariables: ["qualified conversations"],
+        affectedRoutes: [routeId],
+        descriptiveStrength: "moderate",
+        direction: "positive",
+        reliability: "medium",
+        freshness: "fresh",
+        dependencyLinks: [],
+        duplicateEvidenceLinks: []
       }
     };
     const first = await post("/api/evidence", "evidence-1", evidence);
     const second = await post("/api/evidence", "evidence-1", evidence);
     expect(first.status).toBe(202);
     expect(second.status).toBe(202);
-    expect(await second.json()).toMatchObject({ modelStateChanged: false, status: "review_needed" });
-    expect(repository.listLedger(caseId).filter((entry) => entry.eventType === "evidence_recorded")).toHaveLength(1);
+    const secondBody = (await second.json()) as {
+      modelStateChanged: boolean;
+      status: string;
+      proposal: { id: string };
+    };
+    expect(secondBody).toMatchObject({ modelStateChanged: false, status: "review_needed" });
+    expect(repository.listLedger(caseId).filter((entry) => entry.eventType === "evidence_proposed")).toHaveLength(1);
     expect(repository.getWorld(caseId)?.evidence).toHaveLength(0);
+
+    const duplicate = await post("/api/evidence", "evidence-duplicate-source", evidence);
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ error: { code: "duplicate_source_record" } });
+
+    const reviewed = await post(`/api/evidence/${secondBody.proposal.id}/review`, "evidence-review-1", {
+      decision: "accept_no_change",
+      rationale: "The observation is traceable, but no validated forecast update rule exists yet."
+    });
+    expect(reviewed.status).toBe(200);
+    expect(await reviewed.json()).toMatchObject({
+      modelStateChanged: false,
+      planStateChanged: true,
+      proposal: { status: "accepted_no_change" }
+    });
+    const committed = repository.getWorld(caseId)!;
+    expect(committed.evidence).toHaveLength(1);
+    expect(committed.evidence[0].reviewStatus).toBe("no_change");
+    expect(committed.routes[0].outcomeProbabilityAssessment.valueMode).toBe("unquantified");
+    expect(repository.listVersions(caseId)).toHaveLength(2);
+  });
+
+  it("solves a structured execution problem without treating feasibility as probability", async () => {
+    const created = await post("/api/cases", "solver-case", { goal: "Launch a service business" });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const routeId = repository.getWorld(caseId)!.routes[0].id;
+    const response = await post("/api/solve", "solver-run", {
+      caseId,
+      problem: {
+        periods: 2,
+        periodLabel: "week",
+        resources: [{ id: "operator-hours", label: "Operator hours", capacityPerPeriod: 10 }],
+        tasks: [
+          {
+            id: "validate-offer",
+            routeId,
+            label: "Validate the offer",
+            dependencies: [],
+            resourceRequirements: { "operator-hours": 8 },
+            deadlinePeriod: 1
+          }
+        ]
+      }
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      status: "feasible",
+      semantics: "hard-constraint schedule; not a probability or utility score",
+      scheduledTasks: [{ taskId: "validate-offer", period: 1 }]
+    });
   });
 });

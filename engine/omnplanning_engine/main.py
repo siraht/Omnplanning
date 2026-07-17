@@ -40,9 +40,9 @@ def _ping(_: dict[str, Any]) -> dict[str, Any]:
                 "reason": "Omnplanning delegates supported policy forecasts to Omndiction in M4.",
             },
             {
-                "id": "constraint_solver",
+                "id": "python_constraint_solver",
                 "status": "unavailable",
-                "reason": "Scheduled for Omnplanning M2.",
+                "reason": "The TypeScript layer owns the available deterministic execution solver; advanced Python solving is unavailable.",
             },
         ],
     }

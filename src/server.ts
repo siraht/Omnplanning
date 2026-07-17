@@ -19,6 +19,12 @@ import {
   startInterview,
   type QuestionId
 } from "./interview/workflow.js";
+import {
+  acceptedEvidenceRecord,
+  createEvidenceProposal,
+  reviewEvidenceProposal
+} from "./evidence/review.js";
+import { solveExecutionPlan } from "./planning/solver.js";
 
 type ActorSource = {
   actorId: string;
@@ -357,9 +363,36 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     );
   });
   app.post("/api/solve", (request, response) => {
-    void executeMutation(request, response, "POST:/api/solve", () =>
-      unavailable("constraint_solver", "Omnplanning M2")
-    );
+    void executeMutation(request, response, "POST:/api/solve", () => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      if (!request.body.problem) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "execution_problem_required",
+              message: "A structured execution problem with tasks, dependencies, periods, and capacities is required."
+            }
+          }
+        };
+      }
+      try {
+        const solution = solveExecutionPlan(world, request.body.problem);
+        return { status: solution.status === "feasible" ? 200 : 422, body: solution };
+      } catch (error) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "invalid_execution_problem",
+              message: error instanceof Error ? error.message : "invalid execution problem"
+            }
+          }
+        };
+      }
+    });
   });
   app.post("/api/replan", (request, response) => {
     void executeMutation(request, response, "POST:/api/replan", () =>
@@ -370,7 +403,8 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   app.post("/api/evidence", (request, response) => {
     void executeMutation(request, response, "POST:/api/evidence", (actorSource) => {
       const caseId = String(request.body.caseId ?? "");
-      if (!repository.getWorld(caseId)) {
+      const world = repository.getWorld(caseId);
+      if (!world) {
         return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
       }
       if (!request.body.evidence || typeof request.body.evidence !== "object") {
@@ -379,24 +413,131 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           body: { error: { code: "evidence_required", message: "a structured evidence proposal is required" } }
         };
       }
-      repository.appendAuditEvent({
-        id: randomUUID(),
-        caseId,
-        eventType: "evidence_recorded",
-        actorSource,
-        payload: { evidence: request.body.evidence, reviewStatus: "review_needed" },
-        createdAt: new Date().toISOString()
-      });
-      return {
-        status: 202,
-        body: {
-          status: "review_needed",
-          caseId,
-          modelStateChanged: false,
-          message: "Evidence was recorded as a proposal; no probability or plan state changed."
+      try {
+        const proposal = createEvidenceProposal(caseId, request.body.evidence, actorSource);
+        const routeIds = new Set(world.routes.map((route) => route.id));
+        const unknownRoutes = proposal.affectedRoutes.filter((routeId) => !routeIds.has(routeId));
+        if (unknownRoutes.length) {
+          return {
+            status: 422,
+            body: {
+              error: {
+                code: "unknown_evidence_target",
+                message: `Evidence refers to unknown routes: ${unknownRoutes.join(", ")}`
+              }
+            }
+          };
         }
-      };
+        const duplicate = repository
+          .listEvidenceProposals(caseId)
+          .find((item) => item.sourceRecordId === proposal.sourceRecordId);
+        if (duplicate) {
+          return {
+            status: 409,
+            body: {
+              error: {
+                code: "duplicate_source_record",
+                message: "This source record was already proposed as evidence.",
+                existingProposalId: duplicate.id
+              }
+            }
+          };
+        }
+        repository.createEvidenceProposal(proposal);
+        return {
+          status: 202,
+          body: {
+            status: proposal.status,
+            caseId,
+            proposal,
+            modelStateChanged: false,
+            planStateChanged: false,
+            message: "Evidence was recorded as a proposal; no probability or plan state changed."
+          }
+        };
+      } catch (error) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "invalid_evidence_proposal",
+              message: error instanceof Error ? error.message : "invalid evidence proposal"
+            }
+          }
+        };
+      }
     });
+  });
+
+  app.post("/api/evidence/:proposalId/review", (request, response) => {
+    void executeMutation(request, response, "POST:/api/evidence/:proposalId/review", (actorSource) => {
+      const proposal = repository.getEvidenceProposal(request.params.proposalId);
+      if (!proposal) {
+        return {
+          status: 404,
+          body: { error: { code: "evidence_proposal_not_found", message: "evidence proposal not found" } }
+        };
+      }
+      const decision = String(request.body.decision ?? "");
+      const rationale = String(request.body.rationale ?? "").trim();
+      if ((decision !== "accept_no_change" && decision !== "reject") || !rationale) {
+        return {
+          status: 400,
+          body: {
+            error: {
+              code: "invalid_evidence_review",
+              message: "decision must be accept_no_change or reject, with a non-empty rationale"
+            }
+          }
+        };
+      }
+      try {
+        const reviewed = reviewEvidenceProposal(proposal, decision, rationale, actorSource);
+        let committedVersionId: string | undefined;
+        if (reviewed.status === "accepted_no_change") {
+          const world = repository.getWorld(reviewed.caseId);
+          if (!world) {
+            return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+          }
+          const evidence = acceptedEvidenceRecord(reviewed);
+          const committed = repository.commitWorld(
+            { ...world, evidence: [...world.evidence, evidence], updatedAt: reviewed.updatedAt },
+            actorSource,
+            "manual_edit",
+            `Accepted evidence ${reviewed.id} as descriptive/no-change evidence.`
+          );
+          committedVersionId = committed.planVersions.at(-1)?.id;
+        }
+        repository.saveEvidenceReview(reviewed);
+        return {
+          status: 200,
+          body: {
+            proposal: reviewed,
+            modelStateChanged: false,
+            planStateChanged: reviewed.status === "accepted_no_change",
+            committedVersionId,
+            message:
+              reviewed.status === "accepted_no_change"
+                ? "Evidence was accepted into the ledger without changing a forecast or decision score."
+                : "Evidence proposal was rejected; no plan or model state changed."
+          }
+        };
+      } catch (error) {
+        return {
+          status: 409,
+          body: {
+            error: {
+              code: "evidence_review_conflict",
+              message: error instanceof Error ? error.message : "evidence review conflict"
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.get("/api/cases/:id/evidence-proposals", (request, response) => {
+    response.json({ proposals: repository.listEvidenceProposals(request.params.id) });
   });
 
   app.get("/api/cases/:id/dossier", (request, response) => {
@@ -424,7 +565,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         portfolioAllocationWeights: route.portfolioAllocationWeights,
         uncertainty: route.outcomeProbabilityAssessment.uncertaintyStatus
       })),
-      evidenceQueue: world.evidence.filter((item) => item.reviewStatus === "review_needed"),
+      evidenceQueue: repository.listEvidenceProposals(world.case.id, "review_needed"),
       reinterviewQueue: world.reinterviewQueue,
       versionHistory: world.planVersions
     });
