@@ -1,0 +1,77 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
+import { OmndictionClient } from "../src/omndiction/client.js";
+import { compileFinancialRunwayScenario, referencePolicyId } from "../src/omndiction/contracts.js";
+
+const cli = resolve("../Omndiction/.venv/bin/omndiction");
+const temporaryDirectories: string[] = [];
+
+afterEach(() => {
+  for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+describe.skipIf(!existsSync(cli))("real Omndiction integration", () => {
+  it("negotiates capabilities and forecasts each policy through contract v1", async () => {
+    const world = buildSampleWorld();
+    world.case.horizon.startsAt = "2026-07-17T12:00:00.000Z";
+    world.case.horizon.endsAt = "2026-10-17T12:00:00.000Z";
+    const referenceId = referencePolicyId(world.case.id);
+    const routeId = world.routes[0].id;
+    const policy = (income: number) => ({
+      recurringCashFlows: [
+        {
+          id: `income-${income}`,
+          label: "Monthly receipts",
+          direction: "inflow" as const,
+          amountPerPeriod: { kind: "fixed" as const, value: income, provenance: ["integration fixture"] }
+        },
+        {
+          id: `expenses-${income}`,
+          label: "Monthly expenses",
+          direction: "outflow" as const,
+          amountPerPeriod: { kind: "fixed" as const, value: 5_000, provenance: ["integration fixture"] }
+        }
+      ],
+      oneTimeCashFlows: [],
+      taxRate: 0,
+      dependenceAssumption: "independent" as const
+    });
+    const scenario = compileFinancialRunwayScenario(
+      world,
+      {
+        currency: "USD",
+        openingCash: 8_000,
+        shortfallThreshold: 0,
+        periodCount: 3,
+        step: "monthly",
+        assumptions: ["No financing is added during the horizon."],
+        policies: { [referenceId]: policy(2_000), [routeId]: policy(7_000) }
+      },
+      new Date("2026-07-17T18:00:00Z")
+    );
+    const directory = mkdtempSync(join(tmpdir(), "omndiction-integration-test-"));
+    temporaryDirectories.push(directory);
+    const client = new OmndictionClient(cli, join(directory, "forecast-ledger.jsonl"), 30_000);
+
+    const capabilities = await client.capabilities();
+    expect(capabilities.capabilities).toContainEqual(
+      expect.objectContaining({ id: "financial_runway", version: "1.0.0", status: "available" })
+    );
+    const [reference, route] = await Promise.all([
+      client.forecast(scenario, referenceId, { seed: 7, samples: 256 }),
+      client.forecast(scenario, routeId, { seed: 7, samples: 256 })
+    ]);
+    expect(reference.run.policy_id).toBe(referenceId);
+    expect(route.run.policy_id).toBe(routeId);
+    expect(reference.run.forecasts).toHaveLength(4);
+    expect(route.run.forecasts).toHaveLength(4);
+    expect(reference.run.domain_output.shortfallProbability).toBeGreaterThan(
+      route.run.domain_output.shortfallProbability
+    );
+    expect(reference.ledgerEntries).toHaveLength(4);
+    expect(route.ledgerEntries).toHaveLength(4);
+  });
+});

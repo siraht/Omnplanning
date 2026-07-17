@@ -1,0 +1,114 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import {
+  omndictionCapabilitiesSchema,
+  omndictionRunEnvelopeSchema,
+  type OmndictionCapabilities,
+  type OmndictionRunEnvelope,
+  type OmndictionScenarioSpec
+} from "./contracts.js";
+
+export type OmndictionGateway = {
+  capabilities(): Promise<OmndictionCapabilities>;
+  forecast(spec: OmndictionScenarioSpec, policyId: string, options: { seed: number; samples: number }): Promise<OmndictionRunEnvelope>;
+};
+
+export class OmndictionUnavailableError extends Error {
+  readonly code = "omndiction_unavailable";
+}
+
+export class OmndictionClient implements OmndictionGateway {
+  constructor(
+    private readonly executable =
+      process.env.OMNDICTION_CLI ??
+      (existsSync(resolve("../Omndiction/.venv/bin/omndiction"))
+        ? resolve("../Omndiction/.venv/bin/omndiction")
+        : "omndiction"),
+    private readonly ledgerPath = process.env.OMNDICTION_LEDGER ?? ".omnplanning/omndiction-forecast-ledger.jsonl",
+    private readonly timeoutMs = 120_000
+  ) {}
+
+  async capabilities(): Promise<OmndictionCapabilities> {
+    const output = await this.run(["capabilities"], 10_000);
+    return omndictionCapabilitiesSchema.parse(JSON.parse(output));
+  }
+
+  async forecast(
+    spec: OmndictionScenarioSpec,
+    policyId: string,
+    options: { seed: number; samples: number }
+  ): Promise<OmndictionRunEnvelope> {
+    mkdirSync(dirname(this.ledgerPath), { recursive: true, mode: 0o700 });
+    const directory = mkdtempSync(join(tmpdir(), "omnplanning-omndiction-"));
+    const scenarioPath = join(directory, "scenario.json");
+    try {
+      writeFileSync(scenarioPath, JSON.stringify(spec), { encoding: "utf8", mode: 0o600 });
+      const output = await this.run([
+        "forecast",
+        scenarioPath,
+        "--model",
+        "financial_runway",
+        "--policy",
+        policyId,
+        "--seed",
+        String(options.seed),
+        "--samples",
+        String(options.samples),
+        "--ledger",
+        this.ledgerPath
+      ]);
+      return omndictionRunEnvelopeSchema.parse(JSON.parse(output));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  private async run(args: string[], timeoutMs = this.timeoutMs): Promise<string> {
+    return await new Promise<string>((resolvePromise, reject) => {
+      const child = spawn(this.executable, args, { stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      let settled = false;
+      const timeout = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        child.kill("SIGKILL");
+        reject(new OmndictionUnavailableError(`Omndiction timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk.toString();
+        if (stdout.length > 20_000_000 && !settled) {
+          settled = true;
+          clearTimeout(timeout);
+          child.kill("SIGKILL");
+          reject(new OmndictionUnavailableError("Omndiction output exceeded the 20 MB safety limit"));
+        }
+      });
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk.toString();
+      });
+      child.once("error", (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        reject(new OmndictionUnavailableError(`Unable to start Omndiction: ${error.message}`));
+      });
+      child.once("exit", (code, signal) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (code !== 0) {
+          reject(
+            new OmndictionUnavailableError(
+              `Omndiction failed (code=${code ?? "none"}, signal=${signal ?? "none"}): ${stderr.trim()}`
+            )
+          );
+          return;
+        }
+        resolvePromise(stdout);
+      });
+    });
+  }
+}

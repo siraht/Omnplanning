@@ -1,0 +1,155 @@
+{
+  "contract_version": "1.0",
+  "scenario_id": "omnplanning:fixture-case:fixture-version",
+  "created_at": "2026-07-17T18:00:00Z",
+  "prediction_time": "2026-07-17T18:00:00Z",
+  "question": "What is the financial runway under each declared policy for the fixture case?",
+  "domain": "financial_runway",
+  "query_type": "decision_under_uncertainty",
+  "reference_policy": {
+    "id": "reference:fixture-case",
+    "description": "Continue current operations.",
+    "actions": ["Continue current operations."],
+    "provenance": ["omnplanning-case:fixture-case"]
+  },
+  "intervention_policies": [
+    {
+      "id": "route:bootstrap",
+      "description": "Launch a bounded paid pilot.",
+      "actions": ["Launch a bounded paid pilot."],
+      "provenance": ["omnplanning-route:route:bootstrap"]
+    }
+  ],
+  "scenario_semantics": "overlapping",
+  "conditioning_context": {
+    "currency": "USD",
+    "omnplanningCaseId": "fixture-case",
+    "omnplanningVersionId": "fixture-version"
+  },
+  "time_horizon": {
+    "start": "2026-07-17",
+    "end": "2026-10-17",
+    "step": "monthly"
+  },
+  "resolution": {
+    "primary_outcome": "cash_balance",
+    "secondary_outcomes": [],
+    "resolution_date": "2026-10-17",
+    "resolver": "Reconciled user-approved cash account observations.",
+    "missing_outcome_policy": "mark_unresolved_not_failed",
+    "counterfactual_claims_resolvable": false,
+    "event_definitions": [
+      {
+        "id": "cash_shortfall",
+        "label": "Cash shortfall by horizon",
+        "expression": "minimum cash_balance <= 0",
+        "resolution_rule": "Resolve true when an accepted cash balance is at or below 0 USD before or on 2026-10-17."
+      }
+    ],
+    "scoring_plan": {
+      "binary": "brier",
+      "continuous": "weighted_interval_score",
+      "scenario_distribution": "score_events_separately"
+    },
+    "partition_assertion": "not_applicable",
+    "gap_policy": "not_applicable"
+  },
+  "variables": [
+    {
+      "name": "cash_balance",
+      "kind": "continuous",
+      "unit": "USD",
+      "support": "real",
+      "observability": "observed",
+      "time_behavior": "dynamic",
+      "available_at_prediction_time": true,
+      "initial_value": 10000,
+      "initial_value_time": "2026-07-17",
+      "missingness_mechanism": "known",
+      "provenance": ["user-confirmed financial runway input"]
+    }
+  ],
+  "assumptions": [
+    "No outside financing during the horizon.",
+    "Cash-flow distributions are independent in financial-runway contract v1."
+  ],
+  "evidence_ids": [],
+  "domain_parameters": {
+    "currency": "USD",
+    "opening_cash": 10000,
+    "shortfall_threshold": 0,
+    "period_count": 3,
+    "policies": {
+      "reference:fixture-case": {
+        "recurring_cash_flows": [
+          {
+            "id": "reference-income",
+            "label": "Current monthly receipts",
+            "direction": "inflow",
+            "amount_per_period": {
+              "kind": "fixed",
+              "value": 2000,
+              "minimum": 0,
+              "provenance": ["fixture input"]
+            },
+            "growth_rate_per_period": 0,
+            "starts_period": 1,
+            "taxable": false
+          },
+          {
+            "id": "reference-expenses",
+            "label": "Current monthly expenses",
+            "direction": "outflow",
+            "amount_per_period": {
+              "kind": "fixed",
+              "value": 5000,
+              "minimum": 0,
+              "provenance": ["fixture input"]
+            },
+            "growth_rate_per_period": 0,
+            "starts_period": 1,
+            "taxable": false
+          }
+        ],
+        "one_time_cash_flows": [],
+        "tax_rate": 0,
+        "dependence_assumption": "independent"
+      },
+      "route:bootstrap": {
+        "recurring_cash_flows": [
+          {
+            "id": "pilot-income",
+            "label": "Pilot monthly receipts",
+            "direction": "inflow",
+            "amount_per_period": {
+              "kind": "fixed",
+              "value": 7000,
+              "minimum": 0,
+              "provenance": ["fixture input"]
+            },
+            "growth_rate_per_period": 0,
+            "starts_period": 1,
+            "taxable": false
+          },
+          {
+            "id": "pilot-expenses",
+            "label": "Pilot monthly expenses",
+            "direction": "outflow",
+            "amount_per_period": {
+              "kind": "fixed",
+              "value": 5500,
+              "minimum": 0,
+              "provenance": ["fixture input"]
+            },
+            "growth_rate_per_period": 0,
+            "starts_period": 1,
+            "taxable": false
+          }
+        ],
+        "one_time_cash_flows": [],
+        "tax_rate": 0,
+        "dependence_assumption": "independent"
+      }
+    }
+  }
+}
