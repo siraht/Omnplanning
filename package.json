@@ -8,10 +8,15 @@
   },
   "scripts": {
     "cli": "tsx src/cli.ts",
+    "dev": "concurrently --kill-others-on-fail --names api,web \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx src/server.ts",
-    "check": "tsc --noEmit",
+    "dev:web": "vite --config web/vite.config.ts",
+    "start": "node dist/src/server.js",
+    "check": "tsc --noEmit && tsc -p web/tsconfig.json",
     "test": "vitest run",
-    "build": "tsc",
+    "build:server": "tsc",
+    "build:web": "vite build --config web/vite.config.ts",
+    "build": "npm run build:server && npm run build:web",
     "verify": "npm run check && npm test && npm run build && npm run cli -- smoke"
   },
   "dependencies": {

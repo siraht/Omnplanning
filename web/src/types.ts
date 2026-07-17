@@ -1,0 +1,131 @@
+export type Question = {
+  id: string;
+  prompt: string;
+  why: string;
+  affectedFields: string[];
+  answerType: "text" | "list" | "date" | "safety_flags";
+  requiredForCompile: boolean;
+  examples: string[];
+};
+
+export type InterviewState = {
+  interviewId: string;
+  caseId: string;
+  mode: "adaptive";
+  status: "active" | "ready" | "compiled";
+  answers?: Record<string, string | string[]>;
+  question?: Question;
+  optionalQuestions?: Question[];
+};
+
+export type ProbabilityAssessment = {
+  eventDefinition: string;
+  valueMode: "numeric" | "credal_interval" | "unquantified";
+  numericProbability?: number;
+  credalRange?: [number, number];
+  qualitativeStatus?: string;
+  uncertaintyStatus: string;
+  semantics: string;
+  assumptionSet: string[];
+  evidenceBasis: string[];
+  calibrationScope: { status: string };
+};
+
+export type Route = {
+  id: string;
+  pathNarrative: string;
+  interventionPolicy: string;
+  outcomeProbabilityAssessment: ProbabilityAssessment;
+  routeChoiceWeight?: { weight: number; rationale: string };
+  leadingIndicators: string[];
+  decisionTriggers: string[];
+  utility: { expectedUtility: number; terms: Array<{ label: string; defaulted: boolean }> };
+};
+
+export type PlanVersion = {
+  id: string;
+  createdAt: string;
+  trigger: string;
+  changeSummary: string;
+  tags: string[];
+};
+
+export type EvidenceProposal = {
+  id: string;
+  status: "review_needed" | "accepted_no_change" | "rejected";
+  observation: string;
+  sourceRecordId?: string;
+  provenance: string[];
+  affectedVariables: string[];
+  affectedRoutes: string[];
+  reliability: string;
+  freshness: string;
+  review?: { rationale: string };
+};
+
+export type PlanningWorld = {
+  case: {
+    id: string;
+    userGoal: string;
+    status: string;
+    horizon: { label: string; startsAt?: string; endsAt?: string };
+    domainTags: string[];
+  };
+  outcome: {
+    targetOutcome: string;
+    successCriteria: string[];
+    minimumAcceptableResult: string;
+    resolutionRule: string;
+  };
+  currentReality: {
+    baselineState: string;
+    resources: string[];
+    constraints: string[];
+    knownFacts: string[];
+    unknowns: string[];
+  };
+  routes: Route[];
+  tasks: Array<{ id: string; label: string; status: string }>;
+  evidence: Array<{ id: string; observation: string; reviewStatus: string }>;
+  reinterviewQueue: Array<{ id: string; question: string; reason: string; urgency: string }>;
+  monitoring: { tripwires: string[]; stopLosses: string[]; reinterviewCadence: string };
+  planVersions: PlanVersion[];
+};
+
+export type CompilePreview = {
+  caseId: string;
+  interviewId: string;
+  committed: boolean;
+  proposedChangesRequireApproval: boolean;
+  proposedChanges: {
+    successCriteria: string[];
+    minimumAcceptableResult: string;
+    horizon: { label: string; startsAt?: string; endsAt?: string };
+    routePolicies: string[];
+    resources: string[];
+    constraints: string[];
+    safetyProfileAdded: boolean;
+    remainingQuestions: string[];
+  };
+  preview: PlanningWorld;
+  world?: PlanningWorld;
+};
+
+export type ForecastEnvelope = {
+  semantics: string;
+  results: Array<{
+    run: {
+      policy_id: string;
+      sample_count: number;
+      domain_output: {
+        shortfallProbability: number;
+        endingBalanceQuantiles: Record<string, number>;
+        deterministicEndingBalance: number;
+        balancePath: Array<Record<string, number | string>>;
+        sensitivityDrivers: Array<Record<string, number | string>>;
+        dependenceAssumption: string;
+      };
+      diagnostics: string[];
+    };
+  }>;
+};

@@ -1,0 +1,514 @@
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, api, post } from "./api";
+import type {
+  CompilePreview,
+  EvidenceProposal,
+  ForecastEnvelope,
+  InterviewState,
+  PlanningWorld,
+  Question,
+  Route
+} from "./types";
+
+const requiredQuestionIds = [
+  "safety_domains",
+  "success_criteria",
+  "minimum_result",
+  "resolution_rule",
+  "horizon_end",
+  "current_reality",
+  "constraints",
+  "resources",
+  "route_ideas"
+];
+
+type View = "loading" | "create" | "interview" | "review" | "workspace";
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+}
+
+function formatDate(value?: string): string {
+  if (!value) return "Not set";
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
+}
+
+function Brand({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className={`brand ${compact ? "brand--compact" : ""}`} aria-label="Omnplanning">
+      <span className="brand__mark" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span>Omnplanning</span>
+    </div>
+  );
+}
+
+function StatusLine({ state }: { state: "checking" | "ready" | "reduced" }) {
+  return (
+    <div className={`system-status system-status--${state}`}>
+      <span aria-hidden="true" />
+      {state === "checking" ? "Checking local runtime" : state === "ready" ? "Local runtime ready" : "Planning available · forecasting reduced"}
+    </div>
+  );
+}
+
+function CreatePlan({ onCreated }: { onCreated: (state: InterviewState) => void }) {
+  const [goal, setGoal] = useState("");
+  const [template, setTemplate] = useState("business_launch");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!goal.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const created = await post<{ caseId: string }>("/api/cases", { goal, template });
+      localStorage.setItem("omnplanning.caseId", created.caseId);
+      const interview = await post<InterviewState>("/api/interview/start", { caseId: created.caseId });
+      localStorage.setItem("omnplanning.interviewId", interview.interviewId);
+      onCreated(interview);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main id="main-content" className="welcome">
+      <section className="welcome__story" aria-labelledby="welcome-title">
+        <p className="eyebrow">Local-first planning system · Field note 01</p>
+        <h1 id="welcome-title">Turn a consequential goal into a plan you can interrogate.</h1>
+        <p className="welcome__lede">
+          Build backwards from observable success, compare genuinely different routes, and keep every assumption,
+          forecast, and change attached to its evidence.
+        </p>
+        <ol className="method-strip" aria-label="Planning method">
+          <li><span>01</span> Define what counts</li>
+          <li><span>02</span> Map constraints</li>
+          <li><span>03</span> Test distinct routes</li>
+          <li><span>04</span> Revise from evidence</li>
+        </ol>
+      </section>
+
+      <section className="start-card" aria-labelledby="start-title">
+        <div className="start-card__index">NEW CASE / 001</div>
+        <h2 id="start-title">What are you trying to make true?</h2>
+        <p>Start rough. The interview will turn the goal into explicit, reviewable fields.</p>
+        <form onSubmit={submit}>
+          <label htmlFor="goal">Your goal</label>
+          <textarea
+            id="goal"
+            value={goal}
+            onChange={(event) => setGoal(event.target.value)}
+            placeholder="Launch a sustainable consulting offer in 90 days…"
+            rows={4}
+            required
+            autoFocus
+          />
+          <label htmlFor="template">Planning lens</label>
+          <select id="template" value={template} onChange={(event) => setTemplate(event.target.value)}>
+            <option value="business_launch">Business launch</option>
+            <option value="skill_acquisition">Skill acquisition</option>
+            <option value="decision_evaluation">Decision evaluation</option>
+          </select>
+          {error && <p className="inline-error" role="alert">{error}</p>}
+          <button className="button button--primary button--wide" disabled={busy || !goal.trim()}>
+            {busy ? "Opening the fieldbook…" : "Begin planning"}
+            <span aria-hidden="true">↗</span>
+          </button>
+        </form>
+        <p className="privacy-note"><span aria-hidden="true">◇</span> Stored locally. No AI provider is required.</p>
+      </section>
+    </main>
+  );
+}
+
+function AnswerField({ question, onSubmit, busy }: { question: Question; onSubmit: (answer: string | string[]) => void; busy: boolean }) {
+  const [text, setText] = useState("");
+  const [flags, setFlags] = useState<string[]>([]);
+  const options = ["financial", "employment", "legal", "medical", "safety", "mental_health", "other"];
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (question.answerType === "safety_flags") onSubmit(flags);
+    else if (question.answerType === "list") onSubmit(text.split("\n").map((item) => item.trim()).filter(Boolean));
+    else onSubmit(text.trim());
+  }
+
+  const valid = question.answerType === "safety_flags" || Boolean(text.trim());
+  return (
+    <form className="answer-form" onSubmit={submit}>
+      {question.answerType === "safety_flags" ? (
+        <fieldset className="flag-grid">
+          <legend className="sr-only">Sensitive domains</legend>
+          {options.map((option) => (
+            <label key={option} className={flags.includes(option) ? "flag flag--selected" : "flag"}>
+              <input
+                type="checkbox"
+                checked={flags.includes(option)}
+                onChange={() => setFlags((current) => current.includes(option) ? current.filter((item) => item !== option) : [...current, option])}
+              />
+              <span>{option.replace("_", " ")}</span>
+            </label>
+          ))}
+        </fieldset>
+      ) : question.answerType === "date" ? (
+        <input
+          className="answer-input"
+          aria-label={question.prompt}
+          type="date"
+          value={text}
+          min={new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}
+          onChange={(event) => setText(event.target.value)}
+          required
+          autoFocus
+        />
+      ) : (
+        <textarea
+          className="answer-textarea"
+          aria-label={question.prompt}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={question.answerType === "list" ? `${question.examples[0]}\nAdd another on a new line` : question.examples[0]}
+          rows={question.answerType === "list" ? 6 : 5}
+          required
+          autoFocus
+        />
+      )}
+      {question.answerType === "list" && <p className="field-hint">One item per line. Keep hard limits separate from preferences.</p>}
+      {question.answerType === "safety_flags" && <p className="field-hint">Leave all unselected when none apply.</p>}
+      <button className="button button--primary" disabled={busy || !valid}>
+        {busy ? "Recording…" : "Record and continue"}<span aria-hidden="true">→</span>
+      </button>
+    </form>
+  );
+}
+
+function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAnswered: (state: InterviewState) => void; onReady: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const question = state.question;
+  const index = question ? requiredQuestionIds.indexOf(question.id) : requiredQuestionIds.length;
+  const progress = Math.max(0, ((index + (question ? 0 : 1)) / requiredQuestionIds.length) * 100);
+
+  async function answer(value: string | string[]) {
+    if (!question) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await post<InterviewState>("/api/interview/answer", {
+        interviewId: state.interviewId,
+        questionId: question.id,
+        answer: value
+      });
+      onAnswered(updated);
+      if (updated.status === "ready") onReady();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!question) return <main id="main-content" className="center-state"><div className="spinner" /><p>Preparing your review…</p></main>;
+  return (
+    <main id="main-content" className="interview-shell">
+      <aside className="interview-rail" aria-label="Interview progress">
+        <p className="eyebrow">Minimum planning interview</p>
+        <div className="progress-number">{String(index + 1).padStart(2, "0")}<span>/{requiredQuestionIds.length}</span></div>
+        <div className="progress-track" aria-hidden="true"><i style={{ width: `${progress}%` }} /></div>
+        <p>Each answer changes a named part of the plan. You’ll review the full compilation before anything is committed.</p>
+        <dl>
+          <div><dt>Touches</dt><dd>{question.affectedFields.join(", ")}</dd></div>
+          <div><dt>Mode</dt><dd>Deterministic · local</dd></div>
+        </dl>
+      </aside>
+      <section className="question-card" aria-labelledby="question-title">
+        <p className="question-card__type">Required field · {question.answerType.replace("_", " ")}</p>
+        <h1 id="question-title">{question.prompt}</h1>
+        <div className="why-note"><span>WHY THIS MATTERS</span><p>{question.why}</p></div>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        <AnswerField key={question.id} question={question} onSubmit={answer} busy={busy} />
+      </section>
+    </main>
+  );
+}
+
+function Review({ preview, onApprove, busy, error }: { preview: CompilePreview; onApprove: () => void; busy: boolean; error: string }) {
+  const changes = preview.proposedChanges;
+  return (
+    <main id="main-content" className="review-shell">
+      <header className="review-heading">
+        <p className="eyebrow">Compilation preview · No changes committed</p>
+        <h1>Read the plan before it becomes the plan.</h1>
+        <p>The compiler mapped your answers into explicit outcome, reality, route, safety, and uncertainty records.</p>
+      </header>
+      <section className="review-grid" aria-label="Proposed plan changes">
+        <article className="review-block review-block--outcome">
+          <span className="review-block__number">01 / OUTCOME</span>
+          <h2>{preview.preview.outcome.targetOutcome}</h2>
+          <p className="minimum-result">Minimum: {changes.minimumAcceptableResult}</p>
+          <ul>{changes.successCriteria.map((item) => <li key={item}>{item}</li>)}</ul>
+        </article>
+        <article className="review-block">
+          <span className="review-block__number">02 / BOUNDARIES</span>
+          <h2>Through {formatDate(changes.horizon.endsAt)}</h2>
+          <h3>Hard constraints</h3>
+          <ul>{changes.constraints.map((item) => <li key={item}>{item}</li>)}</ul>
+          <h3>Available resources</h3>
+          <ul>{changes.resources.map((item) => <li key={item}>{item}</li>)}</ul>
+        </article>
+        <article className="review-block review-block--routes">
+          <span className="review-block__number">03 / POLICIES TO COMPARE</span>
+          <div className="route-preview-list">
+            {changes.routePolicies.map((route, index) => <div key={route}><b>{String.fromCharCode(65 + index)}</b><span>{route}</span><em>Unquantified</em></div>)}
+          </div>
+          <p className="semantic-note">These are separate intervention policies. Their outcome probabilities will never be normalized into route-choice weights.</p>
+        </article>
+      </section>
+      {changes.remainingQuestions.length > 0 && (
+        <section className="remaining-note"><b>{changes.remainingQuestions.length} optional question{changes.remainingQuestions.length === 1 ? "" : "s"} remain</b><span>You can refine values and evidence needs after approval.</span></section>
+      )}
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      <div className="approval-bar">
+        <div><b>Approval creates an immutable plan version.</b><span>You can inspect and restore prior versions later.</span></div>
+        <button className="button button--primary" onClick={onApprove} disabled={busy}>{busy ? "Committing…" : "Approve this plan"}<span aria-hidden="true">✓</span></button>
+      </div>
+    </main>
+  );
+}
+
+function ProbabilityLabel({ route }: { route: Route }) {
+  const assessment = route.outcomeProbabilityAssessment;
+  if (assessment.valueMode === "numeric") return <strong>{Math.round((assessment.numericProbability ?? 0) * 100)}%</strong>;
+  if (assessment.valueMode === "credal_interval") return <strong>{assessment.credalRange?.map((item) => `${Math.round(item * 100)}%`).join("–")}</strong>;
+  return <strong className="unquantified">Not quantified</strong>;
+}
+
+function Overview({ world }: { world: PlanningWorld }) {
+  return (
+    <div className="workspace-grid">
+      <section className="panel panel--outcome">
+        <div className="panel__label">Outcome contract</div>
+        <h2>{world.outcome.targetOutcome}</h2>
+        <p className="minimum-result">Minimum acceptable result</p>
+        <p>{world.outcome.minimumAcceptableResult}</p>
+        <ul className="check-list">{world.outcome.successCriteria.map((item) => <li key={item}>{item}</li>)}</ul>
+        <div className="resolution-rule"><b>Frozen resolution rule</b><span>{world.outcome.resolutionRule}</span></div>
+      </section>
+      <section className="panel">
+        <div className="panel__label">Current reality</div>
+        <h2>Starting from what is true now</h2>
+        <p>{world.currentReality.baselineState}</p>
+        <div className="split-list"><div><h3>Resources</h3><ul>{world.currentReality.resources.map((item) => <li key={item}>{item}</li>)}</ul></div><div><h3>Hard constraints</h3><ul>{world.currentReality.constraints.map((item) => <li key={item}>{item}</li>)}</ul></div></div>
+      </section>
+      <section className="panel panel--signal">
+        <div className="panel__label">Watch conditions</div>
+        <h2>Signals that should change the plan</h2>
+        <h3>Tripwires</h3><ul>{world.monitoring.tripwires.map((item) => <li key={item}>{item}</li>)}</ul>
+        <h3>Stop-losses</h3><ul>{world.monitoring.stopLosses.map((item) => <li key={item}>{item}</li>)}</ul>
+      </section>
+      <section className="panel panel--unknowns">
+        <div className="panel__label">Epistemic inventory</div>
+        <h2>{world.currentReality.unknowns.length} unresolved unknown{world.currentReality.unknowns.length === 1 ? "" : "s"}</h2>
+        <ul>{world.currentReality.unknowns.map((item) => <li key={item}>{item}</li>)}</ul>
+      </section>
+    </div>
+  );
+}
+
+function Routes({ world }: { world: PlanningWorld }) {
+  return <div className="route-frontier">{world.routes.map((route, index) => (
+    <article className="route-card" key={route.id}>
+      <div className="route-card__head"><span>ROUTE {String.fromCharCode(65 + index)}</span><ProbabilityLabel route={route} /></div>
+      <h2>{route.interventionPolicy}</h2><p>{route.pathNarrative}</p>
+      <dl className="semantic-ledger"><div><dt>Outcome estimate</dt><dd>{route.outcomeProbabilityAssessment.semantics.replaceAll("_", " ")}</dd></div><div><dt>Uncertainty</dt><dd>{route.outcomeProbabilityAssessment.uncertaintyStatus}</dd></div><div><dt>Calibration</dt><dd>{route.outcomeProbabilityAssessment.calibrationScope.status.replaceAll("_", " ")}</dd></div></dl>
+      <div className="route-card__columns"><div><h3>Leading indicators</h3><ul>{route.leadingIndicators.map((item) => <li key={item}>{item}</li>)}</ul></div><div><h3>Decision triggers</h3><ul>{route.decisionTriggers.map((item) => <li key={item}>{item}</li>)}</ul></div></div>
+      <details><summary>Assumptions and evidence</summary><h3>Assumptions</h3><ul>{route.outcomeProbabilityAssessment.assumptionSet.map((item) => <li key={item}>{item}</li>)}</ul><h3>Evidence basis</h3>{route.outcomeProbabilityAssessment.evidenceBasis.length ? <ul>{route.outcomeProbabilityAssessment.evidenceBasis.map((item) => <li key={item}>{item}</li>)}</ul> : <p>No evidence linked yet.</p>}</details>
+    </article>
+  ))}</div>;
+}
+
+function Execution({ world }: { world: PlanningWorld }) {
+  return (
+    <section className="execution-view">
+      <header><div><p className="eyebrow">Operational graph</p><h2>Work that currently follows from the plan</h2></div><span className="state-pill">{world.tasks.length} task{world.tasks.length === 1 ? "" : "s"}</span></header>
+      <div className="task-lane">{world.tasks.map((task, index) => <article key={task.id}><span>{String(index + 1).padStart(2, "0")}</span><div><h3>{task.label}</h3><p>Status: {task.status.replace("_", " ")}</p></div></article>)}</div>
+      <p className="semantic-note">Task completion transitions are not enabled in this build. This view is an honest graph inspection, not a task tracker pretending to persist work.</p>
+    </section>
+  );
+}
+
+function EvidenceView({ world, proposals, refresh }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void> }) {
+  const [observation, setObservation] = useState("");
+  const [sourceId, setSourceId] = useState("");
+  const [routeId, setRouteId] = useState("");
+  const [rationales, setRationales] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  async function propose(event: FormEvent) {
+    event.preventDefault(); setBusy("new"); setError("");
+    try {
+      await post("/api/evidence", { caseId: world.case.id, evidence: {
+        sourceType: "manual_observation", sourceRecordId: sourceId, observation,
+        observedAt: new Date().toISOString(), provenance: ["manual entry in Omnplanning web"],
+        affectedVariables: ["user-recorded observation"], affectedRoutes: routeId ? [routeId] : [],
+        descriptiveStrength: "moderate", direction: "neutral", reliability: "unknown", freshness: "fresh",
+        dependencyLinks: [], duplicateEvidenceLinks: []
+      }});
+      setObservation(""); setSourceId(""); setRouteId(""); await refresh();
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
+  }
+
+  async function review(id: string, decision: "accept_no_change" | "reject") {
+    const rationale = rationales[id]?.trim();
+    if (!rationale) { setError("Add a review rationale before deciding."); return; }
+    setBusy(id); setError("");
+    try { await post(`/api/evidence/${id}/review`, { decision, rationale }); await refresh(); }
+    catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
+  }
+
+  const pending = proposals.filter((item) => item.status === "review_needed");
+  return (
+    <div className="evidence-layout">
+      <section className="evidence-form panel"><div className="panel__label">New observation</div><h2>Propose evidence for review</h2><p>Recording this does not change a forecast or plan until you review it.</p>
+        <form onSubmit={propose}><label htmlFor="observation">What did you observe?</label><textarea id="observation" rows={4} value={observation} onChange={(e) => setObservation(e.target.value)} required />
+          <label htmlFor="source-id">Unique source record ID</label><input id="source-id" value={sourceId} onChange={(e) => setSourceId(e.target.value)} placeholder="customer-call-2026-07-17" required />
+          <label htmlFor="route-target">Affected route (optional)</label><select id="route-target" value={routeId} onChange={(e) => setRouteId(e.target.value)}><option value="">No route selected</option>{world.routes.map((route) => <option key={route.id} value={route.id}>{route.interventionPolicy}</option>)}</select>
+          <button className="button button--primary" disabled={busy === "new"}>{busy === "new" ? "Recording…" : "Record proposal"}</button></form>
+      </section>
+      <section className="review-queue"><header><div><p className="eyebrow">Review queue</p><h2>{pending.length} awaiting judgment</h2></div></header>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        {pending.length === 0 ? <div className="empty-state"><b>No evidence waiting.</b><span>New proposals will stay here until accepted or rejected.</span></div> : pending.map((item) => <article className="evidence-card" key={item.id}><div className="evidence-card__meta"><span>{item.reliability} reliability</span><span>{item.freshness}</span></div><h3>{item.observation}</h3><p>Source: {item.sourceRecordId}</p><label htmlFor={`rationale-${item.id}`}>Review rationale</label><textarea id={`rationale-${item.id}`} rows={2} value={rationales[item.id] ?? ""} onChange={(e) => setRationales({ ...rationales, [item.id]: e.target.value })} /><div className="button-row"><button className="button button--quiet" onClick={() => review(item.id, "reject")} disabled={busy === item.id}>Reject</button><button className="button button--primary" onClick={() => review(item.id, "accept_no_change")} disabled={busy === item.id}>Accept as descriptive</button></div></article>)}
+      </section>
+    </div>
+  );
+}
+
+function ForecastView({ world }: { world: PlanningWorld }) {
+  const [openingCash, setOpeningCash] = useState(10000);
+  const [monthlyExpenses, setMonthlyExpenses] = useState(5000);
+  const [referenceIncome, setReferenceIncome] = useState(2500);
+  const [routeIncome, setRouteIncome] = useState<Record<string, number>>(() => Object.fromEntries(world.routes.map((route) => [route.id, 6000])));
+  const [result, setResult] = useState<ForecastEnvelope>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const start = world.case.horizon.startsAt?.slice(0, 10);
+  const end = world.case.horizon.endsAt?.slice(0, 10);
+  const periodCount = start && end ? Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) : 0;
+  const perDay = (monthly: number) => Math.round((monthly / 30.4375) * 100) / 100;
+  const policy = (income: number, suffix: string) => ({ recurringCashFlows: [
+    { id: `income-${suffix}`, label: "Average daily receipts", direction: "inflow", amountPerPeriod: { kind: "fixed", value: perDay(income), provenance: ["user-entered monthly average converted using 30.4375 days"] } },
+    { id: `expenses-${suffix}`, label: "Average daily expenses", direction: "outflow", amountPerPeriod: { kind: "fixed", value: perDay(monthlyExpenses), provenance: ["user-entered monthly average converted using 30.4375 days"] } }
+  ], oneTimeCashFlows: [], taxRate: 0, dependenceAssumption: "independent" });
+
+  async function run(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(""); setResult(undefined);
+    try {
+      if (periodCount < 1) throw new Error("The approved plan needs a valid future horizon before forecasting.");
+      const policies: Record<string, ReturnType<typeof policy>> = { [`reference:${world.case.id}`]: policy(referenceIncome, "reference") };
+      world.routes.forEach((route, index) => { policies[route.id] = policy(routeIncome[route.id] ?? 0, `route-${index + 1}`); });
+      setResult(await post<ForecastEnvelope>("/api/simulate", { caseId: world.case.id, seed: 17, samples: 2000, financialRunway: {
+        currency: "USD", openingCash, shortfallThreshold: 0, periodCount, step: "daily",
+        assumptions: ["Monthly averages are converted to a daily fixed flow for the exact approved horizon.", "No outside financing is added during the horizon."], policies
+      }}));
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
+  }
+
+  const policyLabel = (id: string) => id.startsWith("reference:") ? "Continue current operations" : world.routes.find((route) => route.id === id)?.interventionPolicy ?? id;
+  return (
+    <div className="forecast-layout"><section className="panel forecast-form"><div className="panel__label">Omndiction contract v1</div><h2>Financial runway</h2><p>Compare separate policy-conditioned estimates over the exact approved horizon. Inputs remain assumptions until linked to accepted evidence.</p>
+      <form onSubmit={run}><div className="number-grid"><label>Opening cash<input type="number" min="0" value={openingCash} onChange={(e) => setOpeningCash(Number(e.target.value))} /></label><label>Monthly expenses<input type="number" min="0" value={monthlyExpenses} onChange={(e) => setMonthlyExpenses(Number(e.target.value))} /></label></div><label>Current-policy monthly income<input type="number" min="0" value={referenceIncome} onChange={(e) => setReferenceIncome(Number(e.target.value))} /></label>{world.routes.map((route) => <label key={route.id}>{route.interventionPolicy} · monthly income<input type="number" min="0" value={routeIncome[route.id] ?? 0} onChange={(e) => setRouteIncome({ ...routeIncome, [route.id]: Number(e.target.value) })} /></label>)}<p className="field-hint">Model: {periodCount} daily steps · fixed independent flows · seed 17 · 2,000 samples</p>{error && <p className="inline-error" role="alert">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Running 2,000 samples…" : "Run policy forecasts"}</button></form>
+    </section><section className="forecast-results" aria-live="polite">{!result ? <div className="empty-state empty-state--tall"><b>No forecast run yet.</b><span>Enter bounded assumptions to compare cash-shortfall risk. Results are persisted in Omndiction’s append-only ledger.</span></div> : <><p className="semantic-note">{result.semantics}</p>{result.results.map(({ run }) => { const output = run.domain_output; return <article className="forecast-card" key={run.policy_id}><div className="forecast-card__top"><span>{policyLabel(run.policy_id)}</span><em>{run.sample_count.toLocaleString()} samples</em></div><div className="risk-number"><strong>{Math.round(output.shortfallProbability * 100)}%</strong><span>cash-shortfall probability</span></div><div className="quantiles"><div><span>10th percentile</span><b>${Math.round(output.endingBalanceQuantiles["0.1"] ?? 0).toLocaleString()}</b></div><div><span>Median ending cash</span><b>${Math.round(output.endingBalanceQuantiles["0.5"] ?? 0).toLocaleString()}</b></div><div><span>90th percentile</span><b>${Math.round(output.endingBalanceQuantiles["0.9"] ?? 0).toLocaleString()}</b></div></div><p>Dependence: {output.dependenceAssumption}. This is an insufficient-history scenario estimate, not a calibrated promise.</p></article>; })}</>}</section></div>
+  );
+}
+
+function History({ world, onRestored }: { world: PlanningWorld; onRestored: () => Promise<void> }) {
+  const [busy, setBusy] = useState(""); const [error, setError] = useState("");
+  async function restore(versionId: string) {
+    if (!window.confirm("Restore this snapshot as a new version? Existing history will be preserved.")) return;
+    setBusy(versionId); setError("");
+    try { await post(`/api/cases/${world.case.id}/versions/${versionId}/restore`, {}); await onRestored(); }
+    catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
+  }
+  return <section className="history-view"><header><div><p className="eyebrow">Immutable history</p><h2>{world.planVersions.length} plan version{world.planVersions.length === 1 ? "" : "s"}</h2></div><a className="button button--quiet" href={`/api/cases/${world.case.id}/dossier`} target="_blank" rel="noreferrer">Export dossier ↗</a></header>{error && <p className="inline-error" role="alert">{error}</p>}<ol className="version-list">{[...world.planVersions].reverse().map((version, index) => <li key={version.id}><span className="version-dot" /><div><p>{index === 0 ? "CURRENT" : version.trigger.replaceAll("_", " ")}</p><h3>{version.changeSummary}</h3><span>{formatDate(version.createdAt)} · {version.tags.join(" · ")}</span></div>{index !== 0 && <button className="text-button" onClick={() => restore(version.id)} disabled={busy === version.id}>{busy === version.id ? "Restoring…" : "Restore as new version"}</button>}</li>)}</ol></section>;
+}
+
+function Workspace({ world, proposals, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void>; onNew: () => void }) {
+  const [tab, setTab] = useState("overview");
+  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["forecast", "Runway"], ["history", "History"]];
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "execution" && <Execution world={world} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "forecast" && <ForecastView world={world} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
+}
+
+export function App() {
+  const [view, setView] = useState<View>("loading");
+  const [runtime, setRuntime] = useState<"checking" | "ready" | "reduced">("checking");
+  const [interview, setInterview] = useState<InterviewState>();
+  const [preview, setPreview] = useState<CompilePreview>();
+  const [world, setWorld] = useState<PlanningWorld>();
+  const [proposals, setProposals] = useState<EvidenceProposal[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const initialized = useRef(false);
+
+  const refresh = useMemo(() => async () => {
+    const caseId = localStorage.getItem("omnplanning.caseId");
+    if (!caseId) return;
+    const [caseData, evidenceData] = await Promise.all([
+      api<{ world: PlanningWorld }>(`/api/cases/${caseId}`),
+      api<{ proposals: EvidenceProposal[] }>(`/api/cases/${caseId}/evidence-proposals`)
+    ]);
+    setWorld(caseData.world); setProposals(evidenceData.proposals); setView("workspace");
+  }, []);
+
+  async function prepareReview(interviewId: string) {
+    setBusy(true); setError("");
+    try { setPreview(await post<CompilePreview>("/api/compile", { interviewId, approve: false })); setView("review"); }
+    catch (caught) { setError(errorMessage(caught)); }
+    finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+    api<{ omndiction?: { capabilities?: Array<{ id: string; status: string }> }; engine?: unknown }>("/api/health")
+      .then((health) => setRuntime(health.omndiction?.capabilities?.some((item) => item.id === "financial_runway" && item.status === "available") ? "ready" : "reduced"))
+      .catch(() => setRuntime("reduced"));
+    const caseId = localStorage.getItem("omnplanning.caseId");
+    const interviewId = localStorage.getItem("omnplanning.interviewId");
+    if (!caseId) { setView("create"); return; }
+    if (!interviewId) { refresh().catch(() => setView("create")); return; }
+    api<InterviewState>(`/api/interviews/${interviewId}`).then((state) => {
+      setInterview(state);
+      if (state.status === "compiled") return refresh();
+      if (state.status === "ready") return prepareReview(state.interviewId);
+      setView("interview");
+    }).catch((caught) => {
+      if (caught instanceof ApiError && caught.status === 404) refresh().catch(() => setView("create"));
+      else { setError(errorMessage(caught)); setView("create"); }
+    });
+  }, [refresh]);
+
+  async function approve() {
+    if (!interview) return;
+    setBusy(true); setError("");
+    try {
+      const committed = await post<CompilePreview>("/api/compile", { interviewId: interview.interviewId, approve: true });
+      setWorld(committed.world); setInterview({ ...interview, status: "compiled" }); await refresh();
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
+  }
+
+  function newPlan() {
+    localStorage.removeItem("omnplanning.caseId"); localStorage.removeItem("omnplanning.interviewId");
+    setInterview(undefined); setPreview(undefined); setWorld(undefined); setProposals([]); setError(""); setView("create");
+  }
+
+  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} refresh={refresh} onNew={newPlan} />}</div>;
+}
