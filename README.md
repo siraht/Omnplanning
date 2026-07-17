@@ -32,7 +32,7 @@ Open `http://localhost:5175`. The build copies versioned migrations into the ser
 npm run verify
 ```
 
-This runs server and browser type checks, 46 unit/integration tests including the real Omndiction subprocess contract, server and web production builds, a packaged-production startup smoke test, and the CLI/engine smoke workflow.
+This runs server and browser type checks, 55 unit/integration tests including the real Omndiction subprocess contract, server and web production builds, a packaged-production startup smoke test, and the CLI/engine smoke workflow.
 
 Useful focused commands:
 
@@ -45,6 +45,6 @@ npm run cli -- export --case <case-id> --format markdown
 
 ## Implemented workflows and limits
 
-The browser supports case creation and recovery, the nine-question minimum interview, compilation preview and approval, outcome/current-reality inspection, distinct route policies, evidence proposal and review, real Omndiction runway forecasts, version history, restore, and dossier export.
+The browser supports case creation and recovery, required and optional interview questions, compilation preview and approval, outcome/current-reality inspection, distinct route policies, evidence-gated task transitions, approved decision records, evidence proposal and review, real Omndiction runway forecasts, version history, restore, and dossier export.
 
-Execution cards are currently inspection-only; persisted task transitions, decision-journal editing, optional follow-up answers, forecast resolution, evidence-driven model updates, and full replanning remain visible roadmap work in `IMPLEMENTATION_PLAN.md`. Omndiction runway v1 accepts independent cash-flow mechanisms only and labels its forecasts insufficient-history unless resolved history supports stronger calibration claims.
+Forecast resolution, evidence-driven model updates, full replanning, editable monitoring, and the new Omndiction service-capacity adapter remain visible roadmap work in `IMPLEMENTATION_PLAN.md`. Omndiction runway v1 accepts independent cash-flow mechanisms only and labels its forecasts insufficient-history unless resolved history supports stronger calibration claims.
