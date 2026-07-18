@@ -155,3 +155,123 @@ A milestone is human-ready only when a user can discover and finish its workflow
 ## Commit and status discipline
 
 Implementation proceeds in thin vertical commits: one contract or migration, one behavior, its tests, then documentation. The repository stays buildable at commit boundaries. This plan is updated when a milestone changes status, when evidence invalidates an assumption, or when a deferral becomes necessary; unchecked aspiration is never marked complete to improve apparent progress.
+
+## Third implementation campaign: universal planning suite
+
+The 2026-07-18 re-audit returns to the original explicit intent: Omnplanning must help a person plan literally any legitimate desired outcome, use the full family of backwards-planning and decision methods where they fit, produce domain-specific actions rather than generic plan language, and remain a living operating system after the first plan is approved. The existing M0-M7 release is a strong single-case foundation; the next frontier is multi-case, multi-method, portfolio-aware planning with broader domain workflows and agent-grade interfaces.
+
+This campaign is open. Universality means that every legitimate planning problem can be represented, decomposed, constrained, compared, monitored, or rejected with a useful explanation. It does not mean the software can guarantee any goal, infer missing reality, or safely automate decisions that require professional authority or real-world evidence.
+
+### Exhaustive planning capability map
+
+| Axis | Planning families the architecture must represent |
+| --- | --- |
+| Intent | achieve, avoid, maintain, recover, decide, explore, learn, create, coordinate, transform, optimize, prepare/contingency, allocate, schedule, negotiate, monitor, exit |
+| Goal shape | binary outcome, threshold/range, continuous improvement, multi-objective, recurring maintenance, deadline, open-ended direction, portfolio/program, sequential milestones, state trajectory, bounded experiment, policy/control problem |
+| Structure | backward chaining, forward progression, hierarchical task network, AND/OR prerequisite graph, partial-order/plan-space plan, critical path/PERT, resource-constrained schedule, temporal constraints, state transition system, scenario/decision tree, workflow/process, checklist/runbook, program/portfolio graph |
+| Search/solve | deterministic propagation, topological scheduling, constraint satisfaction, dynamic programming, shortest/A-star/beam search, branch-and-bound, knapsack/allocation, Pareto search, local improvement, Monte Carlo tree search when justified, simulation optimization, robust/minimax search |
+| Uncertainty | deterministic, interval/credal, stochastic duration/cost/outcome, unknown dependencies, model disagreement, scenario uncertainty, preference uncertainty, execution/adherence risk, external shock, adversarial/stress case |
+| Decision | feasibility, dominance, expected utility, Pareto frontier, regret/minimax, chance/CVaR constraints, robust satisficing, reversibility/real options, value of information, experiment selection, route switch/stop-loss, portfolio/resource allocation |
+| Execution | projects, milestones, tasks, habits/routines, dependencies, resources, calendars, queues, work-in-progress, delegation/ownership, evidence gates, approvals, blockers, monitoring, review cadence, replanning, version/undo |
+| Scale | one action, one case, multi-route case, program with subgoals, portfolio of cases, organization/team plan, recurring operating cadence, shared advisor review |
+| Human workflow | interview, import context, compile/correct, generate alternatives, compare, simulate, approve, schedule, execute, record evidence, review, replan, resolve, learn, export/share, archive/delete |
+| Domain | finance/debt, business/launch, projects/operations, learning/education, professional transition, creative production, personal self-management, health guardrails, relationships/user-side decisions, household/logistics, events/travel, research, civic/community projects, emergency preparation, and user-defined domains |
+
+### Safety and reality boundary
+
+- Plans may organize high-stakes medical, legal, financial, safety, employment, credit, or regulated decisions only as bounded decision support with clear escalation/professional-review gates. The system cannot invent expertise or authorization.
+- Illegal activity, harm optimization, manipulation, surveillance, discrimination, private-third-party sensitive inference, and plans that evade consent or safeguards remain blocked.
+- Missing facts remain unknown. Domain templates provide questions, structures, and candidate mechanisms, never fabricated evidence, probabilities, deadlines, or success claims.
+- Automated route choice or action is limited to explicit user-approved policies, reversible local mutations, and declared constraints. Irreversible real-world execution always requires the responsible human or authorized system.
+- Advanced algorithms must beat or usefully complement a transparent baseline on the declared planning objective. Exotic math is removed or left unavailable when it adds ceremony without real decision value.
+
+### M8 — Planning-method and decomposition engine
+
+Define versioned method contracts that separate problem representation, algorithm applicability, result semantics, diagnostics, and guarantees. Implement transparent deterministic foundations first: backward goal regression from required end states; hierarchical task-network decomposition with declared methods and preconditions; AND/OR prerequisite and alternative graphs; partial-order/plan-space threat detection; critical path, slack, earliest/latest start, and PERT estimates; temporal and resource constraint propagation; state-machine reachability; and bounded A*/beam search over explicit actions and heuristics.
+
+Methods compose instead of voting blindly. Backward regression proposes required states, HTN expands domain methods, the graph checker proves structural consistency, the scheduler assigns feasible time, and decision analysis compares surviving routes. An LLM may propose actions/methods but cannot mark preconditions satisfied or generate hidden costs/probabilities.
+
+Exit gate: analytic fixtures match known HTN, AND/OR, partial-order, critical-path, temporal, reachability, and shortest-plan solutions; cycles, unsupported preconditions, resource infeasibility, and search-budget exhaustion produce actionable diagnostics; users can choose/compare methods and see exactly what each added to the approved graph.
+
+### M9 — Programs, portfolios, and cross-case reality
+
+Add a `PlanningPortfolio`/`ProgramWorld` above cases: goal hierarchy, shared outcomes, case membership, cross-case dependencies, exclusions, resource pools, budgets, owners, strategic priorities, deadlines, cadence, and portfolio versions. Existing case worlds remain independently replayable; portfolio events reference cases by stable id and never mutate them silently.
+
+Implement deterministic portfolio feasibility, resource-conflict detection, precedence across cases, multi-budget allocation, weighted and lexicographic priorities, Pareto frontiers, bounded knapsack/selection, minimum-commitment and diversity constraints, opportunity-cost reporting, and a recommended focus set with reversal conditions. Probabilities remain in Omndiction forecasts; portfolio weights are decision/resource allocations, never forecasts.
+
+Exit gate: a user can create several goals, group them into a program, express shared capacity/money/deadlines and exclusions, detect conflicts, compare feasible portfolios, approve a focus set, see a cross-case calendar and next-actions queue, and replan one case without corrupting portfolio history. Golden workflows cover debt payoff plus business launch, career transition plus skill acquisition, and a creative portfolio with shared weekly capacity.
+
+### M10 — Stochastic, robust, and adaptive planning
+
+Integrate Omndiction's general stochastic graph and reference-class outputs when available, then add planning-native uncertainty methods: PERT/Monte Carlo schedule risk with explicit duration/correlation assumptions; scenario trees; robust and chance-constrained scheduling; finite-state viability/reachability; minimax regret and robust satisficing; real-options/reversibility analysis; value of information and sequential evidence plans; and route-switch policies tied to observable triggers. Finite MDP/POMDP or bandit methods are allowed only when states, actions, transitions, observations, repeated feedback, and objective are explicitly declared.
+
+Every adaptive proposal distinguishes belief updates, observed state changes, decision-policy weights, and resource allocations. No automatic evidence strength, LLM confidence, or heuristic score becomes a probability or likelihood.
+
+Exit gate: fixed-seed scenarios reproduce; zero-variance models agree with deterministic schedules; correlation and ambiguity sensitivities are visible; hard safety/viability constraints dominate expected value; VOI recommends only evidence capable of changing a decision after cost/delay/risk; policy updates remain previewed, approved, replayable, and reversible where physically possible.
+
+### M11 — Domain planning packs
+
+Build packs as ontology/decomposition/interview/validation recipes over shared methods. Priority packs are debt payoff and financial recovery, business launch/validation, project delivery, professional transition, skill acquisition, creative production, personal routines/maintenance, health/energy guardrails, household/event logistics, research and writing, relationship/user-side decisions, and emergency/contingency preparation. Templates ask domain-specific questions and generate domain-specific work; “Pay off my debt in a year” must produce creditor/balance/rate/minimum-payment/cashflow/refinance/negotiation/emergency-buffer branches rather than generic milestones.
+
+Each pack contains outcome contracts, current-reality fields, decomposition methods, common constraints/resources, evidence sources, risks, stop-losses, monitoring metrics, safe escalation rules, example routes, and golden/adversarial cases. Pack defaults are labeled and removable. Cross-pack composition is required: a career transition may combine skill, finance, health-capacity, and portfolio constraints in one program.
+
+Exit gate: every pack completes interview → compile → route generation → compare → approve → execute → evidence → replan in browser and CLI; expert-sensitive packs surface review gates; synthetic examples are labeled; no pack's generic defaults survive as user facts without confirmation.
+
+### M12 — Unified operator cockpit and visual modeling
+
+Extend the fieldbook into three scales: case cockpit, program/portfolio cockpit, and review cockpit. Add global search/command palette, recent/pinned cases, goal hierarchy, portfolio frontier, cross-case resource/calendar heatmap, dependency and causal graph views, scenario/decision trees, timeline/Gantt and critical-path overlays, risk/evidence matrices, forecast/calibration views, method provenance, and a unified inbox for approvals, evidence, tripwires, reinterviews, blocked tasks, and forecast resolutions.
+
+Editing is direct but ledger-backed: users can create/link/reorder nodes, change constraints and resources, compare versions, undo through restore, and preview downstream effects. Visualizations must remain accessible through equivalent tables/text, fit 390px screens, support keyboard navigation and reduced motion, and avoid decorative complexity that obscures planning state.
+
+Exit gate: production dogfooding completes the original debt-payoff use case plus at least five other domain packs and a three-case portfolio without CLI/source edits; every graph/chart has a text equivalent; reload, narrow-screen, keyboard, screen-reader labels, version restore, cancellation, empty/partial/error states, and exports pass with no open high/medium issue.
+
+### M13 — Agent-grade CLI, local API, and automation
+
+Complete the in-tree CLI ergonomics pass. Add `list`, `show`, `status`, `doctor`, `capabilities --json`, `robot-docs guide`, `triage`, interview/compile/route/evidence/task/monitor/replan/portfolio verbs, stable JSON envelopes, documented exit codes, typo/alias recovery with exact corrected commands, `--dry-run` for mutations, deterministic ordering, `SOURCE_DATE_EPOCH`, `NO_COLOR`/CI/non-TTY behavior, shell completions, and schema-pinned regression tests. Bare invocation shows useful help and never launches an interactive surface.
+
+Version the loopback HTTP API and generated OpenAPI after the command/service contract stabilizes. Provide idempotent bulk/NDJSON operations, pagination/filtering, import/export bundles, and a small typed SDK. CLI, API, web, and engine capabilities must have parity or explicit documented reasons for divergence.
+
+Exit gate: fresh agents complete create → interview → compile → compare → approve → execute → evidence → replan → portfolio → export with discoverable commands and no external docs; stdout/stderr, exit codes, typo recovery, determinism, non-TTY behavior, dangerous-op gates, and clean-package behavior are regression-pinned.
+
+### M14 — Evidence connectors, collaboration, and execution interoperability
+
+Add local/user-authorized connectors in evidence order: files/folders with watch and deduplication, calendar, generic task CSV/JSON, finance CSV, analytics exports, Git/issues, and user-supplied HTTP/webhooks. Every connector previews scope, fields, redaction, cadence, provenance, deletions, and remote transfer before activation. Connectors append proposals; they never silently approve evidence or mutate plans.
+
+Add advisor/team collaboration through portable comment/annotation/review bundles first, then optional local-network or hosted sync only after identity, authorization, conflict resolution, encryption, retention, audit, and offline semantics are designed. Ownership, approval authority, and delegated task status are explicit.
+
+Exit gate: connector replay and duplicate handling are deterministic, revoked connectors stop cleanly, conflicts never overwrite history, and collaboration dogfood proves comment → proposal → authorized approval without leaking private case fields.
+
+### M15 — Advanced research kernels and generation
+
+Individually promote anytime-valid monitoring, sheaf/multi-view consistency, optimal-transport route generation, formal causal planning, max-plus scheduling, online portfolio optimization, morphological/cross-impact scenarios, MCTS, evolutionary search, simulation optimization, and learned heuristics only when each has a typed contract, simple baseline, committed benchmark, human interpretation, removal criterion, and applicable real or synthetic truth case. Generated routes are candidates until preconditions, causal semantics, constraints, and evidence pass.
+
+Exit gate: every promoted kernel demonstrates a declared improvement or complementary use, refuses invalid inputs, exposes budget/convergence, and cannot bypass validation, safety, user approval, or probability semantics. Kernels that do not change a real decision or improve a measurable planning objective remain unavailable.
+
+### M16 — Operations, privacy, plugins, and release
+
+Implement durable bounded compute jobs with persisted lifecycle, restart recovery, replayable progress/backpressure, cancellation, ownership, and partial-result approval; encrypted-at-rest option; secure credentials only for promoted connectors/providers; retention policies; full workspace repair; plugin manifests and capability negotiation; performance budgets; structured logs/traces; deterministic builds; signed/versioned bundles; and supported-platform installation/update paths.
+
+Release acceptance expands to storage/contract upgrades from every version, crash and interrupted-write recovery, fuzz/property tests, dependency/license/SBOM review, load and large-world benchmarks, accessibility, backup/delete/restore, cross-project parity, CLI agent simulations, and production browser dogfood across representative domains and portfolios.
+
+### Documentation and code-quality contract
+
+- Every public type, function, class, command, endpoint, schema field, planning method, and domain-pack recipe must be documented. Algorithm documentation states the problem class, inputs/outputs, semantics, assumptions, guarantees/approximations, complexity, determinism/seed behavior, failure modes, and a minimal example.
+- New TypeScript exports require JSDoc when the contract is not self-evident; new Python public symbols require docstrings; non-obvious private algorithms carry rationale comments. Generated JSON Schema/OpenAPI/CLI help and web language are parity-tested against the contracts.
+- Tests verify planning meaning rather than structural presence: known optimal plans, infeasible worlds, preference reversals, conservation/resource invariants, replay/idempotency, and refusal cases. Every advanced method ships with a simpler baseline.
+- The release gate scans for undocumented public symbols, semantic placeholders, stale generated contracts/examples, nondeterministic output, and capability claims without working user paths.
+
+### Campaign order and current status
+
+| Order | Workstream | Status on 2026-07-18 |
+| --- | --- | --- |
+| 1 | M8 planning-method engine | **Open — highest-leverage single-case depth** |
+| 2 | M9 programs/portfolios | **Open — highest-leverage new user scale** |
+| 3 | M11 first domain packs, beginning with debt payoff | **Open; vertical slices may ship with M8/M9** |
+| 4 | M12 unified cockpit | **Open; browser slices ship with each capability** |
+| 5 | M13 CLI/API ergonomics | **Open; formal pass bootstrapped in `agent_ergonomics_audit/`** |
+| 6 | M10 stochastic/adaptive planning | **Open, synchronized with Omndiction M9-M14** |
+| 7 | M14 connectors/collaboration | **Open, privacy and authority gated** |
+| 8 | M15 research kernels | **Open, promoted individually** |
+| 9 | M16 operations/plugins/release | **Open, continuous hardening plus final closure** |
+
+Work remains in granular vertical commits, with the authoritative plan updated as evidence changes status. The campaign terminates only after fresh-eyes review, full release verification, agent CLI simulations, and production dogfooding converge, and every remaining improvement is explicitly blocked by missing real data, external authority/service, unsafe use, or failure to outperform a simpler transparent method.
