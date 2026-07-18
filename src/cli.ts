@@ -30,6 +30,7 @@ import {
 } from "./cliDiscovery.js";
 import { caseStatus, diagnoseInstallation, listWorkspaceCases, showCase, triageWorkspace } from "./cliWorkspace.js";
 import { cliErrorDocument } from "./cliErrors.js";
+import { reproducibleIdentity } from "./reproducibility.js";
 
 const program = new Command();
 
@@ -212,7 +213,8 @@ program
   .option("--dry-run", "validate and describe the write without creating a database")
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
   .action((options: { goal: string; template: TemplateId; dryRun?: boolean; db: string }) => {
-    const world = seedWorldFromTemplate(options.template, options.goal);
+    const identity = reproducibleIdentity(`new\0${options.template}\0${options.goal}`);
+    const world = seedWorldFromTemplate(options.template, options.goal, undefined, identity);
     if (options.dryRun) {
       process.stdout.write(JSON.stringify({
         committed: false,

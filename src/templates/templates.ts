@@ -51,11 +51,13 @@ export const templateCatalog = [
 export function seedWorldFromTemplate(
   templateId: TemplateId,
   goal: string,
-  actorSource: ActorSource = { actorId: "local-user", actorType: "user", source: `template:${templateId}` }
+  actorSource: ActorSource = { actorId: "local-user", actorType: "user", source: `template:${templateId}` },
+  options: { now?: Date; idFactory?: () => string } = {}
 ): PlanningWorld {
   const template = templateCatalog.find((item) => item.id === templateId);
   if (!template) throw new Error(`unknown template ${templateId}`);
-  const now = new Date();
+  const now = options.now ? new Date(options.now) : new Date();
+  const nextId = options.idFactory ?? randomUUID;
   const createdAt = now.toISOString();
   const horizonEnd = new Date(now);
   horizonEnd.setUTCDate(horizonEnd.getUTCDate() + 90);
@@ -65,19 +67,19 @@ export function seedWorldFromTemplate(
     actorSource,
     provenance: [`template:${templateId}:v1`, "unconfirmed defaults require interview review"]
   };
-  const caseId = randomUUID();
-  const outcomeId = randomUUID();
-  const realityId = randomUUID();
-  const routeId = randomUUID();
-  const probabilityId = randomUUID();
-  const scenarioId = randomUUID();
-  const scenarioEventId = randomUUID();
-  const monitoringId = randomUUID();
-  const worldId = randomUUID();
-  const outcomeNodeId = randomUUID();
-  const routeNodeId = randomUUID();
-  const taskNodeId = randomUUID();
-  const evidenceNodeId = randomUUID();
+  const caseId = nextId();
+  const outcomeId = nextId();
+  const realityId = nextId();
+  const routeId = nextId();
+  const probabilityId = nextId();
+  const scenarioId = nextId();
+  const scenarioEventId = nextId();
+  const monitoringId = nextId();
+  const worldId = nextId();
+  const outcomeNodeId = nextId();
+  const routeNodeId = nextId();
+  const taskNodeId = nextId();
+  const evidenceNodeId = nextId();
   const horizon = { label: "90 days — confirm during interview", startsAt: createdAt, endsAt: horizonEnd.toISOString() };
   const initialTripwire = "Required interview information remains unresolved.";
   const initialStopLoss = "Do not make irreversible commitments from unconfirmed template defaults.";
@@ -129,7 +131,7 @@ export function seedWorldFromTemplate(
       expectedUtility: 0,
       terms: [
         {
-          id: randomUUID(),
+          id: nextId(),
           label: "User-confirmed outcome value",
           weight: 1,
           unit: "unconfirmed utility points",
@@ -186,14 +188,14 @@ export function seedWorldFromTemplate(
     ],
     edges: [
       {
-        id: randomUUID(),
+        id: nextId(),
         fromNodeId: routeNodeId,
         toNodeId: outcomeNodeId,
         type: "targets" as const,
         mechanismAssumptions: []
       },
       {
-        id: randomUUID(),
+        id: nextId(),
         fromNodeId: taskNodeId,
         toNodeId: routeNodeId,
         type: "supports" as const,
@@ -202,7 +204,7 @@ export function seedWorldFromTemplate(
         mechanismAssumptions: []
       },
       {
-        id: randomUUID(),
+        id: nextId(),
         fromNodeId: evidenceNodeId,
         toNodeId: routeNodeId,
         type: "affects" as const,
@@ -271,7 +273,7 @@ export function seedWorldFromTemplate(
       checks: [
         {
           ...base,
-          id: randomUUID(),
+          id: nextId(),
           provenance: [...base.provenance, "template monitoring contract"],
           kind: "tripwire" as const,
           label: "Interview remains incomplete",
@@ -283,7 +285,7 @@ export function seedWorldFromTemplate(
         },
         {
           ...base,
-          id: randomUUID(),
+          id: nextId(),
           provenance: [...base.provenance, "template monitoring contract"],
           kind: "stop_loss" as const,
           label: "Defaults are still provisional",
@@ -300,7 +302,7 @@ export function seedWorldFromTemplate(
   };
   const version = {
     ...base,
-    id: randomUUID(),
+    id: nextId(),
     caseId,
     trigger: "initial_compile" as const,
     snapshotHash: hashJson(worldWithoutVersions),

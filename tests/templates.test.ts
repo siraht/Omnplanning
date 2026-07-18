@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validatePlanningWorld } from "../src/domain/validation.js";
 import { seedWorldFromTemplate } from "../src/templates/templates.js";
+import { reproducibleIdentity } from "../src/reproducibility.js";
 
 describe("plan templates", () => {
   it("creates isolated valid worlds with fresh references", () => {
@@ -38,6 +39,26 @@ describe("plan templates", () => {
     expect(JSON.stringify(decision)).not.toMatch(/consulting|prospect|client income/i);
     expect(skill.routes[0].pathNarrative).toContain("practice");
     expect(decision.routes[0].pathNarrative).toContain("options");
+  });
+
+  it("freezes template timestamps and identifiers only when reproducibility is requested", () => {
+    const environment = { SOURCE_DATE_EPOCH: "1784390400" };
+    const first = seedWorldFromTemplate(
+      "business_launch",
+      "Launch a reproducible service",
+      undefined,
+      reproducibleIdentity("template-test", environment)
+    );
+    const second = seedWorldFromTemplate(
+      "business_launch",
+      "Launch a reproducible service",
+      undefined,
+      reproducibleIdentity("template-test", environment)
+    );
+    expect(first).toEqual(second);
+    expect(first.createdAt).toBe("2026-07-18T16:00:00.000Z");
+    expect(first.case.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(() => reproducibleIdentity("bad", { SOURCE_DATE_EPOCH: "tomorrow" })).toThrow(/non-negative integer/);
   });
 
   it("starts debt payoff from verification and safety rather than generic business work", () => {

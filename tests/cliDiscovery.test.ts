@@ -7,12 +7,14 @@ describe("CLI discovery", () => {
       commands: Array<{ name: string }>;
       contracts: Array<{ name: string }>;
       exitCodes: unknown[];
+      environment: Array<{ name: string }>;
       boundaries: string[];
     };
     expect(document.commands.map((command) => command.name)).toContain("triage");
     expect(document.commands.map((command) => command.name)).toContain("project-analyze");
     expect(document.contracts.map((contract) => contract.name)).toEqual(contractNames());
     expect(document.exitCodes).toHaveLength(3);
+    expect(document.environment.map((entry) => entry.name)).toContain("SOURCE_DATE_EPOCH");
     expect(document.boundaries.join(" ")).toContain("conditional");
   });
 

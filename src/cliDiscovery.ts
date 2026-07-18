@@ -106,6 +106,8 @@ export function capabilityDocument(version = installedVersion()): Record<string,
     ],
     environment: [
       { name: "OMNPLANNING_ENGINE_PYTHON", purpose: "Python executable used by the local computation engine" },
+      { name: "OMNPLANNING_HOST", purpose: "Explicit loopback production host: localhost, 127.0.0.1, or ::1" },
+      { name: "SOURCE_DATE_EPOCH", purpose: "Unix seconds used for reproducible timestamps and identifiers in generated CLI artifacts" },
       { name: "NO_COLOR", purpose: "accepted by the surrounding terminal ecosystem; CLI output contains no ANSI color by default" }
     ],
     boundaries: [
@@ -142,6 +144,8 @@ CLI contract: ${CLI_CONTRACT_VERSION}
 ## Parse contract
 
 Structured commands write one JSON document plus a newline to stdout. Diagnostics go to stderr. Help, this guide, completion scripts, and selected export artifacts are intentionally textual. Exit 0 means success or an explicit non-committing preview; exit 1 means validation/runtime failure; exit 2 means command/argument misuse.
+
+Set \`SOURCE_DATE_EPOCH=<unix-seconds>\` when a generated preview must be byte-reproducible across separate processes. Omitting it preserves fresh wall-clock timestamps and identifiers for normal persisted work.
 
 ## Minimal examples
 

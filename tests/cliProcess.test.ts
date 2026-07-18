@@ -7,8 +7,13 @@ import { afterAll, describe, expect, it } from "vitest";
 const directory = mkdtempSync(join(tmpdir(), "omnplanning-cli-process-"));
 const cli = resolve("src/cli.ts");
 
-function run(args: string[]) {
-  return spawnSync(process.execPath, ["--import=tsx", cli, ...args], { encoding: "utf8", cwd: resolve("."), maxBuffer: 64 * 1024 * 1024 });
+function run(args: string[], environment: Record<string, string> = {}) {
+  return spawnSync(process.execPath, ["--import=tsx", cli, ...args], {
+    encoding: "utf8",
+    cwd: resolve("."),
+    env: { ...process.env, ...environment },
+    maxBuffer: 64 * 1024 * 1024
+  });
 }
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -19,6 +24,17 @@ describe("CLI process contract", () => {
     const result = run(["new", "--goal", "Reach a testable outcome", "--dry-run", "--db", database]);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ committed: false, operation: "new", preview: { validation: { ok: true } } });
+    expect(existsSync(database)).toBe(false);
+  });
+
+  it("emits byte-identical generated previews under SOURCE_DATE_EPOCH", () => {
+    const database = join(directory, "reproducible-preview.db");
+    const args = ["new", "--goal", "Reach one reproducible outcome", "--dry-run", "--db", database];
+    const first = run(args, { SOURCE_DATE_EPOCH: "1784390400" });
+    const second = run(args, { SOURCE_DATE_EPOCH: "1784390400" });
+    expect(first.status).toBe(0);
+    expect(first.stderr).toBe("");
+    expect(first.stdout).toBe(second.stdout);
     expect(existsSync(database)).toBe(false);
   });
 

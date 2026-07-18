@@ -33,7 +33,7 @@ omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff --dry
 omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff
 ```
 
-`new --dry-run` and `init-sample --dry-run` validate and describe the candidate without opening or creating SQLite. A committed command returns `committed: true` and its identifiers. Preview case identifiers are illustrative because a committed case receives fresh identifiers and timestamps.
+`new --dry-run` and `init-sample --dry-run` validate and describe the candidate without opening or creating SQLite. A committed command returns `committed: true` and its identifiers. Preview case identifiers are illustrative because a committed case normally receives fresh identifiers and timestamps. Set `SOURCE_DATE_EPOCH` to a non-negative integer Unix timestamp when generated `new` output must be byte-identical across processes; that opt-in freezes the timestamp and derives a deterministic identifier stream from the command's template and goal. Leave it unset for normal persisted work so separate creations retain distinct identities.
 
 Imports and workspace restores use a stronger two-step contract: the first call validates the entire artifact and returns its exact content hash with `committed: false`; the caller must repeat the command with that exact `--approve-hash`. Case deletion requires both an exact repeated case identifier and the uppercase word `DELETE`. Backups are written with owner-only permissions.
 
