@@ -70,6 +70,8 @@ export function seedWorldFromTemplate(
   const taskNodeId = randomUUID();
   const evidenceNodeId = randomUUID();
   const horizon = { label: "90 days — confirm during interview", startsAt: createdAt, endsAt: horizonEnd.toISOString() };
+  const initialTripwire = "Required interview information remains unresolved.";
+  const initialStopLoss = "Do not make irreversible commitments from unconfirmed template defaults.";
   const outcome = {
     ...base,
     id: outcomeId,
@@ -253,11 +255,36 @@ export function seedWorldFromTemplate(
     monitoring: {
       ...base,
       id: monitoringId,
-      tripwires: ["Required interview information remains unresolved."],
+      tripwires: [initialTripwire],
       reinterviewCadence: "At the next planning session until the minimum ontology is complete.",
       driftMetrics: [],
-      stopLosses: ["Do not make irreversible commitments from unconfirmed template defaults."],
-      checks: [],
+      stopLosses: [initialStopLoss],
+      checks: [
+        {
+          ...base,
+          id: randomUUID(),
+          provenance: [...base.provenance, "template monitoring contract"],
+          kind: "tripwire" as const,
+          label: "Interview remains incomplete",
+          condition: initialTripwire,
+          status: "watching" as const,
+          routeIds: [routeId],
+          taskIds: [taskNodeId],
+          evidenceIds: []
+        },
+        {
+          ...base,
+          id: randomUUID(),
+          provenance: [...base.provenance, "template monitoring contract"],
+          kind: "stop_loss" as const,
+          label: "Defaults are still provisional",
+          condition: initialStopLoss,
+          status: "watching" as const,
+          routeIds: [routeId],
+          taskIds: [taskNodeId],
+          evidenceIds: []
+        }
+      ],
       notificationPreferences: { onLaunchDigest: true, osNotifications: false, highUrgencyOnly: true }
     },
     computationRuns: []

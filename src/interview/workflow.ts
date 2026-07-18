@@ -460,6 +460,47 @@ export function compileInterview(
     answerSchema: { answerType: question.answerType },
     status: "pending"
   }));
+  const tripwires = ["A hard constraint changes", "New evidence could reverse the preferred route"];
+  const stopLosses = ["Do not make irreversible commitments from unconfirmed utility weights or unquantified forecasts."];
+  const linkedRouteIds = routes.map((route) => route.id);
+  const monitoringChecks: PlanningWorld["monitoring"]["checks"] = [
+    {
+      ...base,
+      id: randomUUID(),
+      provenance: [...base.provenance, "compiled monitoring contract"],
+      kind: "tripwire",
+      label: "Hard constraint changed",
+      condition: tripwires[0],
+      status: "watching",
+      routeIds: linkedRouteIds,
+      taskIds: taskNodes.map((task) => task.id),
+      evidenceIds: []
+    },
+    {
+      ...base,
+      id: randomUUID(),
+      provenance: [...base.provenance, "compiled monitoring contract"],
+      kind: "tripwire",
+      label: "Decision-changing evidence arrived",
+      condition: tripwires[1],
+      status: "watching",
+      routeIds: linkedRouteIds,
+      taskIds: [],
+      evidenceIds: []
+    },
+    {
+      ...base,
+      id: randomUUID(),
+      provenance: [...base.provenance, "compiled monitoring contract"],
+      kind: "stop_loss",
+      label: "Irreversible commitment gate",
+      condition: stopLosses[0],
+      status: "watching",
+      routeIds: linkedRouteIds,
+      taskIds: taskNodes.map((task) => task.id),
+      evidenceIds: []
+    }
+  ];
   return {
     ...current,
     updatedAt: now,
@@ -520,11 +561,11 @@ export function compileInterview(
       ...current.monitoring,
       updatedAt: now,
       actorSource,
-      tripwires: ["A hard constraint changes", "New evidence could reverse the preferred route"],
+      tripwires,
       reinterviewCadence: "At each decision trigger or material evidence update.",
       driftMetrics: [],
-      stopLosses: ["Do not make irreversible commitments from unconfirmed utility weights or unquantified forecasts."],
-      checks: []
+      stopLosses,
+      checks: monitoringChecks
     },
     computationRuns: []
   };

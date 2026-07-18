@@ -25,6 +25,10 @@ describe("plan templates", () => {
       expect(nodeIds.has(edge.toNodeId)).toBe(true);
     }
     expect(first.tasks[0]).toEqual(first.graph.nodes.find((node) => node.id === first.tasks[0].id));
+    expect(first.monitoring.checks).toEqual([
+      expect.objectContaining({ kind: "tripwire", status: "watching", routeIds: [first.routes[0].id], taskIds: [first.tasks[0].id] }),
+      expect.objectContaining({ kind: "stop_loss", status: "watching", routeIds: [first.routes[0].id], taskIds: [first.tasks[0].id] })
+    ]);
   });
 
   it("does not leak business-launch content into other archetypes", () => {

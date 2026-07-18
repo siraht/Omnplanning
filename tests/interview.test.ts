@@ -89,5 +89,10 @@ describe("adaptive interview workflow", () => {
       questions.utility_priorities.prompt,
       questions.evidence_needs.prompt
     ]);
+    expect(compiled.monitoring.checks).toHaveLength(3);
+    expect(compiled.monitoring.checks.every((check) => check.status === "watching")).toBe(true);
+    expect(compiled.monitoring.checks.flatMap((check) => check.routeIds)).toEqual(
+      expect.arrayContaining(compiled.routes.map((route) => route.id))
+    );
   });
 });

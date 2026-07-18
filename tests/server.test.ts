@@ -1160,7 +1160,9 @@ describe("API mutation integrity", () => {
     const evaluated = await post("/api/monitoring/evaluate", "monitoring-evaluate", { caseId });
     expect(evaluated.status).toBe(200);
     expect(await evaluated.json()).toMatchObject({ committed: true, changedIds: [createdCheck.check.id] });
-    expect(repository.getWorld(caseId)!.monitoring.checks[0].status).toBe("overdue");
+    expect(
+      repository.getWorld(caseId)!.monitoring.checks.find((check) => check.id === createdCheck.check.id)?.status
+    ).toBe("overdue");
 
     const transitioned = await post(
       `/api/monitoring/checks/${createdCheck.check.id}/transition`,
@@ -1178,7 +1180,7 @@ describe("API mutation integrity", () => {
     );
     expect(removed.status).toBe(200);
     expect(await removed.json()).toMatchObject({ deletedCheckId: createdCheck.check.id });
-    expect(repository.getWorld(caseId)!.monitoring.checks).toHaveLength(0);
+    expect(repository.getWorld(caseId)!.monitoring.checks.some((check) => check.id === createdCheck.check.id)).toBe(false);
     expect(repository.getWorld(caseId)!.monitoring.stopLosses).not.toContain(
       "Pause intake when confirmed work exceeds available delivery hours"
     );
