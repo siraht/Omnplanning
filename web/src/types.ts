@@ -179,11 +179,118 @@ export type PlanningWorld = {
   reinterviewQueue: Array<{ id: string; question: string; reason: string; urgency: string }>;
   monitoring: { tripwires: string[]; stopLosses: string[]; reinterviewCadence: string };
   planVersions: PlanVersion[];
-  computationRuns?: Array<{
+  computationRuns?: ComputationRun[];
+};
+
+export type ForecastPrediction = {
+  prediction_type: "binary" | "continuous" | "scenario_distribution";
+  probability?: number;
+  quantiles?: Array<{ level: number; value: number }>;
+};
+
+export type ForecastSummary = {
+  forecast_id: string;
+  scenario_id: string;
+  scenario_hash: string;
+  model_id: string;
+  model_version: string;
+  reference_policy_id: string;
+  intervention_policy_id?: string | null;
+  event_id?: string | null;
+  target_variable?: string | null;
+  prediction: ForecastPrediction;
+  calibration_status: "not_applicable" | "insufficient_history" | "uncalibrated" | "calibrated";
+  diagnostics: string[];
+};
+
+export type ForecastScore = {
+  score_id: string;
+  forecast_id: string;
+  rule: string;
+  value: number;
+  lower_is_better: boolean;
+  diagnostics: string[];
+};
+
+export type ComputationRun = {
+  id: string;
+  createdAt?: string;
+  methodUsed: string;
+  inputsHash?: string;
+  codeModelVersion?: string;
+  randomSeed?: number;
+  provenance?: string[];
+  outputs: {
+    routePlanning?: RoutePlanningResult;
+    contractVersion?: string;
+    scenarioId?: string;
+    scenarioHash?: string;
+    scenario?: {
+      domain?: string;
+      assumptions?: string[];
+      evidence_ids?: string[];
+      resolution?: { resolution_date?: string; primary_outcome?: string };
+      [key: string]: unknown;
+    };
+    sourceWorldVersionId?: string;
+    evidenceSnapshotIds?: string[];
+    policyId?: string;
+    runId?: string;
+    forecastIds?: string[];
+    forecasts?: ForecastSummary[];
+    domainOutput?: FinancialRunOutput | ServiceCapacityOutput;
+    sourceComputationRunId?: string;
+    forecastId?: string;
+    prediction?: ForecastPrediction;
+    resolutionEvidenceIds?: string[];
+    observation?: Record<string, unknown>;
+    resolution?: Record<string, unknown>;
+    score?: ForecastScore;
+    [key: string]: unknown;
+  };
+  diagnostics?: string[];
+  warnings?: string[];
+  uncertaintyStatus?: string;
+  outcomeStatus?: string;
+  computationalBudget?: { maxWallClockSeconds: number; maxIterationsOrSamples?: number; memoryCeilingMb?: number };
+};
+
+export type FinancialRunOutput = {
+  currency: string;
+  openingCash: number;
+  shortfallProbability: number;
+  endingBalanceQuantiles: Record<string, number>;
+  deterministicEndingBalance: number;
+  deterministicShortfall?: boolean;
+  balancePath: Array<Record<string, unknown>>;
+  sensitivityDrivers: Array<Record<string, unknown>>;
+  dependenceAssumption: string;
+};
+
+export type ServiceCapacityOutput = {
+  unit: string;
+  startingBacklogUnits: number;
+  backlogTripwireUnits: number;
+  overloadProbability: number;
+  endingBacklogQuantiles: Record<string, number>;
+  deterministicEndingBacklog: number;
+  deterministicOverload: boolean;
+  meanUtilization: number;
+  backlogPath: Array<Record<string, unknown>>;
+  serviceDiscipline: string;
+  staffingCalendarPeriods: number[];
+  serviceClasses: Array<{
     id: string;
-    methodUsed: string;
-    outputs: { routePlanning?: RoutePlanningResult; [key: string]: unknown };
+    label: string;
+    priority: number;
+    deadlinePeriods: number;
+    deadlineMissProbability: number;
+    endingBacklogQuantiles: Record<string, number>;
+    deterministicEndingBacklog: number;
+    deterministicDeadlineMiss: boolean;
+    path: Array<Record<string, unknown>>;
   }>;
+  dependenceAssumption: string;
 };
 
 export type RoutePlanningResult = {
@@ -283,20 +390,54 @@ export type CompilePreview = {
 };
 
 export type ForecastEnvelope = {
+  attachedWorldVersionId: string;
+  computationRunIds: string[];
+  scenarioId: string;
   semantics: string;
   results: Array<{
     run: {
+      run_id: string;
+      scenario_id: string;
       policy_id: string;
+      model_id: "financial_runway";
+      model_version: string;
+      random_seed: number;
       sample_count: number;
-      domain_output: {
-        shortfallProbability: number;
-        endingBalanceQuantiles: Record<string, number>;
-        deterministicEndingBalance: number;
-        balancePath: Array<Record<string, number | string>>;
-        sensitivityDrivers: Array<Record<string, number | string>>;
-        dependenceAssumption: string;
-      };
+      forecasts: ForecastSummary[];
+      domain_output: FinancialRunOutput;
       diagnostics: string[];
     };
   }>;
+};
+
+export type CapacityForecastEnvelope = {
+  attachedWorldVersionId: string;
+  computationRunIds: string[];
+  scenarioId: string;
+  semantics: string;
+  results: Array<{
+    run: {
+      run_id: string;
+      scenario_id: string;
+      policy_id: string;
+      model_id: "service_capacity";
+      model_version: string;
+      random_seed: number;
+      sample_count: number;
+      forecasts: ForecastSummary[];
+      domain_output: ServiceCapacityOutput;
+      diagnostics: string[];
+    };
+  }>;
+};
+
+export type ForecastResolutionEnvelope = {
+  forecastId: string;
+  computationRunId: string;
+  versionId: string;
+  bundle: {
+    observation: Record<string, unknown>;
+    resolution: Record<string, unknown>;
+    score: ForecastScore;
+  };
 };
