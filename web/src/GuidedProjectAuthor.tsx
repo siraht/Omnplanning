@@ -1,0 +1,465 @@
+import { useMemo, useState } from "react";
+import type { PlanningWorld } from "./types";
+
+type ScenarioDraft = { id: string; label: string; weight: number };
+type OptionDraft = {
+  id: string;
+  label: string;
+  feasible: boolean;
+  blockers: string;
+  fixedCost: number;
+  risk: number;
+  evidenceStrength: number;
+  reversibility: number;
+  outcomes: Record<string, number>;
+};
+type DecisionDraft = { id: string; question: string; options: OptionDraft[] };
+type AccessDraft = { id: string; label: string; owner: string; status: "available" | "pending" | "unavailable"; acquisitionTaskId: string };
+type TaskDraft = {
+  id: string;
+  kind: "summary" | "atomic";
+  parentId: string;
+  label: string;
+  workstream: string;
+  owner: string;
+  estimatedHours: number;
+  deliverable: string;
+  completionEvidence: string;
+  dependencies: string;
+  activeDecisionId: string;
+  activeOptionId: string;
+  accessRequirementIds: string[];
+  approvalRequired: boolean;
+  approvalApprover: string;
+  approvalCriterion: string;
+  approvalEvidence: string;
+};
+
+export type AuthoredProjectCorpus = {
+  contractVersion: "1.0";
+  corpusId: string;
+  projects: Array<Record<string, unknown>>;
+};
+
+type ProjectDraft = {
+  corpusId: string;
+  projectId: string;
+  title: string;
+  outcome: string;
+  currentState: string;
+  successCriteria: string;
+  nonGoals: string;
+  assumptions: string;
+  sourceArtifacts: string;
+  scenarios: ScenarioDraft[];
+  decisions: DecisionDraft[];
+  access: AccessDraft[];
+  tasks: TaskDraft[];
+  decisionMode: "max_expected_utility" | "minimax_regret" | "maximin";
+  maxTotalCost: string;
+  maxCriticalPathHours: string;
+  maxRouteRisk: string;
+};
+
+function list(value: string): string[] {
+  return value.split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean);
+}
+
+function identifier(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(value);
+}
+
+function emptyTask(index: number): TaskDraft {
+  return {
+    id: `task-${String(index + 1).padStart(2, "0")}`,
+    kind: "atomic",
+    parentId: "",
+    label: "",
+    workstream: "",
+    owner: "",
+    estimatedHours: 1,
+    deliverable: "",
+    completionEvidence: "",
+    dependencies: "",
+    activeDecisionId: "",
+    activeOptionId: "",
+    accessRequirementIds: [],
+    approvalRequired: false,
+    approvalApprover: "",
+    approvalCriterion: "",
+    approvalEvidence: ""
+  };
+}
+
+function emptyOption(id: string, scenarioIds: string[]): OptionDraft {
+  return {
+    id,
+    label: "",
+    feasible: true,
+    blockers: "",
+    fixedCost: 0,
+    risk: 50,
+    evidenceStrength: 50,
+    reversibility: 50,
+    outcomes: Object.fromEntries(scenarioIds.map((scenarioId) => [scenarioId, 50]))
+  };
+}
+
+function parseTaskRows(value: string): { tasks: TaskDraft[]; issues: string[] } {
+  const rows = value.split(/\r?\n/).map((row) => row.trim()).filter(Boolean);
+  const issues: string[] = [];
+  const tasks = rows.map((row, index) => {
+    const fields = row.split("|").map((field) => field.trim());
+    if (fields.length < 6) issues.push(`Row ${index + 1} needs label, workstream, owner, hours, deliverable, and evidence.`);
+    const hours = Number(fields[3]);
+    if (!Number.isFinite(hours) || hours <= 0) issues.push(`Row ${index + 1} needs positive numeric hours.`);
+    return {
+      ...emptyTask(index),
+      label: fields[0] ?? "",
+      workstream: fields[1] ?? "",
+      owner: fields[2] ?? "",
+      estimatedHours: Number.isFinite(hours) && hours > 0 ? hours : 1,
+      deliverable: fields[4] ?? "",
+      completionEvidence: fields[5] ?? "",
+      dependencies: fields.slice(6).join(", ")
+    };
+  });
+  if (rows.length > 0 && rows.length < 10) issues.push("Paste at least ten rows so the project reaches the minimum atomic decomposition.");
+  return { tasks, issues };
+}
+
+function initialDraft(world?: PlanningWorld): ProjectDraft {
+  const caseId = world?.case.id ?? "project";
+  return {
+    corpusId: `${caseId}:authored-project`,
+    projectId: `${caseId}:project-1`,
+    title: world?.case.userGoal ?? "",
+    outcome: world?.outcome?.targetOutcome ?? "",
+    currentState: world?.currentReality?.baselineState ?? "",
+    successCriteria: world?.outcome?.successCriteria?.join("\n") ?? "",
+    nonGoals: "",
+    assumptions: world?.currentReality?.unknowns?.join("\n") ?? "",
+    sourceArtifacts: "",
+    scenarios: [{ id: "base", label: "Expected operating conditions", weight: 1 }],
+    decisions: [{
+      id: "approach",
+      question: "",
+      options: [emptyOption("option-a", ["base"]), emptyOption("option-b", ["base"])]
+    }],
+    access: [],
+    tasks: Array.from({ length: 10 }, (_, index) => emptyTask(index)),
+    decisionMode: "max_expected_utility",
+    maxTotalCost: "",
+    maxCriticalPathHours: "",
+    maxRouteRisk: ""
+  };
+}
+
+function readiness(draft: ProjectDraft): string[] {
+  const issues: string[] = [];
+  if (!identifier(draft.corpusId)) issues.push("Corpus ID must use letters, numbers, dots, colons, underscores, or hyphens.");
+  if (!identifier(draft.projectId)) issues.push("Project ID must use letters, numbers, dots, colons, underscores, or hyphens.");
+  if (!draft.title.trim()) issues.push("Name the project.");
+  if (!draft.outcome.trim()) issues.push("Describe the observable outcome.");
+  if (!draft.currentState.trim()) issues.push("Describe the current state.");
+  if (!list(draft.successCriteria).length) issues.push("Add at least one success criterion.");
+  if (!draft.scenarios.length || draft.scenarios.every((scenario) => scenario.weight <= 0)) issues.push("Add at least one scenario with positive decision weight.");
+  if (new Set(draft.scenarios.map((scenario) => scenario.id)).size !== draft.scenarios.length || draft.scenarios.some((scenario) => !identifier(scenario.id) || !scenario.label.trim() || !Number.isFinite(scenario.weight) || scenario.weight < 0)) issues.push("Give every scenario a unique valid ID, label, and non-negative weight.");
+  if (!draft.decisions.length) issues.push("Add at least one decision.");
+  if (new Set(draft.decisions.map((decision) => decision.id)).size !== draft.decisions.length || draft.decisions.some((decision) => !identifier(decision.id) || !decision.question.trim())) issues.push("Give every decision a unique valid ID and a concrete question.");
+  for (const decision of draft.decisions) {
+    if (decision.options.length < 2) issues.push(`Decision ${decision.id || "without an ID"} needs at least two options.`);
+    if (new Set(decision.options.map((option) => option.id)).size !== decision.options.length || decision.options.some((option) => !identifier(option.id) || !option.label.trim())) issues.push(`Give every option in ${decision.id || "the decision"} a unique valid ID and label.`);
+    if (decision.options.some((option) => !Number.isFinite(option.fixedCost) || option.fixedCost < 0)) issues.push(`Keep every fixed cost in ${decision.id || "the decision"} at or above zero.`);
+    if (decision.options.some((option) => [option.risk, option.evidenceStrength, option.reversibility, ...Object.values(option.outcomes)].some((value) => !Number.isFinite(value) || value < 0 || value > 100))) issues.push(`Keep all option scores in ${decision.id || "the decision"} between 0 and 100.`);
+    if (decision.options.some((option) => !option.feasible && !list(option.blockers).length)) issues.push(`Explain why each known-infeasible option in ${decision.id || "the decision"} is blocked.`);
+  }
+  if (new Set(draft.access.map((item) => item.id)).size !== draft.access.length || draft.access.some((item) => !identifier(item.id) || !item.label.trim() || !item.owner.trim())) issues.push("Give every access requirement a unique valid ID, label, and owner.");
+  const taskIds = new Set(draft.tasks.map((task) => task.id));
+  if (taskIds.size !== draft.tasks.length || draft.tasks.some((task) => !identifier(task.id))) issues.push("Give every task a unique valid ID.");
+  if (draft.tasks.filter((task) => task.kind === "atomic").length < 10) issues.push("Decompose the project into at least ten atomic tasks.");
+  if (draft.tasks.some((task) => !task.label.trim() || !task.workstream.trim() || !task.owner.trim())) issues.push("Every task needs a label, workstream, and owner.");
+  if (draft.tasks.some((task) => task.kind === "atomic" && (task.estimatedHours <= 0 || !task.deliverable.trim() || !list(task.completionEvidence).length))) issues.push("Every atomic task needs positive hours, one deliverable, and completion evidence.");
+  const taskById = new Map(draft.tasks.map((task) => [task.id, task]));
+  const decisionById = new Map(draft.decisions.map((decision) => [decision.id, decision]));
+  const accessIds = new Set(draft.access.map((item) => item.id));
+  if (draft.tasks.some((task) => task.parentId && !taskIds.has(task.parentId))) issues.push("Every parent task reference must point to a declared task.");
+  if (draft.tasks.some((task) => task.parentId && taskById.get(task.parentId)?.kind !== "summary")) issues.push("A parent reference must point to a summary task.");
+  if (draft.tasks.some((task) => task.kind === "summary" && !draft.tasks.some((candidate) => candidate.parentId === task.id))) issues.push("Every summary task needs at least one child.");
+  if (draft.tasks.some((task) => list(task.dependencies).some((dependency) => taskById.get(dependency)?.kind !== "atomic"))) issues.push("Every dependency must point to a declared atomic task.");
+  if (draft.tasks.some((task) => task.accessRequirementIds.some((id) => !accessIds.has(id)))) issues.push("Every task access reference must point to a declared requirement.");
+  if (draft.access.some((item) => item.acquisitionTaskId && taskById.get(item.acquisitionTaskId)?.kind !== "atomic")) issues.push("Every access-acquisition reference must point to an atomic task.");
+  for (const task of draft.tasks) {
+    const ancestors = new Set<string>();
+    let parentId = task.parentId;
+    while (parentId) {
+      if (parentId === task.id || ancestors.has(parentId)) {
+        issues.push("Task parents must not contain a hierarchy cycle.");
+        break;
+      }
+      ancestors.add(parentId);
+      parentId = taskById.get(parentId)?.parentId ?? "";
+    }
+  }
+  if (draft.tasks.some((task) => Boolean(task.activeDecisionId) !== Boolean(task.activeOptionId))) issues.push("Every route condition needs both a decision and an option.");
+  if (draft.tasks.some((task) => task.activeDecisionId && !decisionById.get(task.activeDecisionId)?.options.some((option) => option.id === task.activeOptionId))) issues.push("Every route condition must reference a declared decision option.");
+  if (draft.tasks.some((task) => task.approvalRequired && (!task.approvalApprover.trim() || !task.approvalCriterion.trim() || !list(task.approvalEvidence).length))) issues.push("Every enabled approval gate needs an approver, criterion, and required evidence.");
+  if ([draft.maxTotalCost, draft.maxCriticalPathHours, draft.maxRouteRisk].some((value) => value.trim() && (!Number.isFinite(Number(value)) || Number(value) < 0))) issues.push("Every hard limit must be a non-negative number or remain blank.");
+  if (draft.maxRouteRisk.trim() && Number(draft.maxRouteRisk) > 100) issues.push("Maximum route risk cannot exceed 100.");
+  return [...new Set(issues)];
+}
+
+function compile(draft: ProjectDraft): AuthoredProjectCorpus {
+  const limits: Record<string, number> = {};
+  if (draft.maxTotalCost.trim()) limits.maxTotalCost = Number(draft.maxTotalCost);
+  if (draft.maxCriticalPathHours.trim()) limits.maxCriticalPathHours = Number(draft.maxCriticalPathHours);
+  if (draft.maxRouteRisk.trim()) limits.maxRouteRisk = Number(draft.maxRouteRisk);
+  return {
+    contractVersion: "1.0",
+    corpusId: draft.corpusId,
+    projects: [{
+      contractVersion: "1.0",
+      projectId: draft.projectId,
+      title: draft.title.trim(),
+      outcome: draft.outcome.trim(),
+      currentState: draft.currentState.trim(),
+      successCriteria: list(draft.successCriteria),
+      nonGoals: list(draft.nonGoals),
+      assumptions: list(draft.assumptions),
+      sourceArtifacts: list(draft.sourceArtifacts),
+      scenarios: draft.scenarios.map((scenario) => ({ ...scenario, label: scenario.label.trim() })),
+      decisions: draft.decisions.map((decision) => ({
+        id: decision.id,
+        question: decision.question.trim(),
+        options: decision.options.map((option) => ({
+          id: option.id,
+          label: option.label.trim(),
+          feasible: option.feasible,
+          blockers: list(option.blockers),
+          fixedCost: option.fixedCost,
+          outcomeByScenario: Object.fromEntries(draft.scenarios.map((scenario) => [scenario.id, option.outcomes[scenario.id] ?? 50])),
+          risk: option.risk,
+          evidenceStrength: option.evidenceStrength,
+          reversibility: option.reversibility
+        }))
+      })),
+      accessRequirements: draft.access.map((item) => ({
+        id: item.id,
+        label: item.label.trim(),
+        owner: item.owner.trim(),
+        status: item.status,
+        ...(item.acquisitionTaskId ? { acquisitionTaskId: item.acquisitionTaskId } : {})
+      })),
+      tasks: draft.tasks.map((task) => ({
+        id: task.id,
+        ...(task.parentId ? { parentId: task.parentId } : {}),
+        label: task.label.trim(),
+        kind: task.kind,
+        workstream: task.workstream.trim(),
+        owner: task.owner.trim(),
+        executionPattern: "one_time",
+        dependencies: list(task.dependencies),
+        dependencyGroups: [],
+        activeWhen: task.activeDecisionId ? [{ decisionId: task.activeDecisionId, optionId: task.activeOptionId }] : [],
+        accessRequirementIds: task.accessRequirementIds,
+        lifeConditionIds: [],
+        identityTraitIds: [],
+        supportingConditionIds: [],
+        completionEvidence: task.kind === "atomic" ? list(task.completionEvidence) : [],
+        ...(task.kind === "atomic" ? {
+          estimatedHours: task.estimatedHours,
+          deliverable: task.deliverable.trim(),
+          singleOutcome: true,
+          independentlyCompletable: true
+        } : {}),
+        ...(task.approvalRequired ? { approvalGate: { approver: task.approvalApprover.trim(), criterion: task.approvalCriterion.trim(), evidenceRequired: list(task.approvalEvidence) } } : {})
+      })),
+      decisionRule: {
+        mode: draft.decisionMode,
+        weights: { outcome: 50, cost: 10, time: 10, risk: 15, evidence: 10, reversibility: 5, sustainability: 0 },
+        costScale: Math.max(1, draft.decisions.flatMap((decision) => decision.options).reduce((sum, option) => sum + option.fixedCost, 0) * 2 || 1_000),
+        timeScaleHours: Math.max(1, draft.tasks.reduce((sum, task) => sum + (task.kind === "atomic" ? task.estimatedHours : 0), 0)),
+        ...limits
+      },
+      atomicHourLimit: Math.max(8, ...draft.tasks.filter((task) => task.kind === "atomic").map((task) => task.estimatedHours)),
+      minimumAtomicTasks: 10,
+      maxRouteCombinations: 4_096
+    }]
+  };
+}
+
+function Lines({ id, label, value, onChange, hint }: { id: string; label: string; value: string; onChange: (value: string) => void; hint?: string }) {
+  return <label htmlFor={id}>{label}<textarea id={id} rows={3} value={value} onChange={(event) => onChange(event.target.value)} />{hint && <small>{hint}</small>}</label>;
+}
+
+/** Structured project authoring for users who should not need to hand-write the project JSON contract. */
+export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorld; onAnalyze: (corpus: AuthoredProjectCorpus) => Promise<void> }) {
+  const [draft, setDraft] = useState(() => initialDraft(world));
+  const [open, setOpen] = useState(false);
+  const [section, setSection] = useState<"outcome" | "routes" | "work" | "limits">("outcome");
+  const [busy, setBusy] = useState(false);
+  const [taskRows, setTaskRows] = useState("");
+  const issues = useMemo(() => readiness(draft), [draft]);
+  const parsedTaskRows = useMemo(() => parseTaskRows(taskRows), [taskRows]);
+  const update = <K extends keyof ProjectDraft>(key: K, value: ProjectDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
+  const updateDecision = (index: number, next: DecisionDraft) => update("decisions", draft.decisions.map((item, itemIndex) => itemIndex === index ? next : item));
+  const updateTask = (index: number, next: TaskDraft) => update("tasks", draft.tasks.map((item, itemIndex) => itemIndex === index ? next : item));
+
+  function updateScenario(index: number, next: ScenarioDraft) {
+    const previousId = draft.scenarios[index].id;
+    setDraft((current) => ({
+      ...current,
+      scenarios: current.scenarios.map((item, itemIndex) => itemIndex === index ? next : item),
+      decisions: previousId === next.id ? current.decisions : current.decisions.map((decision) => ({
+        ...decision,
+        options: decision.options.map((option) => {
+          const outcomes = { ...option.outcomes, [next.id]: option.outcomes[previousId] ?? 50 };
+          delete outcomes[previousId];
+          return { ...option, outcomes };
+        })
+      }))
+    }));
+  }
+
+  function addScenario() {
+    const id = `scenario-${draft.scenarios.length + 1}`;
+    setDraft((current) => ({
+      ...current,
+      scenarios: [...current.scenarios, { id, label: "", weight: 1 }],
+      decisions: current.decisions.map((decision) => ({ ...decision, options: decision.options.map((option) => ({ ...option, outcomes: { ...option.outcomes, [id]: 50 } })) }))
+    }));
+  }
+
+  function removeScenario(index: number) {
+    if (draft.scenarios.length === 1) return;
+    const id = draft.scenarios[index].id;
+    setDraft((current) => ({
+      ...current,
+      scenarios: current.scenarios.filter((_, itemIndex) => itemIndex !== index),
+      decisions: current.decisions.map((decision) => ({ ...decision, options: decision.options.map((option) => {
+        const outcomes = { ...option.outcomes };
+        delete outcomes[id];
+        return { ...option, outcomes };
+      }) }))
+    }));
+  }
+
+  async function analyze() {
+    if (issues.length) return;
+    setBusy(true);
+    try {
+      await onAnalyze(compile(draft));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) return (
+    <section className="guided-project guided-project--closed" aria-labelledby="guided-project-title">
+      <div><p className="eyebrow">Primary authoring path</p><h2 id="guided-project-title">Build a project without writing JSON</h2><p>Define the outcome, alternatives, authority gates, and independently completable work in structured fields. The resulting contract remains fully inspectable before approval.</p></div>
+      <button className="button button--primary" onClick={() => setOpen(true)}>Start structured authoring</button>
+    </section>
+  );
+
+  return (
+    <section className="guided-project" aria-labelledby="guided-project-title">
+      <header><div><p className="eyebrow">Guided project model</p><h2 id="guided-project-title">Author the decision and execution tree</h2><p>{issues.length ? `${issues.length} readiness check${issues.length === 1 ? "" : "s"} remain.` : "The project is structurally ready for route analysis."}</p></div><button className="text-button" onClick={() => setOpen(false)}>Collapse authoring</button></header>
+      <nav className="guided-project__steps" aria-label="Project authoring sections">
+        {([['outcome', '1 · Outcome'], ['routes', '2 · Routes'], ['work', '3 · Work'], ['limits', '4 · Review']] as const).map(([id, label]) => <button key={id} aria-current={section === id ? "step" : undefined} onClick={() => setSection(id)}>{label}</button>)}
+      </nav>
+
+      {section === "outcome" && <div className="guided-project__panel guided-project__outcome">
+        <label htmlFor="guided-corpus-id">Corpus ID<input id="guided-corpus-id" value={draft.corpusId} onChange={(event) => update("corpusId", event.target.value)} /></label>
+        <label htmlFor="guided-project-id">Project ID<input id="guided-project-id" value={draft.projectId} onChange={(event) => update("projectId", event.target.value)} /></label>
+        <label htmlFor="guided-title">Project name<input id="guided-title" value={draft.title} onChange={(event) => update("title", event.target.value)} /></label>
+        <label htmlFor="guided-outcome">Observable outcome<textarea id="guided-outcome" rows={3} value={draft.outcome} onChange={(event) => update("outcome", event.target.value)} /></label>
+        <label htmlFor="guided-current-state">Current state<textarea id="guided-current-state" rows={3} value={draft.currentState} onChange={(event) => update("currentState", event.target.value)} /></label>
+        <Lines id="guided-success" label="Success criteria" value={draft.successCriteria} onChange={(value) => update("successCriteria", value)} hint="One observable criterion per line." />
+        <Lines id="guided-non-goals" label="Explicit non-goals" value={draft.nonGoals} onChange={(value) => update("nonGoals", value)} hint="One boundary per line." />
+        <Lines id="guided-assumptions" label="Assumptions and unknowns" value={draft.assumptions} onChange={(value) => update("assumptions", value)} hint="These remain declared inputs, not facts." />
+        <Lines id="guided-sources" label="Source artifacts or elicitation statements" value={draft.sourceArtifacts} onChange={(value) => update("sourceArtifacts", value)} hint="Use human-readable references; the browser never reads server paths." />
+      </div>}
+
+      {section === "routes" && <div className="guided-project__panel">
+        <div className="guided-project__section-heading"><div><h3>Operating scenarios</h3><p>Weights express decision emphasis, never forecast probabilities.</p></div><button className="button button--quiet" onClick={addScenario}>Add scenario</button></div>
+        <div className="guided-scenarios">{draft.scenarios.map((scenario, index) => <article key={`${scenario.id}-${index}`}>
+          <label>Scenario ID<input value={scenario.id} onChange={(event) => updateScenario(index, { ...scenario, id: event.target.value })} /></label>
+          <label>Label<input value={scenario.label} onChange={(event) => updateScenario(index, { ...scenario, label: event.target.value })} /></label>
+          <label>Decision weight<input type="number" min="0" step="0.1" value={scenario.weight} onChange={(event) => updateScenario(index, { ...scenario, weight: Number(event.target.value) })} /></label>
+          <button className="text-button" disabled={draft.scenarios.length === 1} onClick={() => removeScenario(index)}>Remove</button>
+        </article>)}</div>
+
+        <div className="guided-project__section-heading"><div><h3>Decisions and alternatives</h3><p>Each complete route selects one option from every decision.</p></div><button className="button button--quiet" onClick={() => update("decisions", [...draft.decisions, { id: `decision-${draft.decisions.length + 1}`, question: "", options: [emptyOption("option-a", draft.scenarios.map((item) => item.id)), emptyOption("option-b", draft.scenarios.map((item) => item.id))] }])}>Add decision</button></div>
+        <div className="guided-decisions">{draft.decisions.map((decision, decisionIndex) => <article key={`${decision.id}-${decisionIndex}`}>
+          <header><label>Decision ID<input value={decision.id} onChange={(event) => updateDecision(decisionIndex, { ...decision, id: event.target.value })} /></label><label>Decision question<input value={decision.question} onChange={(event) => updateDecision(decisionIndex, { ...decision, question: event.target.value })} /></label><button className="text-button" disabled={draft.decisions.length === 1} onClick={() => update("decisions", draft.decisions.filter((_, index) => index !== decisionIndex))}>Remove decision</button></header>
+          <div className="guided-options">{decision.options.map((option, optionIndex) => <section key={`${option.id}-${optionIndex}`}>
+            <div className="guided-options__identity"><label>Option ID<input value={option.id} onChange={(event) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, id: event.target.value } : item) })} /></label><label>Option label<input value={option.label} onChange={(event) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, label: event.target.value } : item) })} /></label></div>
+            <div className="guided-options__scores">
+              <label>Fixed cost<input type="number" min="0" value={option.fixedCost} onChange={(event) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, fixedCost: Number(event.target.value) } : item) })} /></label>
+              <label>Risk / 100<input type="number" min="0" max="100" value={option.risk} onChange={(event) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, risk: Number(event.target.value) } : item) })} /></label>
+              <label>Evidence / 100<input type="number" min="0" max="100" value={option.evidenceStrength} onChange={(event) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, evidenceStrength: Number(event.target.value) } : item) })} /></label>
+              <label>Reversibility / 100<input type="number" min="0" max="100" value={option.reversibility} onChange={(event) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, reversibility: Number(event.target.value) } : item) })} /></label>
+              {draft.scenarios.map((scenario) => <label key={scenario.id}>{scenario.label || scenario.id} outcome / 100<input type="number" min="0" max="100" value={option.outcomes[scenario.id] ?? 50} onChange={(event) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, outcomes: { ...item.outcomes, [scenario.id]: Number(event.target.value) } } : item) })} /></label>)}
+            </div>
+            <label className="check-row"><input type="checkbox" checked={!option.feasible} onChange={(event) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, feasible: !event.target.checked } : item) })} />Known infeasible</label>
+            {!option.feasible && <Lines id={`guided-option-blockers-${decisionIndex}-${optionIndex}`} label="Known blockers" value={option.blockers} onChange={(value) => updateDecision(decisionIndex, { ...decision, options: decision.options.map((item, index) => index === optionIndex ? { ...item, blockers: value } : item) })} />}
+            <button className="text-button" disabled={decision.options.length === 2} onClick={() => updateDecision(decisionIndex, { ...decision, options: decision.options.filter((_, index) => index !== optionIndex) })}>Remove option</button>
+          </section>)}</div>
+          <button className="button button--quiet" onClick={() => updateDecision(decisionIndex, { ...decision, options: [...decision.options, emptyOption(`option-${decision.options.length + 1}`, draft.scenarios.map((item) => item.id))] })}>Add option</button>
+        </article>)}</div>
+      </div>}
+
+      {section === "work" && <div className="guided-project__panel">
+        <div className="guided-project__section-heading"><div><h3>Access and authority</h3><p>Unavailable access and pending approval remain blockers, never ordinary checklist items.</p></div><button className="button button--quiet" onClick={() => update("access", [...draft.access, { id: `access-${draft.access.length + 1}`, label: "", owner: "", status: "pending", acquisitionTaskId: "" }])}>Add access requirement</button></div>
+        <div className="guided-access">{draft.access.map((item, index) => <article key={`${item.id}-${index}`}>
+          <label>Access ID<input value={item.id} onChange={(event) => update("access", draft.access.map((entry, entryIndex) => entryIndex === index ? { ...entry, id: event.target.value } : entry))} /></label>
+          <label>Access needed<input value={item.label} onChange={(event) => update("access", draft.access.map((entry, entryIndex) => entryIndex === index ? { ...entry, label: event.target.value } : entry))} /></label>
+          <label>Authority owner<input value={item.owner} onChange={(event) => update("access", draft.access.map((entry, entryIndex) => entryIndex === index ? { ...entry, owner: event.target.value } : entry))} /></label>
+          <label>Status<select value={item.status} onChange={(event) => update("access", draft.access.map((entry, entryIndex) => entryIndex === index ? { ...entry, status: event.target.value as AccessDraft["status"] } : entry))}><option value="available">Available</option><option value="pending">Pending</option><option value="unavailable">Unavailable</option></select></label>
+          <label>Acquisition task<select value={item.acquisitionTaskId} onChange={(event) => update("access", draft.access.map((entry, entryIndex) => entryIndex === index ? { ...entry, acquisitionTaskId: event.target.value } : entry))}><option value="">None declared</option>{draft.tasks.filter((task) => task.kind === "atomic").map((task) => <option key={task.id} value={task.id}>{task.id} · {task.label || "Unnamed task"}</option>)}</select></label>
+          <button className="text-button" onClick={() => update("access", draft.access.filter((_, entryIndex) => entryIndex !== index))}>Remove</button>
+        </article>)}</div>
+
+        <div className="guided-project__section-heading"><div><h3>Work breakdown</h3><p>Atomic leaves require one output, bounded effort, and observable completion evidence.</p></div><button className="button button--quiet" onClick={() => update("tasks", [...draft.tasks, emptyTask(draft.tasks.length)])}>Add task</button></div>
+        <section className="guided-task-import" aria-labelledby="guided-task-import-title">
+          <div><h4 id="guided-task-import-title">Fast task intake</h4><p>Paste one task per line using: label | workstream | owner | hours | deliverable | completion evidence | optional dependency IDs. Imported rows become the same editable cards below.</p></div>
+          <label htmlFor="guided-task-rows">Task rows<textarea id="guided-task-rows" rows={5} value={taskRows} onChange={(event) => setTaskRows(event.target.value)} /></label>
+          <div>
+            <span>{parsedTaskRows.tasks.length} parsed row{parsedTaskRows.tasks.length === 1 ? "" : "s"}</span>
+            {parsedTaskRows.issues.length > 0 && <ul>{parsedTaskRows.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
+            <button className="button button--quiet" disabled={!parsedTaskRows.tasks.length || Boolean(parsedTaskRows.issues.length)} onClick={() => update("tasks", parsedTaskRows.tasks)}>Use these task rows</button>
+          </div>
+        </section>
+        <div className="guided-tasks">{draft.tasks.map((task, index) => <article key={`${task.id}-${index}`}>
+          <header><span>{String(index + 1).padStart(2, "0")}</span><label>Task ID<input value={task.id} onChange={(event) => updateTask(index, { ...task, id: event.target.value })} /></label><label>Kind<select value={task.kind} onChange={(event) => updateTask(index, { ...task, kind: event.target.value as TaskDraft["kind"] })}><option value="atomic">Atomic</option><option value="summary">Summary</option></select></label><button className="text-button" onClick={() => update("tasks", draft.tasks.filter((_, taskIndex) => taskIndex !== index))}>Remove</button></header>
+          <div className="guided-tasks__grid">
+            <label>Task label<input value={task.label} onChange={(event) => updateTask(index, { ...task, label: event.target.value })} /></label>
+            <label>Workstream<input value={task.workstream} onChange={(event) => updateTask(index, { ...task, workstream: event.target.value })} /></label>
+            <label>Owner<input value={task.owner} onChange={(event) => updateTask(index, { ...task, owner: event.target.value })} /></label>
+            <label>Parent summary<select value={task.parentId} onChange={(event) => updateTask(index, { ...task, parentId: event.target.value })}><option value="">Top level</option>{draft.tasks.filter((candidate, candidateIndex) => candidate.kind === "summary" && candidateIndex !== index).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.id} · {candidate.label || "Unnamed summary"}</option>)}</select></label>
+            {task.kind === "atomic" && <><label>Focused hours<input type="number" min="0.1" step="0.1" value={task.estimatedHours} onChange={(event) => updateTask(index, { ...task, estimatedHours: Number(event.target.value) })} /></label><label>One deliverable<input value={task.deliverable} onChange={(event) => updateTask(index, { ...task, deliverable: event.target.value })} /></label><Lines id={`guided-evidence-${index}`} label="Completion evidence" value={task.completionEvidence} onChange={(value) => updateTask(index, { ...task, completionEvidence: value })} hint="One proof item per line." /><label>Dependency task IDs<input value={task.dependencies} onChange={(event) => updateTask(index, { ...task, dependencies: event.target.value })} placeholder="task-01, task-02" /></label></>}
+            <label>Active for decision<select value={task.activeDecisionId} onChange={(event) => updateTask(index, { ...task, activeDecisionId: event.target.value, activeOptionId: "" })}><option value="">Every route</option>{draft.decisions.map((decision) => <option key={decision.id} value={decision.id}>{decision.question || decision.id}</option>)}</select></label>
+            {task.activeDecisionId && <label>Active for option<select value={task.activeOptionId} onChange={(event) => updateTask(index, { ...task, activeOptionId: event.target.value })}><option value="">Choose an option</option>{draft.decisions.find((decision) => decision.id === task.activeDecisionId)?.options.map((option) => <option key={option.id} value={option.id}>{option.label || option.id}</option>)}</select></label>}
+          </div>
+          {draft.access.length > 0 && <fieldset><legend>Required access</legend>{draft.access.map((item) => <label className="check-row" key={item.id}><input type="checkbox" checked={task.accessRequirementIds.includes(item.id)} onChange={(event) => updateTask(index, { ...task, accessRequirementIds: event.target.checked ? [...task.accessRequirementIds, item.id] : task.accessRequirementIds.filter((id) => id !== item.id) })} />{item.label || item.id}</label>)}</fieldset>}
+          {task.kind === "atomic" && <><label className="check-row"><input type="checkbox" checked={task.approvalRequired} onChange={(event) => updateTask(index, { ...task, approvalRequired: event.target.checked })} />Requires external approval</label>{task.approvalRequired && <div className="guided-tasks__approval"><label>Approver<input value={task.approvalApprover} onChange={(event) => updateTask(index, { ...task, approvalApprover: event.target.value })} /></label><label>Approval criterion<input value={task.approvalCriterion} onChange={(event) => updateTask(index, { ...task, approvalCriterion: event.target.value })} /></label><Lines id={`guided-approval-evidence-${index}`} label="Evidence required for approval" value={task.approvalEvidence} onChange={(value) => updateTask(index, { ...task, approvalEvidence: value })} /></div>}</>}
+        </article>)}</div>
+      </div>}
+
+      {section === "limits" && <div className="guided-project__panel guided-project__review">
+        <div><h3>Decision rule and hard limits</h3><p>Hard limits remove routes before utility ranking. Leave a limit blank when it is genuinely unknown.</p></div>
+        <div className="guided-project__limits">
+          <label>Decision rule<select value={draft.decisionMode} onChange={(event) => update("decisionMode", event.target.value as ProjectDraft["decisionMode"])}><option value="max_expected_utility">Maximum declared utility</option><option value="minimax_regret">Minimize maximum regret</option><option value="maximin">Maximize worst scenario</option></select></label>
+          <label>Maximum total cost<input type="number" min="0" value={draft.maxTotalCost} onChange={(event) => update("maxTotalCost", event.target.value)} /></label>
+          <label>Maximum critical-path hours<input type="number" min="0" value={draft.maxCriticalPathHours} onChange={(event) => update("maxCriticalPathHours", event.target.value)} /></label>
+          <label>Maximum route risk / 100<input type="number" min="0" max="100" value={draft.maxRouteRisk} onChange={(event) => update("maxRouteRisk", event.target.value)} /></label>
+        </div>
+        <section className={`guided-readiness${issues.length ? " guided-readiness--blocked" : ""}`} aria-live="polite">
+          <div><p className="eyebrow">Analysis readiness</p><h3>{issues.length ? `${issues.length} checks need attention` : "Ready to enumerate routes"}</h3></div>
+          {issues.length > 0 && <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
+          <button className="button button--primary" disabled={Boolean(issues.length) || busy} onClick={() => void analyze()}>{busy ? "Building route atlas…" : "Build and analyze project"}<span aria-hidden="true">→</span></button>
+        </section>
+      </div>}
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 import { ChangeEvent, useMemo, useRef, useState } from "react";
 import { api, post } from "./api";
+import { AuthoredProjectCorpus, GuidedProjectAuthor } from "./GuidedProjectAuthor";
 import type { PlanningWorld } from "./types";
 
 type LifeGoalProfile = {
@@ -366,12 +367,12 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
     }
   }
 
-  async function analyze() {
+  async function analyzeCorpus(corpus: ProjectCorpusInput) {
     setBusy("analyze");
     setError("");
     try {
-      const corpus = JSON.parse(requestText) as ProjectCorpusInput;
       const analysis = await post<CorpusAnalysis>("/api/projects/analyze", { request: corpus, detail: "compact" });
+      setRequestText(JSON.stringify(corpus, null, 2));
       setLoaded(corpus);
       setResult(analysis);
       setDetailedProject(undefined);
@@ -386,6 +387,18 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
     } finally {
       setBusy("");
     }
+  }
+
+  async function analyze() {
+    try {
+      await analyzeCorpus(JSON.parse(requestText) as ProjectCorpusInput);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The project-corpus JSON could not be read.");
+    }
+  }
+
+  async function analyzeAuthored(corpus: AuthoredProjectCorpus) {
+    await analyzeCorpus(corpus as unknown as ProjectCorpusInput);
   }
 
   function exportAnalysis() {
@@ -448,11 +461,13 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
         </div>
       </header>
 
+      <GuidedProjectAuthor world={world} onAnalyze={analyzeAuthored} />
+
       <section className="project-lab__intake" aria-labelledby="project-input-title">
         <div className="project-lab__brief">
           <span className="project-lab__folio">INPUT / TWO FIELD ATLASES</span>
           <h2 id="project-input-title">Project or life-goal corpus</h2>
-          <p>Load either packaged field test, import your own JSON contract, or edit the request directly.</p>
+          <p>Load a packaged field test, import an existing contract, or inspect and edit the generated JSON directly.</p>
           <div className="project-lab__actions">
             <button className="button button--quiet" onClick={() => loadExample("/api/projects/examples/twenty-projects")} disabled={Boolean(busy)}>
               {busy === "load" ? "Loading…" : "Load 20 practical projects"}
@@ -488,7 +503,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
           <button className="button button--primary" onClick={analyze} disabled={Boolean(busy) || !requestText.trim()}>
             {busy === "analyze" ? "Enumerating routes…" : "Analyze every declared route"}<span aria-hidden="true">→</span>
           </button>
-          <p className="field-hint">Preview only. The request and analysis do not mutate a planning case.</p>
+          <p className="field-hint">Analysis is read-only. {world ? "The case changes only after you inspect and approve an exact route preview." : "No planning case is mutated."}</p>
         </div>
       </section>
 
