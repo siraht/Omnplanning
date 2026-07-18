@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dossierMarkdown, taskListCsv } from "../src/export/exporters.js";
+import { hashJson } from "../src/domain/validation.js";
+import { createEvidenceProposal } from "../src/evidence/review.js";
 import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
+import { startInterview } from "../src/interview/workflow.js";
+import { seedWorldFromTemplate } from "../src/templates/templates.js";
 import {
   IdempotencyConflictError,
   LedgerIntegrityError,
@@ -148,6 +152,124 @@ describe("repository and exports", () => {
       expect(restored.planVersions).toHaveLength(2);
       expect(repo.listVersions(world.case.id)).toHaveLength(2);
       expect(repo.rebuildReadModel(world.case.id)).toEqual(restored);
+    });
+  });
+
+  it("round-trips a complete hashed case archive into a clean repository", () => {
+    withRepository((source) => {
+      const world = buildSampleWorld();
+      const actor = { actorId: "archive-test", actorType: "user" as const, source: "test" };
+      source.saveNewWorld(world);
+      source.createInterviewSession(startInterview(world.case.id), actor);
+      source.createEvidenceProposal(createEvidenceProposal(world.case.id, {
+        sourceType: "manual_observation",
+        sourceRecordId: "archive-evidence-1",
+        observation: "A reviewed pilot note exists",
+        observedAt: "2026-07-17T12:00:00.000Z",
+        provenance: ["reviewed pilot note"],
+        affectedVariables: ["pilot demand"],
+        affectedRoutes: [],
+        descriptiveStrength: "weak",
+        direction: "neutral",
+        reliability: "medium",
+        freshness: "fresh",
+        dependencyLinks: [],
+        duplicateEvidenceLinks: []
+      }, actor));
+      source.syncNotifications(world.case.id, [{
+        kind: "tripwire",
+        urgency: "medium",
+        title: "Review the pilot",
+        body: "The pilot review is due",
+        sourceType: "monitoring_check",
+        sourceId: "archive-check-1",
+        availableAt: "2026-07-17T12:00:00.000Z"
+      }], actor, new Date("2026-07-17T12:00:00.000Z"));
+      source.db.prepare(
+        `INSERT INTO assistant_proposals(id, case_id, purpose, status, proposal_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run("assistant-1", world.case.id, "critique", "previewed", JSON.stringify({ deterministic: true }), "2026-07-17T12:00:00.000Z", "2026-07-17T12:00:00.000Z");
+
+      const archive = source.exportCaseArchive(world.case.id, new Date("2026-07-17T13:00:00.000Z"));
+      const { archiveHash: _hash, ...archiveBody } = archive;
+      expect(archive.archiveHash).toBe(hashJson(archiveBody));
+      expect(archive).toMatchObject({
+        contractVersion: "1.0",
+        caseId: world.case.id,
+        interviews: [{ caseId: world.case.id }],
+        evidenceProposals: [{ sourceRecordId: "archive-evidence-1" }],
+        notifications: [{ sourceId: "archive-check-1" }],
+        assistantProposals: [{ id: "assistant-1" }]
+      });
+
+      const target = new PlanningRepository(":memory:");
+      try {
+        expect(target.importCaseArchive(archive)).toEqual(source.getWorld(world.case.id));
+        expect(target.listLedger(world.case.id)).toEqual(source.listLedger(world.case.id));
+        expect(target.exportCaseArchive(world.case.id, new Date("2026-07-17T13:00:00.000Z"))).toEqual(archive);
+      } finally {
+        target.close();
+      }
+    });
+  });
+
+  it("rejects archive tampering even when only a nested ledger payload changes", () => {
+    withRepository((repo) => {
+      const world = buildSampleWorld();
+      repo.saveNewWorld(world);
+      const archive = repo.exportCaseArchive(world.case.id, new Date("2026-07-17T13:00:00.000Z"));
+      const tampered = structuredClone(archive);
+      tampered.ledger[0].payload = { altered: true };
+      const { archiveHash: _archiveHash, ...body } = tampered;
+      tampered.archiveHash = hashJson(body);
+      const target = new PlanningRepository(":memory:");
+      try {
+        expect(() => target.importCaseArchive(tampered)).toThrow(/ledger payload hash mismatch/);
+        expect(target.listCases()).toEqual([]);
+      } finally {
+        target.close();
+      }
+    });
+  });
+
+  it("backs up and atomically restores multiple cases", () => {
+    withRepository((repo) => {
+      const first = buildSampleWorld();
+      const second = seedWorldFromTemplate("decision_evaluation", "Choose a bounded second route");
+      repo.saveNewWorld(first);
+      repo.saveNewWorld(second);
+      const backup = repo.exportWorkspaceBackup(new Date("2026-07-17T14:00:00.000Z"));
+      expect(backup.cases.map((item) => item.caseId).sort()).toEqual([first.case.id, second.case.id].sort());
+
+      const target = new PlanningRepository(":memory:");
+      try {
+        expect(target.importWorkspaceBackup(backup)).toMatchObject({
+          importedCaseIds: expect.arrayContaining([first.case.id, second.case.id]),
+          backupHash: backup.backupHash
+        });
+        expect(target.getWorld(first.case.id)).toEqual(first);
+        expect(() => target.importWorkspaceBackup(backup)).toThrow(/case already exists/);
+        expect(target.listCases()).toHaveLength(2);
+      } finally {
+        target.close();
+      }
+    });
+  });
+
+  it("deletes every case-owned record, including operational replay data", () => {
+    withRepository((repo) => {
+      const world = buildSampleWorld();
+      repo.saveNewWorld(world);
+      repo.createInterviewSession(startInterview(world.case.id), { actorId: "delete-test", actorType: "user", source: "test" });
+      repo.storeIdempotentResponse("POST:/api/test", "delete-idempotency", { params: {}, body: { caseId: world.case.id } }, { status: 200, body: { caseId: world.case.id } });
+      const receipt = repo.deleteCase(world.case.id, new Date("2026-07-17T15:00:00.000Z"));
+      expect(receipt).toMatchObject({
+        caseId: world.case.id,
+        deleted: { cases: 1, readModels: 1, versions: 1, ledgerEntries: 2, interviews: 1, idempotencyRecords: 1 }
+      });
+      for (const table of ["planning_cases", "planning_world_read_models", "plan_versions", "ledger_entries", "interview_sessions", "evidence_proposals", "notification_outbox", "assistant_proposals", "idempotency_records"]) {
+        expect(repo.db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()).toEqual({ count: 0 });
+      }
     });
   });
 });

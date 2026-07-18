@@ -19,6 +19,14 @@ import {
   type NotificationCandidate,
   type NotificationRecord
 } from "../notifications/outbox.js";
+import {
+  caseArchiveSchema,
+  sealCaseArchive,
+  sealWorkspaceBackup,
+  workspaceBackupSchema,
+  type CaseArchive,
+  type WorkspaceBackup
+} from "./archive.js";
 
 const CURRENT_EVENT_VERSION = 1;
 const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
@@ -62,6 +70,15 @@ export type PlanningCaseSummary = {
   updatedAt: string;
   horizon: PlanningWorld["case"]["horizon"];
   versionCount: number;
+};
+
+export type CaseDeletionReceipt = {
+  caseId: string;
+  deletedAt: string;
+  deleted: Record<
+    "assistantProposals" | "notifications" | "evidenceProposals" | "interviews" | "versions" | "readModels" | "ledgerEntries" | "idempotencyRecords" | "cases",
+    number
+  >;
 };
 
 export class IdempotencyConflictError extends Error {
@@ -605,6 +622,129 @@ export class PlanningRepository {
     return world;
   }
 
+  exportCaseArchive(caseId: string, now = new Date()): CaseArchive {
+    const world = this.getWorld(caseId);
+    if (!world) throw new Error(`case not found: ${caseId}`);
+    const ledger = this.listLedger(caseId).map((entry) => ({
+      sourceSequence: Number(entry.sequence),
+      id: String(entry.id),
+      eventType: String(entry.eventType),
+      eventVersion: Number(entry.eventVersion),
+      actorSource: entry.actorSource as Record<string, unknown>,
+      payload: entry.payload as Record<string, unknown>,
+      payloadHash: String(entry.payloadHash),
+      createdAt: String(entry.createdAt)
+    }));
+    const versions = (this.db.prepare(
+      `SELECT id, parent_version_id, trigger, snapshot_json, snapshot_hash, ledger_sequence, ledger_hash,
+              change_summary, tags_json, created_at, actor_source_json
+       FROM plan_versions WHERE case_id = ? ORDER BY created_at ASC, id ASC`
+    ).all(caseId) as Array<Record<string, string | number | null>>).map((row) => ({
+      id: String(row.id),
+      parentVersionId: row.parent_version_id ? String(row.parent_version_id) : undefined,
+      trigger: String(row.trigger),
+      snapshot: planningWorldSchema.parse(JSON.parse(String(row.snapshot_json))),
+      snapshotHash: String(row.snapshot_hash),
+      ledgerSequence: Number(row.ledger_sequence),
+      ledgerHash: String(row.ledger_hash),
+      changeSummary: String(row.change_summary),
+      tags: JSON.parse(String(row.tags_json)) as string[],
+      createdAt: String(row.created_at),
+      actorSource: JSON.parse(String(row.actor_source_json)) as Record<string, unknown>
+    }));
+    const interviews = (this.db.prepare(
+      `SELECT id, case_id, mode, status, state_json, created_at, updated_at
+       FROM interview_sessions WHERE case_id = ? ORDER BY created_at ASC, id ASC`
+    ).all(caseId) as Array<Record<string, string>>).map((row) => ({
+      id: row.id,
+      caseId: row.case_id,
+      mode: row.mode,
+      status: row.status,
+      state: JSON.parse(row.state_json) as Record<string, unknown>,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    }));
+    const assistantProposals = (this.db.prepare(
+      `SELECT id, case_id, purpose, status, proposal_json, created_at, updated_at
+       FROM assistant_proposals WHERE case_id = ? ORDER BY created_at ASC, id ASC`
+    ).all(caseId) as Array<Record<string, string>>).map((row) => ({
+      id: row.id,
+      caseId: row.case_id,
+      purpose: row.purpose,
+      status: row.status,
+      proposal: JSON.parse(row.proposal_json) as Record<string, unknown>,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    }));
+    return sealCaseArchive({
+      contractVersion: "1.0",
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      exportedAt: now.toISOString(),
+      caseId,
+      world,
+      ledger,
+      versions,
+      interviews,
+      evidenceProposals: this.listEvidenceProposals(caseId),
+      notifications: this.listNotifications(caseId),
+      assistantProposals
+    });
+  }
+
+  importCaseArchive(input: unknown): PlanningWorld {
+    const archive = caseArchiveSchema.parse(input);
+    if (this.getWorld(archive.caseId) || this.db.prepare("SELECT 1 FROM planning_cases WHERE id = ?").get(archive.caseId)) {
+      throw new Error(`case already exists: ${archive.caseId}`);
+    }
+    this.db.transaction(() => this.insertArchivedCase(archive))();
+    return this.getWorld(archive.caseId)!;
+  }
+
+  exportWorkspaceBackup(now = new Date()): WorkspaceBackup {
+    const exportedAt = now.toISOString();
+    return sealWorkspaceBackup(this.listCases().map((record) => this.exportCaseArchive(record.id, now)), exportedAt);
+  }
+
+  importWorkspaceBackup(input: unknown): { importedCaseIds: string[]; backupHash: string } {
+    const backup = workspaceBackupSchema.parse(input);
+    for (const archive of backup.cases) {
+      if (this.db.prepare("SELECT 1 FROM planning_cases WHERE id = ?").get(archive.caseId)) {
+        throw new Error(`case already exists: ${archive.caseId}`);
+      }
+    }
+    this.db.transaction(() => {
+      for (const archive of backup.cases) this.insertArchivedCase(archive);
+    })();
+    return { importedCaseIds: backup.cases.map((archive) => archive.caseId), backupHash: backup.backupHash };
+  }
+
+  deleteCase(caseId: string, now = new Date()): CaseDeletionReceipt {
+    if (!this.db.prepare("SELECT 1 FROM planning_cases WHERE id = ?").get(caseId)) throw new Error(`case not found: ${caseId}`);
+    const deleted = {
+      assistantProposals: 0,
+      notifications: 0,
+      evidenceProposals: 0,
+      interviews: 0,
+      versions: 0,
+      readModels: 0,
+      ledgerEntries: 0,
+      idempotencyRecords: 0,
+      cases: 0
+    };
+    this.db.transaction(() => {
+      deleted.assistantProposals = this.db.prepare("DELETE FROM assistant_proposals WHERE case_id = ?").run(caseId).changes;
+      deleted.notifications = this.db.prepare("DELETE FROM notification_outbox WHERE case_id = ?").run(caseId).changes;
+      deleted.evidenceProposals = this.db.prepare("DELETE FROM evidence_proposals WHERE case_id = ?").run(caseId).changes;
+      deleted.interviews = this.db.prepare("DELETE FROM interview_sessions WHERE case_id = ?").run(caseId).changes;
+      deleted.versions = this.db.prepare("DELETE FROM plan_versions WHERE case_id = ?").run(caseId).changes;
+      deleted.readModels = this.db.prepare("DELETE FROM planning_world_read_models WHERE case_id = ?").run(caseId).changes;
+      deleted.ledgerEntries = this.db.prepare("DELETE FROM ledger_entries WHERE case_id = ?").run(caseId).changes;
+      deleted.idempotencyRecords = this.db.prepare("DELETE FROM idempotency_records WHERE case_id = ?").run(caseId).changes;
+      deleted.cases = this.db.prepare("DELETE FROM planning_cases WHERE id = ?").run(caseId).changes;
+    })();
+    return { caseId, deletedAt: now.toISOString(), deleted };
+  }
+
   exportWorld(caseId: string): string {
     const world = this.getWorld(caseId);
     if (!world) throw new Error(`case not found: ${caseId}`);
@@ -663,12 +803,67 @@ export class PlanningRepository {
   ): void {
     const existing = this.getIdempotentResponse(scope, idempotencyKey, request);
     if (existing) return;
+    const params = request.params as Record<string, unknown> | undefined;
+    const body = request.body as Record<string, unknown> | undefined;
+    const responseBody = response.body as Record<string, unknown> | undefined;
+    const caseId = [body?.caseId, params?.id, responseBody?.caseId].find((value) => typeof value === "string" && value.trim()) as string | undefined;
     this.db
       .prepare(
-        `INSERT INTO idempotency_records(scope, idempotency_key, request_hash, response_status, response_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO idempotency_records(scope, idempotency_key, request_hash, response_status, response_json, created_at, case_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(scope, idempotencyKey, hashJson(request), response.status, JSON.stringify(response.body), new Date().toISOString());
+      .run(scope, idempotencyKey, hashJson(request), response.status, JSON.stringify(response.body), new Date().toISOString(), caseId ?? null);
+  }
+
+  private insertArchivedCase(archive: CaseArchive): void {
+    const world = archive.world;
+    this.db.prepare(
+      `INSERT INTO planning_cases(id, schema_version, user_goal, status, payload_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(archive.caseId, archive.schemaVersion, world.case.userGoal, world.case.status, JSON.stringify(world.case), world.case.createdAt, world.updatedAt);
+    for (const entry of archive.ledger) {
+      this.db.prepare(
+        `INSERT INTO ledger_entries(id, case_id, schema_version, event_version, event_type, actor_source_json,
+          payload_json, payload_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(entry.id, archive.caseId, archive.schemaVersion, entry.eventVersion, entry.eventType, JSON.stringify(entry.actorSource), JSON.stringify(entry.payload), entry.payloadHash, entry.createdAt);
+    }
+    for (const version of archive.versions) {
+      this.db.prepare(
+        `INSERT INTO plan_versions(id, case_id, schema_version, parent_version_id, trigger, snapshot_json,
+          snapshot_hash, ledger_sequence, ledger_hash, change_summary, tags_json, created_at, actor_source_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(version.id, archive.caseId, archive.schemaVersion, version.parentVersionId ?? null, version.trigger, JSON.stringify(version.snapshot), version.snapshotHash, version.ledgerSequence, version.ledgerHash, version.changeSummary, JSON.stringify(version.tags), version.createdAt, JSON.stringify(version.actorSource));
+    }
+    const latestSequence = (this.db.prepare("SELECT COALESCE(MAX(sequence), 0) AS sequence FROM ledger_entries WHERE case_id = ?").get(archive.caseId) as { sequence: number }).sequence;
+    this.db.prepare(
+      `INSERT INTO planning_world_read_models(case_id, schema_version, current_version_id, world_json, world_hash,
+        rebuilt_through_sequence, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(archive.caseId, archive.schemaVersion, world.planVersions.at(-1)?.id ?? null, JSON.stringify(world), hashJson(world), latestSequence, world.updatedAt ?? archive.exportedAt);
+    for (const interview of archive.interviews) {
+      this.db.prepare(
+        `INSERT INTO interview_sessions(id, case_id, schema_version, mode, status, state_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(interview.id, archive.caseId, archive.schemaVersion, interview.mode, interview.status, JSON.stringify(interview.state), interview.createdAt, interview.updatedAt);
+    }
+    for (const proposal of archive.evidenceProposals) {
+      this.db.prepare(
+        `INSERT INTO evidence_proposals(id, case_id, source_record_id, status, proposal_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(proposal.id, archive.caseId, proposal.sourceRecordId, proposal.status, JSON.stringify(proposal), proposal.createdAt, proposal.updatedAt);
+    }
+    for (const notification of archive.notifications) {
+      this.db.prepare(
+        `INSERT INTO notification_outbox(id, case_id, kind, urgency, title, body, source_type, source_id, status,
+          attempt_count, available_at, created_at, updated_at, acknowledged_at, last_error)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(notification.id, archive.caseId, notification.kind, notification.urgency, notification.title, notification.body, notification.sourceType, notification.sourceId, notification.status, notification.attemptCount, notification.availableAt, notification.createdAt, notification.updatedAt, notification.acknowledgedAt ?? null, notification.lastError ?? null);
+    }
+    for (const proposal of archive.assistantProposals) {
+      this.db.prepare(
+        `INSERT INTO assistant_proposals(id, case_id, purpose, status, proposal_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(proposal.id, archive.caseId, proposal.purpose, proposal.status, JSON.stringify(proposal.proposal), proposal.createdAt, proposal.updatedAt);
+    }
   }
 
   private upsertReadModel(world: PlanningWorld, currentVersionId?: string): void {
