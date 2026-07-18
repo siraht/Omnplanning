@@ -1,5 +1,16 @@
-import { ChangeEvent, useMemo, useState } from "react";
+import { ChangeEvent, useMemo, useRef, useState } from "react";
 import { api, post } from "./api";
+
+type LifeGoalProfile = {
+  horizonYears: number;
+  values: string[];
+  desiredConditions: Array<{ id: string; label: string; domain: string; currentEvidence: string[]; desiredEvidence: string[]; targetYear: number }>;
+  protectedConditions: Array<{ id: string; label: string; failureSignal: string; responseTaskIds: string[] }>;
+  identityTraits: Array<{ id: string; label: string; rationale: string; behavioralEvidence: string[]; contradictionSignals: string[]; practiceTaskIds: string[] }>;
+  supportingConditions: Array<{ id: string; label: string; kind: string; status: string; indicators: string[]; acquisitionTaskIds: string[]; maintenanceTaskIds: string[] }>;
+  persistentTensions: Array<{ id: string; label: string; between: [string, string]; resolutionRule: string; reviewTaskId: string }>;
+  reviewSystem: { monthlyTaskIds: string[]; quarterlyTaskIds: string[]; annualTaskIds: string[]; replanTriggers: string[] };
+};
 
 type ProjectCorpusInput = {
   contractVersion: "1.0";
@@ -10,6 +21,7 @@ type ProjectCorpusInput = {
     outcome: string;
     currentState: string;
     successCriteria: string[];
+    lifeGoalProfile?: LifeGoalProfile;
     decisions: Array<{ id: string; question: string; options: Array<{ id: string; label: string }> }>;
     tasks: Array<{ id: string; kind: "summary" | "atomic" }>;
   }>;
@@ -31,6 +43,9 @@ type Route = {
   activeAtomicTaskIds: string[];
   atomicTaskCount: number;
   totalTaskHours: number;
+  lifecycleTaskHours?: number;
+  peakAnnualRecurringHours?: number;
+  peakRecurringYear?: number | null;
   criticalPathHours: number;
   criticalPathTaskIds: string[];
   totalCost: number;
@@ -41,6 +56,7 @@ type Route = {
   expectedUtility: number;
   worstStateUtility: number;
   maximumRegret: number;
+  lifeGoalCoverage?: Record<string, { covered: number; total: number; uncoveredIds?: string[]; uncoveredTaskIds?: string[] }>;
 };
 
 type WorkItem = {
@@ -51,6 +67,8 @@ type WorkItem = {
   owner: string;
   estimatedHours?: number;
   deliverable?: string;
+  executionPattern?: "one_time" | "milestone" | "recurring";
+  cadence?: { occurrencesPerYear: number; startsInYear: number; endsInYear?: number; reviewEvidence: string[] };
   children: WorkItem[];
 };
 
@@ -59,6 +77,7 @@ type ProjectAnalysis = {
   title: string;
   status: "completed" | "infeasible" | "budget_exhausted";
   diagnostics: string[];
+  lifeGoalProfile?: LifeGoalProfile;
   hierarchyDepth: number;
   declaredTaskCount: number;
   declaredAtomicTaskCount: number;
@@ -66,8 +85,9 @@ type ProjectAnalysis = {
   feasibleRouteCount: number;
   selectedRouteId: string | null;
   selectedRoute: Route | null;
-  routes: Route[];
-  workBreakdown: WorkItem[];
+  routes?: Route[];
+  workBreakdown?: WorkItem[];
+  omittedDetail?: { routes: number; workBreakdownTasks: number; hint: string };
 };
 
 type CorpusAnalysis = {
@@ -83,6 +103,9 @@ type CorpusAnalysis = {
     declaredAtomicTasks: number;
     routeCombinations: number;
     feasibleRoutes: number;
+    lifeGoals?: number;
+    declaredIdentityTraits?: number;
+    declaredSupportingConditions?: number;
   };
   projects: ProjectAnalysis[];
 };
@@ -113,9 +136,9 @@ function TaskTree({ items, activeIds }: { items: WorkItem[]; activeIds: Set<stri
         return (
           <li key={item.id} className={active ? "" : "project-tree__inactive"}>
             <div>
-              <span>{item.kind === "summary" ? item.workstream : item.estimatedHours ? `${item.estimatedHours}h` : "task"}</span>
+              <span>{item.kind === "summary" ? item.workstream : item.executionPattern === "recurring" ? `${item.cadence?.occurrencesPerYear ?? "?"}× / yr` : item.estimatedHours ? `${item.estimatedHours}h` : "task"}</span>
               <strong>{item.label}</strong>
-              {item.deliverable && <small>{item.deliverable}</small>}
+              {item.deliverable && <small>{item.deliverable}{item.executionPattern === "recurring" ? ` · ${item.estimatedHours ?? 0}h each occurrence` : ""}</small>}
             </div>
             {item.children.length > 0 && <TaskTree items={item.children} activeIds={activeIds} />}
           </li>
@@ -125,19 +148,111 @@ function TaskTree({ items, activeIds }: { items: WorkItem[]; activeIds: Set<stri
   );
 }
 
+function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route: Route }) {
+  const coverage = route.lifeGoalCoverage;
+  const covered = coverage ? Object.values(coverage).reduce((sum, item) => sum + item.covered, 0) : 0;
+  const total = coverage ? Object.values(coverage).reduce((sum, item) => sum + item.total, 0) : 0;
+  return (
+    <section className="project-section life-architecture" aria-labelledby="life-architecture-title">
+      <div className="project-section__heading">
+        <span>∞</span>
+        <div>
+          <p className="eyebrow">Longitudinal architecture · {profile.horizonYears}-year horizon</p>
+          <h3 id="life-architecture-title">Conditions that make the direction livable</h3>
+          <p>Traits are declared learnable behaviors, supports are maintained assets, and protected floors can override the nominal goal.</p>
+        </div>
+      </div>
+      <div className="life-architecture__masthead">
+        <div><span>Values</span><p>{profile.values.join(" · ")}</p></div>
+        <div><span>Route coverage</span><strong>{coverage ? `${covered}/${total}` : "Not scored"}</strong><small>conditions, practices, supports, protections, tensions, and review cadences</small></div>
+        <div><span>Peak practice load</span><strong>{route.peakAnnualRecurringHours ?? 0}h</strong><small>year {route.peakRecurringYear ?? "—"} · declared capacity, not an adherence forecast</small></div>
+      </div>
+
+      <div className="life-architecture__conditions">
+        <div>
+          <h4>Desired conditions</h4>
+          <ol>{profile.desiredConditions.map((condition) => (
+            <li key={condition.id}>
+              <span>Y{condition.targetYear} · {condition.domain}</span>
+              <strong>{condition.label}</strong>
+              <small>{condition.desiredEvidence.join(" · ")}</small>
+            </li>
+          ))}</ol>
+        </div>
+        <div>
+          <h4>Protected floors</h4>
+          <ol>{profile.protectedConditions.map((condition) => (
+            <li key={condition.id}>
+              <span>Override condition</span>
+              <strong>{condition.label}</strong>
+              <small>{condition.failureSignal}</small>
+            </li>
+          ))}</ol>
+        </div>
+      </div>
+
+      <div className="life-architecture__grid">
+        <section>
+          <h4>Character practices</h4>
+          {profile.identityTraits.map((trait) => (
+            <article key={trait.id}>
+              <span>Learnable behavior</span>
+              <strong>{trait.label}</strong>
+              <p>{trait.behavioralEvidence.join(" · ")}</p>
+              <small>Revisit when: {trait.contradictionSignals.join(" · ")}</small>
+            </article>
+          ))}
+        </section>
+        <section>
+          <h4>Supporting conditions</h4>
+          {profile.supportingConditions.map((condition) => (
+            <article key={condition.id}>
+              <span>{condition.kind} · {displayId(condition.status)}</span>
+              <strong>{condition.label}</strong>
+              <p>{condition.indicators.join(" · ")}</p>
+            </article>
+          ))}
+        </section>
+      </div>
+
+      <div className="life-architecture__review">
+        <section>
+          <h4>Persistent tensions</h4>
+          {profile.persistentTensions.map((tension) => (
+            <article key={tension.id}>
+              <span>{tension.between[0]} ↔ {tension.between[1]}</span>
+              <strong>{tension.label}</strong>
+              <p>{tension.resolutionRule}</p>
+            </article>
+          ))}
+        </section>
+        <section>
+          <h4>Replan when reality changes</h4>
+          <ul>{profile.reviewSystem.replanTriggers.map((trigger) => <li key={trigger}>{trigger}</li>)}</ul>
+          <p className="life-architecture__cadence">Monthly steering · quarterly tradeoff review · annual zero-base continuation decision</p>
+        </section>
+      </div>
+    </section>
+  );
+}
+
 /** Read-only workbench for validating a complete project corpus and every bounded route combination. */
 export function ProjectWorkbench() {
   const [requestText, setRequestText] = useState("");
   const [loaded, setLoaded] = useState<ProjectCorpusInput>();
   const [result, setResult] = useState<CorpusAnalysis>();
+  const [detailedProject, setDetailedProject] = useState<ProjectAnalysis>();
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<"load" | "analyze" | "">("");
+  const [detailBusy, setDetailBusy] = useState(false);
   const [error, setError] = useState("");
+  const detailSequence = useRef(0);
 
-  const selected = result?.projects.find((project) => project.projectId === selectedProjectId) ?? result?.projects[0];
+  const selectedSummary = result?.projects.find((project) => project.projectId === selectedProjectId) ?? result?.projects[0];
+  const selected = detailedProject?.projectId === selectedSummary?.projectId ? detailedProject : selectedSummary;
   const selectedInput = loaded?.projects.find((project) => project.projectId === selected?.projectId);
-  const tasks = useMemo(() => taskIndex(selected?.workBreakdown ?? []), [selected]);
+  const tasks = useMemo(() => taskIndex(selected?.workBreakdown ?? []), [selected?.workBreakdown]);
   const visibleProjects = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return result?.projects ?? [];
@@ -148,17 +263,18 @@ export function ProjectWorkbench() {
     setQuery(value);
     const normalized = value.trim().toLowerCase();
     const firstMatch = result?.projects.find((project) => !normalized || `${project.title} ${project.projectId}`.toLowerCase().includes(normalized));
-    if (firstMatch) setSelectedProjectId(firstMatch.projectId);
+    if (firstMatch && firstMatch.projectId !== selectedProjectId) void selectProject(firstMatch.projectId);
   }
 
-  async function loadExample() {
+  async function loadExample(path: string) {
     setBusy("load");
     setError("");
     try {
-      const corpus = await api<ProjectCorpusInput>("/api/projects/examples/twenty-projects");
+      const corpus = await api<ProjectCorpusInput>(path);
       setLoaded(corpus);
       setRequestText(JSON.stringify(corpus, null, 2));
       setResult(undefined);
+      setDetailedProject(undefined);
       setSelectedProjectId("");
       setQuery("");
     } catch (caught) {
@@ -178,6 +294,7 @@ export function ProjectWorkbench() {
       setRequestText(JSON.stringify(corpus, null, 2));
       setLoaded(corpus);
       setResult(undefined);
+      setDetailedProject(undefined);
       setSelectedProjectId("");
       setQuery("");
     } catch {
@@ -187,16 +304,39 @@ export function ProjectWorkbench() {
     }
   }
 
+  async function selectProject(projectId: string, corpus = loaded) {
+    setSelectedProjectId(projectId);
+    setDetailedProject(undefined);
+    if (!corpus) return;
+    const project = corpus.projects.find((candidate) => candidate.projectId === projectId);
+    if (!project) return;
+    const sequence = ++detailSequence.current;
+    setDetailBusy(true);
+    try {
+      const detail = await post<CorpusAnalysis>("/api/projects/analyze", {
+        request: { contractVersion: corpus.contractVersion, corpusId: `${corpus.corpusId}:detail:${projectId}`, projects: [project] }
+      });
+      if (sequence === detailSequence.current) setDetailedProject(detail.projects[0]);
+    } catch (caught) {
+      if (sequence === detailSequence.current) setError(caught instanceof Error ? caught.message : "Project detail could not be loaded.");
+    } finally {
+      if (sequence === detailSequence.current) setDetailBusy(false);
+    }
+  }
+
   async function analyze() {
     setBusy("analyze");
     setError("");
     try {
       const corpus = JSON.parse(requestText) as ProjectCorpusInput;
-      const analysis = await post<CorpusAnalysis>("/api/projects/analyze", { request: corpus });
+      const analysis = await post<CorpusAnalysis>("/api/projects/analyze", { request: corpus, detail: "compact" });
       setLoaded(corpus);
       setResult(analysis);
-      setSelectedProjectId(analysis.projects[0]?.projectId ?? "");
+      setDetailedProject(undefined);
+      const firstProjectId = analysis.projects[0]?.projectId ?? "";
+      setSelectedProjectId(firstProjectId);
       setQuery("");
+      if (firstProjectId) await selectProject(firstProjectId, corpus);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The corpus could not be analyzed.");
     } finally {
@@ -220,20 +360,23 @@ export function ProjectWorkbench() {
           <p className="eyebrow">Bounded exhaustive planning · Route atlas</p>
           <h1>Inspect the work. Compare every declared path.</h1>
           <p>
-            Decompose projects into independently completable leaves, preserve access and approval gates, then rank
-            every route without inventing probabilities or silently truncating the possibility tree.
+            Decompose projects and long-horizon life directions into independently completable work, recurring
+            practices, protected conditions, and explicit choices, then rank every route without inventing probabilities.
           </p>
         </div>
       </header>
 
       <section className="project-lab__intake" aria-labelledby="project-input-title">
         <div className="project-lab__brief">
-          <span className="project-lab__folio">INPUT / 20×</span>
-          <h2 id="project-input-title">Project corpus</h2>
-          <p>Load the packaged field-test corpus, import your own JSON contract, or edit the request directly.</p>
+          <span className="project-lab__folio">INPUT / TWO FIELD ATLASES</span>
+          <h2 id="project-input-title">Project or life-goal corpus</h2>
+          <p>Load either packaged field test, import your own JSON contract, or edit the request directly.</p>
           <div className="project-lab__actions">
-            <button className="button button--quiet" onClick={loadExample} disabled={Boolean(busy)}>
-              {busy === "load" ? "Loading…" : "Load 20-project field test"}
+            <button className="button button--quiet" onClick={() => loadExample("/api/projects/examples/twenty-projects")} disabled={Boolean(busy)}>
+              {busy === "load" ? "Loading…" : "Load 20 practical projects"}
+            </button>
+            <button className="button button--quiet" onClick={() => loadExample("/api/projects/examples/life-goals")} disabled={Boolean(busy)}>
+              {busy === "load" ? "Loading…" : "Load 20 life directions"}
             </button>
             <label className="button button--quiet project-file-button">
               Import corpus
@@ -257,7 +400,7 @@ export function ProjectWorkbench() {
             onChange={(event) => { setRequestText(event.target.value); setLoaded(undefined); setResult(undefined); }}
             rows={12}
             spellCheck={false}
-            placeholder="Load the field test or paste a project-corpus contract…"
+            placeholder="Load a field atlas or paste a project-corpus contract…"
           />
           {error && <p className="inline-error" role="alert">{error}</p>}
           <button className="button button--primary" onClick={analyze} disabled={Boolean(busy) || !requestText.trim()}>
@@ -300,7 +443,7 @@ export function ProjectWorkbench() {
                   <button
                     key={project.projectId}
                     aria-current={selected?.projectId === project.projectId ? "true" : undefined}
-                    onClick={() => setSelectedProjectId(project.projectId)}
+                    onClick={() => void selectProject(project.projectId)}
                   >
                     <span>{String((result?.projects.indexOf(project) ?? 0) + 1).padStart(2, "0")}</span>
                     <strong>{project.title}</strong>
@@ -322,6 +465,7 @@ export function ProjectWorkbench() {
                     <div><dt>Depth</dt><dd>{selected.hierarchyDepth}</dd></div>
                     <div><dt>Tasks</dt><dd>{selected.declaredTaskCount}</dd></div>
                     <div><dt>Routes</dt><dd>{selected.routeCombinationCount}</dd></div>
+                    {selected.lifeGoalProfile && <div><dt>Horizon</dt><dd>{selected.lifeGoalProfile.horizonYears}y</dd></div>}
                   </dl>
                 </header>
 
@@ -334,13 +478,17 @@ export function ProjectWorkbench() {
                       </div>
                       <dl>
                         <div><dt>Critical path</dt><dd>{selected.selectedRoute.criticalPathHours}h</dd></div>
-                        <div><dt>Total work</dt><dd>{selected.selectedRoute.totalTaskHours}h</dd></div>
+                        <div><dt>Active task pass</dt><dd>{selected.selectedRoute.totalTaskHours}h</dd></div>
+                        {selected.selectedRoute.lifecycleTaskHours !== undefined && <div><dt>Lifecycle work</dt><dd>{selected.selectedRoute.lifecycleTaskHours}h</dd></div>}
+                        {selected.selectedRoute.peakAnnualRecurringHours !== undefined && <div><dt>Peak annual load</dt><dd>{selected.selectedRoute.peakAnnualRecurringHours}h</dd></div>}
                         <div><dt>Option cost</dt><dd>{money(selected.selectedRoute.totalCost)}</dd></div>
                         <div><dt>Route risk</dt><dd>{selected.selectedRoute.routeRisk}/100</dd></div>
                         <div><dt>Evidence</dt><dd>{selected.selectedRoute.evidenceStrength}/100</dd></div>
                         <div><dt>Max regret</dt><dd>{selected.selectedRoute.maximumRegret}</dd></div>
                       </dl>
                     </section>
+
+                    {selected.lifeGoalProfile && <LifeArchitecture profile={selected.lifeGoalProfile} route={selected.selectedRoute} />}
 
                     <section className="project-section">
                       <div className="project-section__heading"><span>01</span><div><h3>Decision selections</h3><p>Each option activates its own work and participates in every complete route combination.</p></div></div>
@@ -379,14 +527,15 @@ export function ProjectWorkbench() {
 
                     <section className="project-section">
                       <div className="project-section__heading"><span>04</span><div><h3>All route candidates</h3><p>Infeasible alternatives remain in the record with exact failure reasons.</p></div></div>
-                      <div className="route-table-wrap">
+                      {selected.routes ? <div className="route-table-wrap">
                         <table className="route-table">
-                          <thead><tr><th>Route</th><th>State</th><th>Hours</th><th>Cost</th><th>Risk</th><th>Worst state</th><th>Max regret</th></tr></thead>
-                          <tbody>{selected.routes.map((route) => (
+                          <thead><tr><th>Route</th><th>State</th><th>Hours</th>{selected.lifeGoalProfile && <th>Annual load</th>}<th>Cost</th><th>Risk</th><th>Worst state</th><th>Max regret</th></tr></thead>
+                          <tbody>{(selected.routes ?? []).map((route) => (
                             <tr key={route.routeId} className={route.routeId === selected.selectedRouteId ? "route-table__selected" : ""}>
                               <td>{displayId(route.routeId)}</td>
                               <td>{route.feasible ? "Feasible" : <><abbr title={route.infeasibilityReasons.join(" ")}>Blocked</abbr><span className="sr-only">: {route.infeasibilityReasons.join(" ")}</span></>}</td>
                               <td>{route.criticalPathHours}h</td>
+                              {selected.lifeGoalProfile && <td>{route.peakAnnualRecurringHours ?? 0}h</td>}
                               <td>{money(route.totalCost)}</td>
                               <td>{route.routeRisk}</td>
                               <td>{route.worstStateUtility}</td>
@@ -394,12 +543,14 @@ export function ProjectWorkbench() {
                             </tr>
                           ))}</tbody>
                         </table>
-                      </div>
+                      </div> : <p className="project-detail-loading">{detailBusy ? "Loading all route candidates for this project…" : selected.omittedDetail?.hint}</p>}
                     </section>
 
                     <section className="project-section">
                       <div className="project-section__heading"><span>05</span><div><h3>Complete work breakdown</h3><p>Inactive route branches stay visible but recede; selected-route leaves remain fully inspectable.</p></div></div>
-                      <TaskTree items={selected.workBreakdown} activeIds={new Set(selected.selectedRoute.activeAtomicTaskIds)} />
+                      {selected.workBreakdown
+                        ? <TaskTree items={selected.workBreakdown} activeIds={new Set(selected.selectedRoute.activeAtomicTaskIds)} />
+                        : <p className="project-detail-loading">{detailBusy ? "Loading the selected project's complete route and work detail…" : "Select this project again to load complete detail."}</p>}
                     </section>
                   </>
                 ) : (

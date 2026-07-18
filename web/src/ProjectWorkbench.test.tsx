@@ -78,7 +78,7 @@ describe("project route atlas", () => {
     }));
 
     render(<ProjectWorkbench />);
-    fireEvent.click(screen.getByRole("button", { name: "Load 20-project field test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
     expect(await screen.findByText("browser-project-corpus")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
 
@@ -89,7 +89,58 @@ describe("project route atlas", () => {
     expect(screen.getByText(/Cost exceeds cap/)).toBeInTheDocument();
     await waitFor(() => expect(requests).toEqual([
       "/api/projects/examples/twenty-projects",
+      "/api/projects/analyze",
       "/api/projects/analyze"
     ]));
+  });
+
+  it("renders longitudinal conditions, behavioral traits, supports, tensions, and recurring load", async () => {
+    const lifeCorpus = structuredClone(corpus) as any;
+    lifeCorpus.corpusId = "life-corpus";
+    lifeCorpus.projects[0].projectId = "durable-life";
+    lifeCorpus.projects[0].title = "Build a durable life direction";
+    const profile = {
+      horizonYears: 12,
+      values: ["care", "agency", "truth"],
+      desiredConditions: [{ id: "condition", label: "Unhurried close relationships", domain: "relationships", currentEvidence: ["Baseline"], desiredEvidence: ["Quarterly relationship evidence"], targetYear: 4 }],
+      protectedConditions: [{ id: "protected", label: "Health floor", failureSignal: "Recovery falls below the declared floor", responseTaskIds: ["task-1"] }],
+      identityTraits: [{ id: "trait", label: "Repair-oriented", rationale: "Repair sustains trust", behavioralEvidence: ["A repair was attempted", "Feedback was incorporated"], contradictionSignals: ["Avoidance repeats"], practiceTaskIds: ["task-1"] }],
+      supportingConditions: [{ id: "support", label: "Protected time", kind: "environmental", status: "developing", indicators: ["Time remains on the calendar"], acquisitionTaskIds: [], maintenanceTaskIds: ["task-1"] }],
+      persistentTensions: [{ id: "tension", label: "Closeness and autonomy", between: ["connection", "agency"], resolutionRule: "Preserve consent while increasing contact", reviewTaskId: "task-1" }],
+      reviewSystem: { monthlyTaskIds: ["task-1"], quarterlyTaskIds: ["task-1"], annualTaskIds: ["task-1"], replanTriggers: ["A protected floor fails", "Consent changes", "A route assumption fails"] }
+    };
+    lifeCorpus.projects[0].lifeGoalProfile = profile;
+    const lifeAnalysis = structuredClone(analysis) as any;
+    lifeAnalysis.corpusId = lifeCorpus.corpusId;
+    lifeAnalysis.projects[0].projectId = "durable-life";
+    lifeAnalysis.projects[0].title = "Build a durable life direction";
+    lifeAnalysis.projects[0].lifeGoalProfile = profile;
+    Object.assign(lifeAnalysis.projects[0].selectedRoute, {
+      lifecycleTaskHours: 2400,
+      peakAnnualRecurringHours: 180,
+      peakRecurringYear: 2,
+      lifeGoalCoverage: {
+        desiredConditions: { covered: 1, total: 1 }, identityTraits: { covered: 1, total: 1 },
+        supportingConditions: { covered: 1, total: 1 }, protectedConditions: { covered: 1, total: 1 },
+        persistentTensions: { covered: 1, total: 1 }, reviewCadences: { covered: 3, total: 3 }
+      }
+    });
+
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const body = String(input).includes("/analyze") ? lifeAnalysis : lifeCorpus;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+
+    render(<ProjectWorkbench />);
+    fireEvent.click(screen.getByRole("button", { name: "Load 20 life directions" }));
+    expect(await screen.findByText("life-corpus")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+
+    expect(await screen.findByRole("heading", { name: "Conditions that make the direction livable" })).toBeInTheDocument();
+    expect(screen.getByText("Unhurried close relationships")).toBeInTheDocument();
+    expect(screen.getByText("Repair-oriented")).toBeInTheDocument();
+    expect(screen.getByText("Closeness and autonomy")).toBeInTheDocument();
+    expect(screen.getByText("2400h")).toBeInTheDocument();
+    expect(screen.getAllByText("180h").length).toBeGreaterThan(0);
   });
 });

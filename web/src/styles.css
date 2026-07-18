@@ -410,7 +410,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .project-atlas__sheet > header { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2rem; padding: clamp(1.5rem,3vw,3rem); border-bottom: 1px solid var(--ink); }
 .project-atlas__sheet > header h2 { max-width: 850px; margin: .7rem 0 .8rem; font-family: var(--display); font-size: clamp(2rem,4vw,4.2rem); font-weight: 500; line-height: 1; letter-spacing: -.05em; }
 .project-atlas__sheet > header p { max-width: 820px; color: var(--ink-soft); line-height: 1.55; }
-.project-atlas__sheet > header > dl { display: grid; align-self: start; grid-template-columns: repeat(3,70px); margin: 0; border-top: 1px solid var(--ink); border-left: 1px solid var(--ink); }
+.project-atlas__sheet > header > dl { display: grid; min-width: 210px; align-self: start; grid-template-columns: repeat(auto-fit,minmax(70px,1fr)); margin: 0; border-top: 1px solid var(--ink); border-left: 1px solid var(--ink); }
 .project-atlas__sheet > header > dl div { padding: .7rem; border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
 .project-atlas__sheet > header dd, .selected-route dd { margin: .3rem 0 0; font-family: var(--display); font-size: 1.25rem; }
 .project-status { display: inline-block; padding: .35rem .5rem; border: 1px solid var(--moss); color: var(--moss); font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
@@ -443,6 +443,37 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .gate-ledger span { color: var(--signal-dark); font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
 .gate-ledger strong { margin: .75rem 0; font-family: var(--display); font-size: 1.1rem; font-weight: 600; }
 .gate-ledger small { color: var(--ink-soft); font-size: .63rem; line-height: 1.4; }
+.life-architecture { position: relative; overflow: hidden; background: var(--paper-deep); }
+.life-architecture::after { content: ""; position: absolute; width: 330px; height: 330px; right: -230px; top: 55px; border: 1px solid rgba(23,33,30,.13); border-radius: 50%; box-shadow: 0 0 0 42px rgba(23,33,30,.025), 0 0 0 84px rgba(23,33,30,.018); pointer-events: none; }
+.life-architecture > * { position: relative; z-index: 1; }
+.life-architecture .project-section__heading .eyebrow { margin: 0 0 .45rem; color: var(--signal-dark); font-family: var(--sans); font-size: .58rem; }
+.life-architecture__masthead { display: grid; grid-template-columns: 1.35fr .7fr .7fr; margin-bottom: 2rem; border-top: 1px solid var(--ink); border-left: 1px solid var(--ink); background: var(--paper-light); }
+.life-architecture__masthead > div { min-width: 0; padding: 1rem; border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.life-architecture__masthead span, .life-architecture h4 { display: block; color: var(--signal-dark); font-size: .58rem; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; }
+.life-architecture__masthead p { margin: .65rem 0 0; font-family: var(--display); font-size: 1.15rem; line-height: 1.45; }
+.life-architecture__masthead strong { display: block; margin-top: .45rem; font-family: var(--display); font-size: 2.4rem; font-weight: 500; line-height: 1; }
+.life-architecture__masthead small { display: block; margin-top: .45rem; color: var(--ink-soft); font-size: .57rem; line-height: 1.4; }
+.life-architecture__conditions { display: grid; grid-template-columns: 1.2fr .8fr; gap: 1.5rem; }
+.life-architecture h4 { margin: 0 0 .8rem; padding-bottom: .6rem; border-bottom: 1px solid var(--ink); }
+.life-architecture__conditions ol { margin: 0; padding: 0; list-style: none; }
+.life-architecture__conditions li { display: grid; grid-template-columns: 95px minmax(0,1fr); gap: .3rem .85rem; padding: .8rem 0; border-bottom: 1px solid var(--rule); }
+.life-architecture__conditions li > span { grid-row: 1 / span 2; color: var(--signal-dark); font-size: .56rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+.life-architecture__conditions li strong { font-family: var(--display); font-size: 1rem; font-weight: 600; }
+.life-architecture__conditions li small { color: var(--ink-soft); font-size: .61rem; line-height: 1.4; }
+.life-architecture__grid, .life-architecture__review { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.5rem; margin-top: 2.3rem; }
+.life-architecture__grid article { padding: .85rem 0; border-bottom: 1px solid var(--rule); }
+.life-architecture__grid article > span, .life-architecture__review article > span { display: block; margin-bottom: .25rem; color: var(--signal-dark); font-size: .53rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
+.life-architecture__grid article > strong, .life-architecture__review article > strong { display: block; font-family: var(--display); font-size: 1rem; font-weight: 600; }
+.life-architecture__grid article p, .life-architecture__review article p { margin: .35rem 0; color: var(--ink-soft); font-size: .64rem; line-height: 1.5; }
+.life-architecture__grid article small { color: var(--warning); font-size: .58rem; line-height: 1.4; }
+.life-architecture__review { padding: 1.25rem; border: 1px solid var(--ink); background: var(--ink); color: var(--paper-light); }
+.life-architecture__review h4 { color: #f09c86; border-color: #6c756f; }
+.life-architecture__review article { padding: .65rem 0; border-bottom: 1px solid #5e6963; }
+.life-architecture__review article > span { color: #f09c86; }
+.life-architecture__review article p { color: #c8cec9; }
+.life-architecture__review ul { margin: 0; padding-left: 1rem; color: #d8ded9; font-size: .66rem; line-height: 1.65; }
+.life-architecture__cadence { margin: 1rem 0 0; padding-top: .8rem; border-top: 1px solid #5e6963; color: #f09c86; font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
+.project-detail-loading { margin: 0; padding: 1.2rem; border: 1px dashed var(--rule-dark); color: var(--ink-soft); font-size: .7rem; line-height: 1.5; }
 .route-table-wrap { overflow-x: auto; border: 1px solid var(--ink); }
 .route-table { width: 100%; border-collapse: collapse; font-size: .66rem; }
 .route-table th { padding: .65rem .8rem; background: var(--ink); color: var(--paper-light); text-align: left; text-transform: uppercase; letter-spacing: .07em; white-space: nowrap; }
@@ -464,13 +495,16 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .project-atlas__index { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--ink); }
   .project-atlas__list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .selected-route dl { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .life-architecture__masthead { grid-template-columns: 1fr 1fr; }
+  .life-architecture__masthead > div:first-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 680px) {
   .topbar { height: auto; min-height: 72px; align-items: flex-start; gap: .8rem; padding-top: .85rem; padding-bottom: .85rem; }
   .topbar__actions { align-items: flex-end; flex-direction: column-reverse; gap: .6rem; }
   .project-results__header, .critical-chain li > div { align-items: flex-start; flex-direction: column; }
-  .project-results__metrics, .project-atlas__list, .selection-ledger, .gate-ledger { grid-template-columns: 1fr; }
+  .project-results__metrics, .project-atlas__list, .selection-ledger, .gate-ledger, .life-architecture__masthead, .life-architecture__conditions, .life-architecture__grid, .life-architecture__review { grid-template-columns: 1fr; }
+  .life-architecture__masthead > div:first-child { grid-column: auto; }
   .project-atlas__sheet > header { grid-template-columns: 1fr; }
   .selected-route dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .project-section__heading { grid-template-columns: 38px minmax(0,1fr); }
