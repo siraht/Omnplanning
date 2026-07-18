@@ -338,7 +338,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .forecast-ledger-count { flex: 0 0 150px; display: grid; justify-items: end; }
 .forecast-ledger-count b { font-family: var(--display); font-size: 3.2rem; font-weight: 500; line-height: 1; color: var(--signal-dark); }
 .forecast-ledger-count span { font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; }
-.forecast-domain-tabs { max-width: 760px; }
+.forecast-domain-tabs { max-width: 760px; grid-template-columns: repeat(3,minmax(0,1fr)); }
 .forecast-domain-tabs button { min-height: 48px; }
 .capacity-classes { display: grid; margin-top: 1rem; border-top: 1px solid var(--rule); }
 .capacity-classes > div { display: flex; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid var(--rule); font-size: .7rem; }
@@ -459,6 +459,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .forecast-heading { align-items: start; }
   .forecast-ledger-count { flex-basis: auto; }
   .forecast-ledger-count span { max-width: 90px; text-align: right; }
+  .forecast-domain-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .forecast-domain-tabs button:last-child { grid-column: 1 / -1; }
   .forecast-row { grid-template-columns: 1fr; gap: .8rem; padding: .9rem; }
   .run-history-card > header, .resolution-form > header { display: grid; }
   .run-history-card > header > div:last-child { justify-items: start; }
