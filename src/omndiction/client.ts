@@ -4,11 +4,17 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   omndictionCapabilitiesSchema,
+  omndictionObservationSchema,
+  omndictionResolutionSchema,
   omndictionRunEnvelopeSchema,
+  omndictionScoreSchema,
   serviceCapacityRunEnvelopeSchema,
   type OmndictionCapabilities,
   type OmndictionRunEnvelope,
   type OmndictionScenarioSpec,
+  type OmndictionObservation,
+  type OmndictionResolution,
+  type OmndictionResolutionBundle,
   type ServiceCapacityRunEnvelope,
   type ServiceCapacityScenarioSpec
 } from "./contracts.js";
@@ -25,6 +31,10 @@ export type OmndictionGateway = {
     policyId: string,
     options: { seed: number; samples: number; signal?: AbortSignal }
   ): Promise<ServiceCapacityRunEnvelope>;
+  resolveForecast(
+    documents: { observation: OmndictionObservation; resolution: OmndictionResolution; scoreId: string },
+    options?: { signal?: AbortSignal }
+  ): Promise<OmndictionResolutionBundle>;
 };
 
 export class OmndictionUnavailableError extends Error {
@@ -68,6 +78,50 @@ export class OmndictionClient implements OmndictionGateway {
   ): Promise<ServiceCapacityRunEnvelope> {
     const output = await this.forecastModel(spec, "service_capacity", policyId, options);
     return serviceCapacityRunEnvelopeSchema.parse(JSON.parse(output));
+  }
+
+  async resolveForecast(
+    documents: { observation: OmndictionObservation; resolution: OmndictionResolution; scoreId: string },
+    options: { signal?: AbortSignal } = {}
+  ): Promise<OmndictionResolutionBundle> {
+    const observation = omndictionObservationSchema.parse(documents.observation);
+    const resolution = omndictionResolutionSchema.parse(documents.resolution);
+    mkdirSync(dirname(this.ledgerPath), { recursive: true, mode: 0o700 });
+    const directory = mkdtempSync(join(tmpdir(), "omnplanning-omndiction-resolution-"));
+    const observationPath = join(directory, "observation.json");
+    const resolutionPath = join(directory, "resolution.json");
+    try {
+      writeFileSync(observationPath, JSON.stringify(observation), { encoding: "utf8", mode: 0o600 });
+      writeFileSync(resolutionPath, JSON.stringify(resolution), { encoding: "utf8", mode: 0o600 });
+      await this.run(
+        ["ledger-record", "observation", observationPath, "--ledger", this.ledgerPath],
+        10_000,
+        options.signal
+      );
+      await this.run(
+        ["ledger-record", "resolution", resolutionPath, "--ledger", this.ledgerPath],
+        10_000,
+        options.signal
+      );
+      const scoreOutput = await this.run(
+        [
+          "score",
+          "--forecast",
+          resolution.forecast_id,
+          "--resolution",
+          resolution.resolution_id,
+          "--score-id",
+          documents.scoreId,
+          "--ledger",
+          this.ledgerPath
+        ],
+        10_000,
+        options.signal
+      );
+      return { observation, resolution, score: omndictionScoreSchema.parse(JSON.parse(scoreOutput)) };
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   }
 
   private async forecastModel(

@@ -5,6 +5,9 @@ import { createApp, type EngineGateway } from "../src/server.js";
 import { PlanningRepository } from "../src/storage/repository.js";
 import type {
   OmndictionCapabilities,
+  OmndictionObservation,
+  OmndictionResolution,
+  OmndictionResolutionBundle,
   OmndictionRunEnvelope,
   OmndictionScenarioSpec,
   ServiceCapacityRunEnvelope,
@@ -191,6 +194,28 @@ class FakeOmndiction implements OmndictionGateway {
         diagnostics: ["test capacity run"]
       },
       ledgerEntries: [`ledger:${policyId}:overload`, `ledger:${policyId}:backlog`]
+    };
+  }
+
+  async resolveForecast(documents: {
+    observation: OmndictionObservation;
+    resolution: OmndictionResolution;
+    scoreId: string;
+  }): Promise<OmndictionResolutionBundle> {
+    return {
+      observation: documents.observation,
+      resolution: documents.resolution,
+      score: {
+        contract_version: "1.0",
+        score_id: documents.scoreId,
+        forecast_id: documents.resolution.forecast_id,
+        resolution_id: documents.resolution.resolution_id,
+        scored_at: documents.resolution.resolved_at,
+        rule: documents.resolution.actual_binary === undefined ? "weighted_interval_score" : "brier",
+        value: documents.resolution.actual_binary === undefined ? 1.5 : 0.16,
+        lower_is_better: true,
+        diagnostics: ["Lower scores are better."]
+      }
     };
   }
 }

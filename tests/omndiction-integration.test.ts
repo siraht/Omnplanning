@@ -77,6 +77,38 @@ describe.skipIf(!existsSync(cli))("real Omndiction integration", () => {
     );
     expect(reference.ledgerEntries).toHaveLength(4);
     expect(route.ledgerEntries).toHaveLength(4);
+    const binary = reference.run.forecasts.find(
+      (forecast) => forecast.event_id === "cash_shortfall" && forecast.prediction.prediction_type === "binary"
+    )!;
+    const resolvedAt = "2026-10-17T18:00:00.000Z";
+    const resolution = await client.resolveForecast({
+      observation: {
+        contract_version: "1.0",
+        observation_id: "observation:integration-shortfall",
+        scenario_id: scenario.scenario_id,
+        observed_at: resolvedAt,
+        available_at: resolvedAt,
+        variable: "cash_shortfall",
+        value: true,
+        source: "integration fixture",
+        provenance: ["accepted-evidence:integration"],
+        quality: "high"
+      },
+      resolution: {
+        contract_version: "1.0",
+        resolution_id: "resolution:integration-shortfall",
+        forecast_id: binary.forecast_id,
+        resolved_at: resolvedAt,
+        status: "resolved",
+        actual_binary: true,
+        observation_ids: ["observation:integration-shortfall"],
+        resolver: "integration fixture",
+        notes: "Resolved through the real sibling ledger."
+      },
+      scoreId: "score:integration-shortfall"
+    });
+    expect(resolution.score.rule).toBe("brier");
+    expect(resolution.score.score_id).toBe("score:integration-shortfall");
   });
 
   it("runs the versioned service-capacity fixture through the sibling runtime", async () => {

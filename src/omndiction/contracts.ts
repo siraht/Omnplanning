@@ -452,6 +452,58 @@ export const serviceCapacityRunEnvelopeSchema = z.object({
 
 export type ServiceCapacityRunEnvelope = z.infer<typeof serviceCapacityRunEnvelopeSchema>;
 
+export const omndictionObservationSchema = z.object({
+  contract_version: z.literal("1.0"),
+  observation_id: identifier,
+  scenario_id: identifier,
+  observed_at: z.string().datetime({ offset: true }),
+  available_at: z.string().datetime({ offset: true }),
+  variable: identifier,
+  value: z.unknown(),
+  unit: nonEmpty.optional(),
+  source: nonEmpty,
+  provenance: z.array(nonEmpty).min(1),
+  quality: z.enum(["low", "medium", "high", "unknown"])
+});
+
+export const omndictionResolutionSchema = z.object({
+  contract_version: z.literal("1.0"),
+  resolution_id: identifier,
+  forecast_id: identifier,
+  resolved_at: z.string().datetime({ offset: true }),
+  status: z.enum(["resolved", "unresolved_missing", "disputed"]),
+  actual_event_id: identifier.optional(),
+  actual_binary: z.boolean().optional(),
+  actual_value: z.number().optional(),
+  unit: nonEmpty.optional(),
+  observation_ids: z.array(identifier),
+  resolver: nonEmpty,
+  notes: z.string()
+});
+
+export const omndictionScoreSchema = z.object({
+  contract_version: z.literal("1.0"),
+  score_id: identifier,
+  forecast_id: identifier,
+  resolution_id: identifier,
+  scored_at: z.string().datetime({ offset: true }),
+  rule: z.enum(["brier", "log_score", "weighted_interval_score"]),
+  value: z.number().nonnegative(),
+  lower_is_better: z.literal(true),
+  baseline_score: z.number().nonnegative().optional(),
+  diagnostics: z.array(nonEmpty)
+});
+
+export type OmndictionObservation = z.infer<typeof omndictionObservationSchema>;
+export type OmndictionResolution = z.infer<typeof omndictionResolutionSchema>;
+export type OmndictionScore = z.infer<typeof omndictionScoreSchema>;
+
+export type OmndictionResolutionBundle = {
+  observation: OmndictionObservation;
+  resolution: OmndictionResolution;
+  score: OmndictionScore;
+};
+
 export const omndictionCapabilitiesSchema = z.object({
   contractVersion: z.literal("1.0"),
   runtimeVersion: nonEmpty,
