@@ -93,9 +93,10 @@ function cyclePaths(tasks: ExecutionProblem["tasks"]): string[][] {
   return found;
 }
 
-export function solveExecutionPlan(world: PlanningWorld, input: unknown): ExecutionSolution {
+/** Solve one declared execution problem against an explicit set of valid route identifiers. */
+export function solveExecutionProblem(input: unknown, knownRouteIds: Iterable<string>): ExecutionSolution {
   const problem = executionProblemSchema.parse(input);
-  const routeIds = new Set(world.routes.map((route) => route.id));
+  const routeIds = new Set(knownRouteIds);
   const taskIds = new Set(problem.tasks.map((task) => task.id));
   if (taskIds.size !== problem.tasks.length) throw new Error("execution task ids must be unique");
   const resourceIds = new Set(problem.resources.map((resource) => resource.id));
@@ -272,4 +273,9 @@ export function solveExecutionPlan(world: PlanningWorld, input: unknown): Execut
       ? ["Hard constraints prevented a complete schedule; utility ranking was not used to override them."]
       : ["All tasks satisfy declared dependencies, periods, deadlines, and resource capacities."]
   };
+}
+
+/** Solve a case execution problem while restricting every task to a route declared in that case. */
+export function solveExecutionPlan(world: PlanningWorld, input: unknown): ExecutionSolution {
+  return solveExecutionProblem(input, world.routes.map((route) => route.id));
 }
