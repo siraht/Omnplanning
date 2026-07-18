@@ -1,3 +1,5 @@
+"""Long-lived JSON Lines process for local validation and route scoring."""
+
 from __future__ import annotations
 
 import json
@@ -18,11 +20,15 @@ from .models import (
 
 
 def _memory_mb() -> float:
+    """Return the process peak resident memory using Linux kibibyte semantics."""
+
     usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return round(usage / 1024, 2)
 
 
 def _ping(_: dict[str, Any]) -> dict[str, Any]:
+    """Describe engine versions, resource use, and truthful capability availability."""
+
     return {
         "engineVersion": ENGINE_VERSION,
         "protocolVersion": PROTOCOL_VERSION,
@@ -54,15 +60,21 @@ def _ping(_: dict[str, Any]) -> dict[str, Any]:
 
 
 def _validate_probability(params: dict[str, Any]) -> dict[str, Any]:
+    """Validate one probability assessment without estimating or changing it."""
+
     assessment = ProbabilityAssessment.model_validate(params["assessment"])
     return {"assessmentId": assessment.id, "valueMode": assessment.valueMode, "semantics": assessment.semantics}
 
 
 def _probability_contract(_: dict[str, Any]) -> dict[str, Any]:
+    """Return the live probability contract as JSON Schema."""
+
     return {"contractVersion": "1.0", "jsonSchema": ProbabilityAssessment.model_json_schema()}
 
 
 def _score_routes(params: dict[str, Any]) -> dict[str, Any]:
+    """Compute labeled decision-analysis scores that cannot be mistaken for probabilities."""
+
     routes = params.get("routes", [])
     scored = []
     for route in routes:
@@ -88,6 +100,8 @@ METHODS = {
 
 
 def handle_request(raw: str) -> EngineResponse:
+    """Validate and execute one raw JSON request without allowing an error to stop the process."""
+
     try:
         request = EngineRequest.model_validate_json(raw)
         if request.schemaVersion != CURRENT_SCHEMA_VERSION:
@@ -117,6 +131,8 @@ def handle_request(raw: str) -> EngineResponse:
 
 
 def main() -> None:
+    """Serve newline-delimited requests from stdin and flush one response per line."""
+
     for line in sys.stdin:
         response = handle_request(line)
         sys.stdout.write(response.model_dump_json(exclude_none=True) + "\n")

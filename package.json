@@ -39,8 +39,9 @@
     "verify:production": "node scripts/production-smoke.mjs",
     "verify:clean-install": "node scripts/clean-install-smoke.mjs",
     "verify:placeholders": "node scripts/release-checks.mjs",
+    "verify:python-docs": "python3 scripts/check-python-docstrings.py",
     "audit:dependencies": "npm audit --audit-level=high",
-    "verify": "npm run contracts:check && npm run check && npm test && npm run build && npm run verify:production && npm run cli -- smoke && npm run verify:placeholders",
+    "verify": "npm run contracts:check && npm run check && npm run verify:python-docs && npm test && npm run build && npm run verify:production && npm run cli -- smoke && npm run verify:placeholders",
     "verify:release": "npm run verify && npm run verify:clean-install && npm run audit:dependencies"
   },
   "dependencies": {

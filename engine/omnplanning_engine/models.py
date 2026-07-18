@@ -1,3 +1,5 @@
+"""Versioned request, response, and probability contracts for the local engine."""
+
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
@@ -13,18 +15,24 @@ NonEmptyString = Annotated[str, Field(min_length=1)]
 
 
 class ActorSource(BaseModel):
+    """Identity and provenance of the actor responsible for an artifact."""
+
     actorId: NonEmptyString
     actorType: Literal["user", "system", "ai", "import", "engine"]
     source: NonEmptyString
 
 
 class Horizon(BaseModel):
+    """Human label and optional aware bounds for an assessed event."""
+
     label: NonEmptyString
     startsAt: AwareDatetime | None = None
     endsAt: AwareDatetime | None = None
 
 
 class CalibrationScope(BaseModel):
+    """Reference class, resolution history, rule, and calibration status."""
+
     referenceClass: NonEmptyString | None = None
     comparableHistoryCount: int | None = Field(default=None, ge=0)
     resolvedOutcomeCount: int | None = Field(default=None, ge=0)
@@ -33,6 +41,8 @@ class CalibrationScope(BaseModel):
 
 
 class ProbabilityAssessment(BaseModel):
+    """Semantically explicit numeric, interval, or unquantified uncertainty assessment."""
+
     id: NonEmptyString
     schemaVersion: Literal[1]
     createdAt: AwareDatetime
@@ -57,6 +67,8 @@ class ProbabilityAssessment(BaseModel):
 
     @model_validator(mode="after")
     def validate_value_mode(self) -> "ProbabilityAssessment":
+        """Require exactly the value fields implied by the selected uncertainty mode."""
+
         if self.valueMode == "numeric" and self.numericProbability is None:
             raise ValueError("numeric value mode requires numericProbability")
         if self.valueMode != "numeric" and self.numericProbability is not None:
@@ -75,6 +87,8 @@ class ProbabilityAssessment(BaseModel):
 
 
 class EngineRequest(BaseModel):
+    """One versioned JSON Lines procedure call into the engine."""
+
     id: str
     method: str
     params: dict[str, Any] = Field(default_factory=dict)
@@ -82,12 +96,16 @@ class EngineRequest(BaseModel):
 
 
 class EngineError(BaseModel):
+    """Bounded machine-readable error returned inside a response envelope."""
+
     code: str
     message: str
     details: dict[str, Any] = Field(default_factory=dict)
 
 
 class EngineResponse(BaseModel):
+    """Versioned success or error envelope correlated to its request identifier."""
+
     id: str
     result: dict[str, Any] | None = None
     error: EngineError | None = None
