@@ -31,6 +31,8 @@
     "contracts:check": "tsx scripts/generate-contracts.ts --check",
     "dogfood:projects:generate": "node scripts/generate-project-dogfood-corpus.mjs",
     "dogfood:projects:analyze": "npm run --silent cli -- project-analyze --input examples/project-dogfood-corpus.json",
+    "dogfood:life-goals:generate": "node scripts/generate-life-goal-dogfood-corpus.mjs",
+    "dogfood:life-goals:analyze": "npm run --silent cli -- project-analyze --compact --input examples/life-goal-dogfood-corpus.json",
     "prepack": "npm run build",
     "verify:production": "node scripts/production-smoke.mjs",
     "verify:clean-install": "node scripts/clean-install-smoke.mjs",
