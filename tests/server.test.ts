@@ -786,6 +786,54 @@ describe("API mutation integrity", () => {
     expect(repository.getInterviewSession(state.interviewId)?.status).toBe("compiled");
   });
 
+  it("previews and approves an exact outcome contract revision", async () => {
+    const created = await post("/api/cases", "outcome-revision-case", {
+      goal: "Pay off debt while preserving a cash buffer",
+      template: "debt_payoff"
+    });
+    const { caseId } = await created.json() as { caseId: string };
+    const world = repository.getWorld(caseId)!;
+    const revision = {
+      targetOutcome: world.outcome.targetOutcome,
+      minimumAcceptableResult: world.outcome.minimumAcceptableResult,
+      successCriteria: world.outcome.successCriteria,
+      resolutionRule: "Resolve from creditor statements and a bank statement showing at least $2,000"
+    };
+    const previewResponse = await post(`/api/cases/${caseId}/outcome-revision`, "outcome-revision-preview", {
+      revision,
+      approve: false
+    });
+    expect(previewResponse.status).toBe(200);
+    const previewBody = await previewResponse.json() as { preview: { previewHash: string; invalidatedRouteAssessmentIds: string[] } };
+    expect(previewBody.preview.invalidatedRouteAssessmentIds).toHaveLength(world.routes.length);
+    expect(repository.getWorld(caseId)?.outcome.resolutionRule).toBe(world.outcome.resolutionRule);
+    expect(repository.listVersions(caseId)).toHaveLength(1);
+
+    const stale = await post(`/api/cases/${caseId}/outcome-revision`, "outcome-revision-stale", {
+      revision,
+      approve: true,
+      previewHash: "wrong"
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "outcome_revision_preview_mismatch" } });
+
+    const approved = await post(`/api/cases/${caseId}/outcome-revision`, "outcome-revision-approve", {
+      revision,
+      approve: true,
+      previewHash: previewBody.preview.previewHash
+    });
+    expect(approved.status).toBe(200);
+    expect(await approved.json()).toMatchObject({
+      committed: true,
+      preview: { after: { resolutionRule: revision.resolutionRule } },
+      world: {
+        outcome: { resolutionRule: revision.resolutionRule },
+        routes: [{ outcomeProbabilityAssessment: { valueMode: "unquantified", eventDefinition: revision.minimumAcceptableResult } }]
+      }
+    });
+    expect(repository.listVersions(caseId)).toHaveLength(2);
+  });
+
   it("records evidence proposals once without changing model state", async () => {
     const created = await post("/api/cases", "create-3", { goal: "Launch a service business" });
     const { caseId } = (await created.json()) as { caseId: string };

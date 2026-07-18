@@ -77,6 +77,7 @@ import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } fr
 import { findPackageRoot } from "./runtimePaths.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
+import { applyOutcomeContractRevision, previewOutcomeContractRevision } from "./planning/outcomeRevision.js";
 
 type ActorSource = {
   actorId: string;
@@ -564,6 +565,56 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "compile_gate_failed",
               message: error instanceof Error ? error.message : "compile gate failed"
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/cases/:id/outcome-revision", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/:id/outcome-revision", (actorSource) => {
+      const world = repository.getWorld(request.params.id);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const preview = previewOutcomeContractRevision(world, request.body.revision);
+        if (request.body.approve !== true) {
+          return {
+            status: 200,
+            body: { caseId: world.case.id, committed: false, proposedChangesRequireApproval: true, preview }
+          };
+        }
+        const proposed = applyOutcomeContractRevision(
+          world,
+          request.body.revision,
+          String(request.body.previewHash ?? ""),
+          actorSource
+        );
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "approved_replan",
+          `Approved outcome contract revision ${preview.previewHash}; invalidated ${preview.invalidatedRouteAssessmentIds.length} route assessment${preview.invalidatedRouteAssessmentIds.length === 1 ? "" : "s"}.`
+        );
+        return {
+          status: 200,
+          body: {
+            caseId: world.case.id,
+            committed: true,
+            proposedChangesRequireApproval: true,
+            preview,
+            versionId: committed.planVersions.at(-1)?.id,
+            world: committed
+          }
+        };
+      } catch (error) {
+        const stale = request.body.approve === true && /stale|match/.test(error instanceof Error ? error.message : "");
+        return {
+          status: stale ? 409 : 422,
+          body: {
+            error: {
+              code: stale ? "outcome_revision_preview_mismatch" : "invalid_outcome_revision",
+              message: error instanceof Error ? error.message : "outcome contract revision failed"
             }
           }
         };
