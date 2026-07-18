@@ -38,3 +38,11 @@ export async function api<T>(path: string, init?: RequestInit & { mutation?: boo
 export function post<T>(path: string, body: unknown): Promise<T> {
   return api<T>(path, { method: "POST", mutation: true, body: JSON.stringify(body) });
 }
+
+export function patch<T>(path: string, body: unknown): Promise<T> {
+  return api<T>(path, { method: "PATCH", mutation: true, body: JSON.stringify(body) });
+}
+
+export function remove<T>(path: string, body: unknown): Promise<T> {
+  return api<T>(path, { method: "DELETE", mutation: true, body: JSON.stringify(body) });
+}

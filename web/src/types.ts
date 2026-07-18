@@ -60,6 +60,54 @@ export type PlanVersion = {
   tags: string[];
 };
 
+export type MonitoringCheck = {
+  id: string;
+  kind: "tripwire" | "stop_loss";
+  label: string;
+  condition: string;
+  dueAt?: string;
+  status: "watching" | "overdue" | "triggered" | "cleared";
+  statusReason?: string;
+  lastEvaluatedAt?: string;
+  triggeredAt?: string;
+  clearedAt?: string;
+  routeIds: string[];
+  taskIds: string[];
+  evidenceIds: string[];
+};
+
+export type ReinterviewPrompt = {
+  id: string;
+  question: string;
+  reason: string;
+  affectedUncertainty: string;
+  expectedDecisionImpact: "low" | "medium" | "high";
+  urgency: "low" | "medium" | "high";
+  answerSchema: { answerType?: string; [key: string]: unknown };
+  status?: "pending" | "answered" | "dismissed";
+  response?: { answer: string | string[]; rationale: string; respondedAt: string; previewHash: string };
+  dismissal?: { rationale: string; dismissedAt: string };
+};
+
+export type ReinterviewResponsePreview = {
+  contractVersion: "1.0";
+  promptId: string;
+  baseVersionId: string;
+  answer: string | string[];
+  rationale: string;
+  changes: {
+    knownFactsBefore: string[];
+    knownFactsAfter: string[];
+    unknownsBefore: string[];
+    unknownsAfter: string[];
+    promptStatusBefore: "pending";
+    promptStatusAfter: "answered";
+  };
+  changesForecastState: false;
+  changesProbabilityState: false;
+  previewHash: string;
+};
+
 export type EvidenceProposal = {
   id: string;
   caseId: string;
@@ -176,8 +224,8 @@ export type PlanningWorld = {
     reversibility: "easy" | "costly" | "irreversible";
     approvalState: "draft" | "approved" | "rejected";
   }>;
-  reinterviewQueue: Array<{ id: string; question: string; reason: string; urgency: string }>;
-  monitoring: { tripwires: string[]; stopLosses: string[]; reinterviewCadence: string };
+  reinterviewQueue: ReinterviewPrompt[];
+  monitoring: { tripwires: string[]; stopLosses: string[]; reinterviewCadence: string; checks?: MonitoringCheck[] };
   planVersions: PlanVersion[];
   computationRuns?: ComputationRun[];
 };
@@ -312,7 +360,22 @@ export type RoutePlanningResult = {
       unscheduledTasks: Array<{ taskId: string; reason: string }>;
       diagnostics: string[];
     };
-    nodes: Array<{ id: string; kind: string; label: string; duePeriod?: number }>;
+    nodes: Array<{
+      id: string;
+      routeId: string;
+      kind: "task" | "maintenance" | "evidence" | "milestone" | "risk" | "stop_loss";
+      label: string;
+      duePeriod?: number;
+      dependencies: string[];
+      traceability: {
+        outcomeContractId: string;
+        milestoneId?: string;
+        riskIds: string[];
+        evidenceIds: string[];
+        maintenanceIds: string[];
+        stopLossIds: string[];
+      };
+    }>;
     hardConstraintFailures: string[];
     softConstraintResults: Array<{ constraintId: string; value: number; threshold: number; unit: string; violation: number; penalty: number }>;
     measures: Record<string, { kind: string; value: number; unit: string; direction: string; semantics: string }>;
@@ -350,6 +413,7 @@ export type RoutePlanningRequestSnapshot = {
       id: string;
       kind: "task" | "maintenance" | "evidence";
       label: string;
+      dependencies?: string[];
       resourceRequirements: Record<string, number>;
     }>;
     risks: Array<{ label: string }>;
