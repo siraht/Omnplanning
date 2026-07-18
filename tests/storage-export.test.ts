@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -76,6 +76,22 @@ describe("repository and exports", () => {
         for (const suffix of ["-wal", "-shm"]) {
           expect(statSync(`${path}${suffix}`).mode & 0o077).toBe(0);
         }
+      } finally {
+        repo.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves permissions on an existing database parent", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omnplanning-existing-parent-"));
+    chmodSync(dir, 0o755);
+    try {
+      const repo = new PlanningRepository(join(dir, "planning.db"));
+      try {
+        expect(statSync(dir).mode & 0o777).toBe(0o755);
+        expect(statSync(join(dir, "planning.db")).mode & 0o777).toBe(0o600);
       } finally {
         repo.close();
       }

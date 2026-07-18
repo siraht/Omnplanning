@@ -99,8 +99,8 @@ export class PlanningRepository {
 
   constructor(path = ".omnplanning/omnplanning-v2.db") {
     if (path !== ":memory:") {
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      chmodSync(dirname(path), 0o700);
+      const createdDirectory = mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      if (createdDirectory) chmodSync(createdDirectory, 0o700);
     }
     this.db = new Database(path);
     this.db.pragma("foreign_keys = ON");
