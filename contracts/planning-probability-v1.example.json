@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-05-12T12:00:00.000Z",
+  "actorSource": {
+    "actorId": "local-user",
+    "actorType": "user",
+    "source": "sample-fixture"
+  },
+  "provenance": [
+    "sample"
+  ],
+  "id": "pa-bootstrap-outcome",
+  "eventDefinition": "At least one paid consulting customer by the 90-day horizon under the bootstrap outreach route.",
+  "targetEstimand": "interventional",
+  "horizon": {
+    "label": "90 days",
+    "startsAt": "2026-05-12T12:00:00.000Z",
+    "endsAt": "2026-08-10T12:00:00.000Z"
+  },
+  "policyContext": "bootstrap outreach policy",
+  "modelClass": "heuristic phase-0 planning model",
+  "assumptionSet": [
+    "10 targeted conversations per week",
+    "offer remains in consulting scope"
+  ],
+  "evidenceBasis": [
+    "user-stated network access"
+  ],
+  "valueMode": "unquantified",
+  "qualitativeStatus": "insufficient_history",
+  "priorSourceType": "heuristic",
+  "calibrationScope": {
+    "status": "insufficient_history"
+  },
+  "uncertaintyStatus": "wide",
+  "semantics": "route_outcome_under_policy"
+}

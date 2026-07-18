@@ -35,6 +35,11 @@ def _ping(_: dict[str, Any]) -> dict[str, Any]:
                 "semantics": "decision-analysis score; not a probability",
             },
             {
+                "id": "probability_contract_validation",
+                "status": "available",
+                "semantics": "schema validation only; does not estimate probabilities",
+            },
+            {
                 "id": "planning_monte_carlo",
                 "status": "unavailable",
                 "reason": "Omnplanning delegates supported policy forecasts to Omndiction in M4.",
@@ -51,6 +56,10 @@ def _ping(_: dict[str, Any]) -> dict[str, Any]:
 def _validate_probability(params: dict[str, Any]) -> dict[str, Any]:
     assessment = ProbabilityAssessment.model_validate(params["assessment"])
     return {"assessmentId": assessment.id, "valueMode": assessment.valueMode, "semantics": assessment.semantics}
+
+
+def _probability_contract(_: dict[str, Any]) -> dict[str, Any]:
+    return {"contractVersion": "1.0", "jsonSchema": ProbabilityAssessment.model_json_schema()}
 
 
 def _score_routes(params: dict[str, Any]) -> dict[str, Any]:
@@ -72,6 +81,7 @@ def _score_routes(params: dict[str, Any]) -> dict[str, Any]:
 
 METHODS = {
     "ping": _ping,
+    "probability_contract": _probability_contract,
     "validate_probability": _validate_probability,
     "score_routes": _score_routes,
 }

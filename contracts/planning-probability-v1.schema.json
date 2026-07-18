@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    },
+    "provenance": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "eventDefinition": {
+      "type": "string",
+      "minLength": 1
+    },
+    "targetEstimand": {
+      "type": "string",
+      "enum": [
+        "observational",
+        "interventional",
+        "counterfactual",
+        "decision_policy",
+        "scenario_event"
+      ]
+    },
+    "horizon": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        }
+      },
+      "required": [
+        "label"
+      ]
+    },
+    "policyContext": {
+      "type": "string",
+      "minLength": 1
+    },
+    "modelClass": {
+      "type": "string",
+      "minLength": 1
+    },
+    "assumptionSet": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidenceBasis": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "valueMode": {
+      "type": "string",
+      "enum": [
+        "numeric",
+        "credal_interval",
+        "unquantified"
+      ]
+    },
+    "numericProbability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "credalRange": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      ]
+    },
+    "qualitativeStatus": {
+      "type": "string",
+      "enum": [
+        "insufficient_history",
+        "ambiguous",
+        "not_quantified",
+        "ordinal_only"
+      ]
+    },
+    "priorSourceType": {
+      "type": "string",
+      "enum": [
+        "data_estimated",
+        "user_elicited",
+        "expert_elicited",
+        "heuristic",
+        "none"
+      ]
+    },
+    "calibrationScope": {
+      "type": "object",
+      "properties": {
+        "referenceClass": {
+          "type": "string",
+          "minLength": 1
+        },
+        "comparableHistoryCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "resolvedOutcomeCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "resolutionRule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "calibrated",
+            "insufficient_history",
+            "uncalibrated",
+            "not_applicable"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "uncertaintyStatus": {
+      "type": "string",
+      "enum": [
+        "narrow",
+        "moderate",
+        "wide",
+        "unknown",
+        "conflicting"
+      ]
+    },
+    "semantics": {
+      "type": "string",
+      "enum": [
+        "marginal_event",
+        "partition_member",
+        "route_outcome_under_policy",
+        "decision_weight",
+        "resource_share"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "schemaVersion",
+    "createdAt",
+    "eventDefinition",
+    "targetEstimand",
+    "horizon",
+    "policyContext",
+    "modelClass",
+    "assumptionSet",
+    "evidenceBasis",
+    "valueMode",
+    "priorSourceType",
+    "calibrationScope",
+    "uncertaintyStatus",
+    "semantics"
+  ],
+  "$id": "https://omnplanning.local/contracts/planning-probability-v1.schema.json",
+  "title": "Omnplanning ProbabilityAssessment v1",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "valueMode": {
+            "const": "numeric"
+          }
+        },
+        "required": [
+          "valueMode"
+        ]
+      },
+      "then": {
+        "required": [
+          "numericProbability"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "credalRange"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "valueMode": {
+            "const": "credal_interval"
+          }
+        },
+        "required": [
+          "valueMode"
+        ]
+      },
+      "then": {
+        "required": [
+          "credalRange"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "numericProbability"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "valueMode": {
+            "const": "unquantified"
+          }
+        },
+        "required": [
+          "valueMode"
+        ]
+      },
+      "then": {
+        "required": [
+          "qualitativeStatus"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "numericProbability"
+              ]
+            },
+            {
+              "required": [
+                "credalRange"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

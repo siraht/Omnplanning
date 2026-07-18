@@ -1,39 +1,59 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 CURRENT_SCHEMA_VERSION = 1
 PROTOCOL_VERSION = "1.0.0"
 ENGINE_VERSION = "0.1.0"
 
 
+NonEmptyString = Annotated[str, Field(min_length=1)]
+
+
+class ActorSource(BaseModel):
+    actorId: NonEmptyString
+    actorType: Literal["user", "system", "ai", "import", "engine"]
+    source: NonEmptyString
+
+
 class Horizon(BaseModel):
-    label: str
-    startsAt: str | None = None
-    endsAt: str | None = None
+    label: NonEmptyString
+    startsAt: AwareDatetime | None = None
+    endsAt: AwareDatetime | None = None
+
+
+class CalibrationScope(BaseModel):
+    referenceClass: NonEmptyString | None = None
+    comparableHistoryCount: int | None = Field(default=None, ge=0)
+    resolvedOutcomeCount: int | None = Field(default=None, ge=0)
+    resolutionRule: NonEmptyString | None = None
+    status: Literal["calibrated", "insufficient_history", "uncalibrated", "not_applicable"]
 
 
 class ProbabilityAssessment(BaseModel):
-    id: str
+    id: NonEmptyString
     schemaVersion: Literal[1]
-    createdAt: str
-    eventDefinition: str
+    createdAt: AwareDatetime
+    updatedAt: AwareDatetime | None = None
+    actorSource: ActorSource | None = None
+    provenance: list[NonEmptyString] = Field(default_factory=list)
+    eventDefinition: NonEmptyString
     targetEstimand: Literal["observational", "interventional", "counterfactual", "decision_policy", "scenario_event"]
     horizon: Horizon
-    policyContext: str
-    modelClass: str
-    assumptionSet: list[str]
-    evidenceBasis: list[str]
+    policyContext: NonEmptyString
+    modelClass: NonEmptyString
+    assumptionSet: list[NonEmptyString] = Field(min_length=1)
+    evidenceBasis: list[NonEmptyString]
     valueMode: Literal["numeric", "credal_interval", "unquantified"]
     numericProbability: float | None = Field(default=None, ge=0, le=1)
     credalRange: tuple[float, float] | None = None
-    qualitativeStatus: str | None = None
-    priorSourceType: str
-    calibrationScope: dict[str, Any]
-    uncertaintyStatus: str
-    semantics: str
+    qualitativeStatus: Literal["insufficient_history", "ambiguous", "not_quantified", "ordinal_only"] | None = None
+    priorSourceType: Literal["data_estimated", "user_elicited", "expert_elicited", "heuristic", "none"]
+    calibrationScope: CalibrationScope
+    uncertaintyStatus: Literal["narrow", "moderate", "wide", "unknown", "conflicting"]
+    semantics: Literal["marginal_event", "partition_member", "route_outcome_under_policy", "decision_weight", "resource_share"]
 
     @model_validator(mode="after")
     def validate_value_mode(self) -> "ProbabilityAssessment":

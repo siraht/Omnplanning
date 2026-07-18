@@ -11,6 +11,7 @@
     "dist/migrations/",
     "web-dist/",
     "engine/",
+    "contracts/",
     "README.md"
   ],
   "scripts": {
@@ -24,12 +25,14 @@
     "build:server": "tsc && node scripts/copy-runtime-assets.mjs",
     "build:web": "vite build --config web/vite.config.ts",
     "build": "npm run build:server && npm run build:web",
+    "contracts:generate": "tsx scripts/generate-contracts.ts",
+    "contracts:check": "tsx scripts/generate-contracts.ts --check",
     "prepack": "npm run build",
     "verify:production": "node scripts/production-smoke.mjs",
     "verify:clean-install": "node scripts/clean-install-smoke.mjs",
     "verify:placeholders": "node scripts/release-checks.mjs",
     "audit:dependencies": "npm audit --audit-level=high",
-    "verify": "npm run check && npm test && npm run build && npm run verify:production && npm run cli -- smoke && npm run verify:placeholders",
+    "verify": "npm run contracts:check && npm run check && npm test && npm run build && npm run verify:production && npm run cli -- smoke && npm run verify:placeholders",
     "verify:release": "npm run verify && npm run verify:clean-install && npm run audit:dependencies"
   },
   "dependencies": {
@@ -51,6 +54,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.3",
+    "ajv": "^8.20.0",
     "concurrently": "^9.2.0",
     "jsdom": "^26.1.0",
     "tsx": "^4.23.1",
