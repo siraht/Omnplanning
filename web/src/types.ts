@@ -189,6 +189,43 @@ export type NotificationRecord = {
   lastError?: string;
 };
 
+export type AssistantProposal = {
+  contractVersion: "1.0";
+  id: string;
+  caseId: string;
+  purpose: "plan_critique";
+  status: "previewed" | "applied" | "rejected";
+  boundary: {
+    provider: string;
+    model: string;
+    localVsRemote: "local" | "remote";
+    fieldsSent: string[];
+    redactionsApplied: string[];
+    retentionTrainingSetting: "not_sent" | "zero_retention" | "provider_default" | "unknown";
+    userConsentState: "not_required_local" | "approved_for_case" | "denied" | "unknown";
+  };
+  request: { promptTemplateId: string; redactedPayload: Record<string, unknown>; requestHash: string };
+  response: {
+    summary: string;
+    observations: string[];
+    suggestedQuestion?: {
+      question: string;
+      reason: string;
+      affectedUncertainty: string;
+      expectedDecisionImpact: "low" | "medium" | "high";
+      urgency: "low" | "medium" | "high";
+      answerType: "text" | "list" | "date";
+    };
+  };
+  deterministicFallback: boolean;
+  fallbackReason?: string;
+  responseHash: string;
+  proposalHash: string;
+  createdAt: string;
+  updatedAt: string;
+  review?: { rationale: string; reviewedAt: string; proposalHash: string };
+};
+
 export type EvidenceProposal = {
   id: string;
   caseId: string;

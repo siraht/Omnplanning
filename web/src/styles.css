@@ -626,6 +626,31 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .delete-case { border-color: #7c2318; box-shadow: 7px 7px 0 #7c2318; }
 .delete-case input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .delete-case .button--danger { margin-top: 1rem; }
+.assistant-workspace__heading { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2rem; align-items: end; border-bottom: 1px solid var(--ink); padding-bottom: 1.5rem; }
+.assistant-workspace__heading h2 { font: 500 clamp(2rem, 4vw, 3.4rem)/1.04 var(--display); letter-spacing: -.04em; margin: .5rem 0; }
+.assistant-workspace__heading p:last-child { max-width: 850px; color: var(--ink-soft); line-height: 1.55; }
+.assistant-proposals { display: grid; gap: 1rem; margin-top: 1.5rem; }
+.assistant-proposal { border: 1px solid var(--ink); background: var(--paper-light); padding: clamp(1.3rem, 3vw, 2.2rem); }
+.assistant-proposal > header { display: flex; justify-content: space-between; gap: 1.5rem; align-items: start; }
+.assistant-proposal > header span { color: var(--signal-dark); font-size: .63rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; }
+.assistant-proposal > header h3 { margin: .45rem 0; font: 500 clamp(1.4rem, 2.5vw, 2rem)/1.2 var(--display); }
+.assistant-proposal > header strong { border: 1px solid var(--ink); padding: .45rem .6rem; font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
+.assistant-proposal > ul { color: var(--ink-soft); line-height: 1.55; }
+.assistant-question { background: var(--paper-deep); border-left: 5px solid var(--signal); padding: 1.1rem; margin: 1.4rem 0; }
+.assistant-question > span, .assistant-question small { color: var(--ink-soft); font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; }
+.assistant-question h4 { font: 500 1.35rem/1.25 var(--display); margin: .5rem 0; }
+.assistant-question p { color: var(--ink-soft); font-size: .82rem; line-height: 1.5; }
+.assistant-boundary { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 1rem 0; }
+.assistant-boundary summary { cursor: pointer; font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.assistant-boundary dl { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid var(--rule); }
+.assistant-boundary dl div { padding: .7rem; border-right: 1px solid var(--rule); }
+.assistant-boundary dl div:last-child { border-right: 0; }
+.assistant-boundary dt { color: var(--ink-soft); font-size: .6rem; text-transform: uppercase; letter-spacing: .08em; }
+.assistant-boundary dd { margin: .3rem 0 0; font-size: .75rem; overflow-wrap: anywhere; }
+.assistant-boundary p { color: var(--ink-soft); font-size: .72rem; line-height: 1.5; }
+.assistant-boundary pre { max-height: 280px; overflow: auto; background: var(--ink); color: var(--paper-light); padding: 1rem; font-size: .68rem; white-space: pre-wrap; }
+.assistant-boundary > code { display: block; font-size: .62rem; overflow-wrap: anywhere; }
+.assistant-review { max-width: 760px; }
 .version-list { list-style: none; padding: 0 0 0 1rem; margin: 2rem 0; }
 .version-list li { position: relative; border-left: 1px solid var(--rule-dark); padding: 0 0 2.2rem 2rem; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 1rem; }
 .version-dot { width: 11px; height: 11px; border: 2px solid var(--paper); background: var(--signal); border-radius: 50%; position: absolute; left: -6px; top: 2px; box-shadow: 0 0 0 1px var(--signal); }
@@ -753,6 +778,12 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .dependency-chain dl { grid-template-columns: 1fr; }
   .dependency-chain dl div { border-right: 0; }
   .button-row { flex-direction: column; }
+  .assistant-workspace__heading { grid-template-columns: 1fr; align-items: start; }
+  .assistant-proposal > header { display: grid; }
+  .assistant-proposal > header strong { justify-self: start; }
+  .assistant-boundary dl { grid-template-columns: 1fr 1fr; }
+  .assistant-boundary dl div:nth-child(2) { border-right: 0; }
+  .assistant-boundary dl div:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
 }
 
 @media (prefers-reduced-motion: reduce) {
