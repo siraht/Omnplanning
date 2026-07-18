@@ -32,6 +32,12 @@ class FakeEngine implements EngineGateway {
 
 class FakeOmndiction implements OmndictionGateway {
   readonly requests: Array<{ scenario: OmndictionScenarioSpec; policyId: string; seed: number; samples: number }> = [];
+  readonly capacityRequests: Array<{
+    scenario: ServiceCapacityScenarioSpec;
+    policyId: string;
+    seed: number;
+    samples: number;
+  }> = [];
 
   async capabilities(): Promise<OmndictionCapabilities> {
     return {
@@ -125,6 +131,7 @@ class FakeOmndiction implements OmndictionGateway {
     policyId: string,
     options: { seed: number; samples: number }
   ): Promise<ServiceCapacityRunEnvelope> {
+    this.capacityRequests.push({ scenario, policyId, seed: options.seed, samples: options.samples });
     const base = {
       scenario_id: scenario.scenario_id,
       scenario_hash: `hash:${scenario.scenario_id}`,
@@ -371,6 +378,90 @@ describe("API mutation integrity", () => {
       trigger: "computation"
     });
     expect(repository.listLedger(caseId).map((entry) => entry.eventType)).toContain("computation_recorded");
+  });
+
+  it("runs and attaches policy-conditioned service-capacity forecasts", async () => {
+    const created = await post("/api/cases", "capacity-case", {
+      goal: "Deliver a consulting pilot without missing client commitments",
+      template: "business_launch"
+    });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const world = repository.getWorld(caseId)!;
+    const referenceId = `reference:${caseId}`;
+    const routeId = world.routes[0].id;
+    const start = world.case.horizon.startsAt!.slice(0, 10);
+    const end = world.case.horizon.endsAt!.slice(0, 10);
+    const periodCount = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000);
+    const policy = (hours: number) => ({
+      demandUnitsPerPeriod: {
+        kind: "fixed",
+        value: 0.4,
+        provenance: ["accepted inquiry records"]
+      },
+      serviceHoursPerUnit: {
+        kind: "fixed",
+        value: 5,
+        provenance: ["accepted delivery records"]
+      },
+      availableHoursPerPeriod: {
+        kind: "fixed",
+        value: hours,
+        provenance: ["confirmed capacity calendar"]
+      },
+      startingBacklogUnits: 1,
+      backlogTripwireUnits: 3,
+      dependenceAssumption: "independent",
+      serviceDiscipline: "non_preemptive_priority",
+      serviceClasses: [
+        {
+          id: "urgent",
+          label: "Urgent commitments",
+          priority: 1,
+          demandShare: 0.4,
+          serviceHoursMultiplier: 0.75,
+          startingBacklogUnits: 1,
+          backlogTripwireUnits: 1,
+          deadlinePeriods: 7
+        },
+        {
+          id: "standard",
+          label: "Standard commitments",
+          priority: 2,
+          demandShare: 0.6,
+          serviceHoursMultiplier: 1.1,
+          startingBacklogUnits: 0,
+          backlogTripwireUnits: 3,
+          deadlinePeriods: 21
+        }
+      ]
+    });
+    const response = await post("/api/capacity", "capacity-run", {
+      caseId,
+      seed: 23,
+      samples: 500,
+      serviceCapacity: {
+        unit: "clients",
+        periodCount,
+        step: "daily",
+        assumptions: ["No abandonment or within-day preemption."],
+        policies: { [referenceId]: policy(1.5), [routeId]: policy(4) }
+      }
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      semantics: string;
+      computationRunIds: string[];
+      results: Array<{ run: { policy_id: string; domain_output: { overloadProbability: number } } }>;
+    };
+    expect(body.semantics).toContain("not normalized");
+    expect(body.results.map((result) => result.run.policy_id)).toEqual([referenceId, routeId]);
+    expect(body.results.map((result) => result.run.domain_output.overloadProbability)).toEqual([0.6, 0.2]);
+    expect(omndiction.capacityRequests).toHaveLength(2);
+    expect(repository.getWorld(caseId)?.computationRuns.map((run) => run.id)).toEqual(body.computationRunIds);
+    expect(repository.getWorld(caseId)?.computationRuns.map((run) => run.methodUsed)).toEqual([
+      "omndiction:service_capacity",
+      "omndiction:service_capacity"
+    ]);
   });
 
   it("previews and commits a complete adaptive interview only after approval", async () => {

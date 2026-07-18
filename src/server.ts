@@ -30,7 +30,11 @@ import { solveExecutionPlan } from "./planning/solver.js";
 import { transitionTask } from "./execution/tasks.js";
 import { recordApprovedDecision } from "./decisions/journal.js";
 import { OmndictionClient, OmndictionUnavailableError, type OmndictionGateway } from "./omndiction/client.js";
-import { compileFinancialRunwayScenario, referencePolicyId } from "./omndiction/contracts.js";
+import {
+  compileFinancialRunwayScenario,
+  compileServiceCapacityScenario,
+  referencePolicyId
+} from "./omndiction/contracts.js";
 
 type ActorSource = {
   actorId: string;
@@ -572,6 +576,175 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: unavailableError ? error.code : "omndiction_contract_failed",
               message: error instanceof Error ? error.message : "Omndiction integration failed"
+            },
+            reducedMode: true
+          }
+        };
+      }
+    });
+  });
+  app.post("/api/capacity", (request, response) => {
+    const cancellation = new AbortController();
+    response.once("close", () => {
+      if (!response.writableEnded) cancellation.abort();
+    });
+    void executeMutation(request, response, "POST:/api/capacity", async (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      const samples = Number(request.body.samples ?? 10_000);
+      const seed = Number(request.body.seed ?? 1);
+      if (!Number.isInteger(samples) || samples < 100 || samples > 100_000 || !Number.isInteger(seed)) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "invalid_simulation_budget",
+              message: "samples must be an integer from 100 through 100000 and seed must be an integer"
+            }
+          }
+        };
+      }
+      try {
+        const capabilities = await omndiction.capabilities();
+        const capacity = capabilities.capabilities.find((capability) => capability.id === "service_capacity");
+        if (!capacity || capacity.status !== "available") {
+          return {
+            status: 503,
+            body: {
+              error: {
+                code: "omndiction_capability_unavailable",
+                capability: "service_capacity",
+                message: capacity?.reason ?? "Omndiction does not advertise service_capacity capability"
+              },
+              reducedMode: true
+            }
+          };
+        }
+        const scenario = compileServiceCapacityScenario(world, request.body.serviceCapacity);
+        const validPolicyIds = [referencePolicyId(caseId), ...world.routes.map((route) => route.id)];
+        const policyIds = request.body.policyIds ? (request.body.policyIds as unknown[]) : validPolicyIds;
+        if (
+          !Array.isArray(policyIds) ||
+          policyIds.length === 0 ||
+          policyIds.some((policyId) => typeof policyId !== "string" || !validPolicyIds.includes(policyId))
+        ) {
+          return {
+            status: 422,
+            body: {
+              error: {
+                code: "invalid_policy_selection",
+                message: `policyIds must contain declared policies: ${validPolicyIds.join(", ")}`
+              }
+            }
+          };
+        }
+        const results = [];
+        for (const policyId of policyIds as string[]) {
+          const result = await omndiction.forecastCapacity(scenario, policyId, {
+            seed,
+            samples,
+            signal: cancellation.signal
+          });
+          if (result.run.scenario_id !== scenario.scenario_id || result.run.policy_id !== policyId) {
+            throw new Error("Omndiction response does not match the requested capacity scenario and policy");
+          }
+          results.push(result);
+        }
+        const auditPayload = {
+          integration: "omndiction-service-capacity-contract-v1",
+          scenarioId: scenario.scenario_id,
+          scenarioHash: hashJson(scenario),
+          inputWorldVersionId: world.planVersions.at(-1)?.id,
+          seed,
+          samples,
+          policyForecasts: results.map((result) => ({
+            policyId: result.run.policy_id,
+            runId: result.run.run_id,
+            forecastIds: result.run.forecasts.map((forecast) => forecast.forecast_id),
+            scenarioHashes: [...new Set(result.run.forecasts.map((forecast) => forecast.scenario_hash))]
+          }))
+        };
+        repository.appendAuditEvent({
+          id: randomUUID(),
+          caseId,
+          eventType: "computation_recorded",
+          actorSource,
+          payload: auditPayload,
+          createdAt: new Date().toISOString()
+        });
+        const recordedAt = new Date().toISOString();
+        const computationRuns = results.map((result) => ({
+          id: randomUUID(),
+          schemaVersion: 1 as const,
+          createdAt: recordedAt,
+          actorSource,
+          provenance: [
+            `omndiction-scenario:${scenario.scenario_id}`,
+            `omnplanning-version:${world.planVersions.at(-1)?.id ?? "unversioned"}`,
+            ...scenario.evidence_ids.map((evidenceId) => `evidence:${evidenceId}`)
+          ],
+          methodUsed: `omndiction:${result.run.model_id}`,
+          inputSchemaVersions: [1],
+          inputsHash: hashJson({ scenario, policyId: result.run.policy_id, seed, samples }),
+          codeModelVersion: result.run.model_version,
+          randomSeed: seed,
+          outputs: {
+            contractVersion: result.run.contract_version,
+            scenarioId: result.run.scenario_id,
+            scenarioHash: hashJson(scenario),
+            sourceWorldVersionId: world.planVersions.at(-1)?.id,
+            evidenceSnapshotIds: scenario.evidence_ids,
+            policyId: result.run.policy_id,
+            runId: result.run.run_id,
+            forecastIds: result.run.forecasts.map((forecast) => forecast.forecast_id),
+            forecasts: result.run.forecasts,
+            domainOutput: result.run.domain_output,
+            ledgerEntries: result.ledgerEntries
+          },
+          diagnostics: result.run.diagnostics,
+          uncertaintyStatus: "unknown" as const,
+          warnings: [
+            "Calibration remains insufficient-history until comparable forecasts resolve.",
+            "Capacity event probabilities are policy-conditioned outcomes, not route-choice weights."
+          ],
+          disagreementWithOtherMethods: [],
+          computationalBudget: {
+            maxWallClockSeconds: 120,
+            maxIterationsOrSamples: samples,
+            memoryCeilingMb: 512
+          },
+          outcomeStatus: "completed" as const
+        }));
+        const committed = repository.commitWorld(
+          { ...world, computationRuns: [...world.computationRuns, ...computationRuns] },
+          actorSource,
+          "computation",
+          `Attached ${computationRuns.length} Omndiction service-capacity computation runs.`
+        );
+        return {
+          status: 200,
+          body: {
+            caseId,
+            inputWorldVersionId: world.planVersions.at(-1)?.id,
+            attachedWorldVersionId: committed.planVersions.at(-1)?.id,
+            computationRunIds: computationRuns.map((run) => run.id),
+            contractVersion: "1.0",
+            scenarioId: scenario.scenario_id,
+            semantics:
+              "Capacity and deadline forecasts remain separate policy-conditioned outcomes and are not normalized.",
+            results,
+            audit: auditPayload
+          }
+        };
+      } catch (error) {
+        const unavailableError = error instanceof OmndictionUnavailableError;
+        return {
+          status: unavailableError ? 503 : 422,
+          body: {
+            error: {
+              code: unavailableError ? error.code : "omndiction_capacity_contract_failed",
+              message: error instanceof Error ? error.message : "Omndiction capacity integration failed"
             },
             reducedMode: true
           }
