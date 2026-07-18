@@ -24,6 +24,7 @@ const projectTaskSchema = z.object({
   workstream: nonEmpty.describe("Named workstream used to group related tasks."),
   owner: nonEmpty.describe("Person or role responsible for advancing the task."),
   dependencies: z.array(identifier).max(100).default([]).describe("Atomic tasks that must complete first."),
+  dependencyGroups: z.array(z.array(identifier).min(2).max(20)).max(20).default([]).describe("Alternative prerequisite groups; exactly one member must be active on a valid route."),
   activeWhen: z.array(taskConditionSchema).max(20).default([]).describe("AND conditions selecting route-specific work."),
   estimatedHours: z.number().positive().max(10_000).optional().describe("Declared focused hours for an atomic task."),
   deliverable: nonEmpty.optional().describe("Single observable output produced by an atomic task."),
@@ -150,6 +151,11 @@ export const decomposedProjectSchema = z.object({
       if (!target) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "dependencies"], message: `unknown dependency ${dependency}` });
       else if (target.kind !== "atomic") context.addIssue({ code: "custom", path: ["tasks", taskIndex, "dependencies"], message: `dependency ${dependency} must be an atomic task` });
     }
+    for (const [groupIndex, group] of task.dependencyGroups.entries()) for (const dependency of group) {
+      const target = taskById.get(dependency);
+      if (!target) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "dependencyGroups", groupIndex], message: `unknown alternative dependency ${dependency}` });
+      else if (target.kind !== "atomic") context.addIssue({ code: "custom", path: ["tasks", taskIndex, "dependencyGroups", groupIndex], message: `alternative dependency ${dependency} must be an atomic task` });
+    }
     for (const condition of task.activeWhen) {
       const decision = decisionById.get(condition.decisionId);
       if (!decision) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "activeWhen"], message: `unknown decision ${condition.decisionId}` });
@@ -270,11 +276,15 @@ function activeFor(task: DecomposedProject["tasks"][number], selections: Record<
   return task.activeWhen.every((condition) => selections[condition.decisionId] === condition.optionId);
 }
 
+function activeDependencies(task: DecomposedProject["tasks"][number], activeIds: Set<string>): string[] {
+  return [...task.dependencies, ...task.dependencyGroups.flatMap((group) => group.filter((id) => activeIds.has(id)))];
+}
+
 function criticalPath(tasks: DecomposedProject["tasks"], activeIds: Set<string>): { duration: number; path: string[]; cycle: string[] } {
   const active = tasks.filter((task) => task.kind === "atomic" && activeIds.has(task.id));
-  const indegree = new Map(active.map((task) => [task.id, task.dependencies.filter((id) => activeIds.has(id)).length]));
+  const indegree = new Map(active.map((task) => [task.id, activeDependencies(task, activeIds).length]));
   const dependents = new Map<string, string[]>();
-  for (const task of active) for (const dependency of task.dependencies.filter((id) => activeIds.has(id))) {
+  for (const task of active) for (const dependency of activeDependencies(task, activeIds)) {
     dependents.set(dependency, [...(dependents.get(dependency) ?? []), task.id]);
   }
   const ready = active.filter((task) => indegree.get(task.id) === 0).map((task) => task.id).sort();
@@ -286,7 +296,7 @@ function criticalPath(tasks: DecomposedProject["tasks"], activeIds: Set<string>)
     const id = ready.shift()!;
     order.push(id);
     const task = taskById.get(id)!;
-    const candidates = task.dependencies.filter((dependency) => activeIds.has(dependency)).map((dependency) => ({ id: dependency, finish: finish.get(dependency) ?? 0 }));
+    const candidates = activeDependencies(task, activeIds).map((dependency) => ({ id: dependency, finish: finish.get(dependency) ?? 0 }));
     candidates.sort((left, right) => right.finish - left.finish || left.id.localeCompare(right.id));
     if (candidates[0]) predecessor.set(id, candidates[0].id);
     finish.set(id, (candidates[0]?.finish ?? 0) + (task.estimatedHours ?? 0));
@@ -331,6 +341,7 @@ function workBreakdown(project: DecomposedProject): Array<Record<string, unknown
       deliverable: task.deliverable,
       completionEvidence: task.completionEvidence,
       dependencies: task.dependencies,
+      dependencyGroups: task.dependencyGroups,
       accessRequirementIds: task.accessRequirementIds,
       approvalGate: task.approvalGate,
       children: build(task.id)
@@ -347,6 +358,10 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
   for (const task of active) {
     if ((task.estimatedHours ?? 0) > project.atomicHourLimit) reasons.push(`Atomic task ${task.id} exceeds the ${project.atomicHourLimit}-hour decomposition limit.`);
     for (const dependency of task.dependencies) if (!activeIds.has(dependency)) reasons.push(`Active task ${task.id} depends on inactive task ${dependency}.`);
+    for (const group of task.dependencyGroups) {
+      const activeMembers = group.filter((dependency) => activeIds.has(dependency));
+      if (activeMembers.length !== 1) reasons.push(`Task ${task.id} requires exactly one active alternative from [${group.join(", ")}], found ${activeMembers.length}.`);
+    }
   }
   if (active.length < project.minimumAtomicTasks) reasons.push(`Route has ${active.length} atomic tasks; at least ${project.minimumAtomicTasks} are required.`);
   const path = criticalPath(project.tasks, activeIds);

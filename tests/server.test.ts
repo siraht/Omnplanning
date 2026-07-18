@@ -1499,6 +1499,7 @@ describe("API mutation integrity", () => {
       workstream: "delivery",
       owner: "operator",
       dependencies: index ? [`step-${index}`] : [],
+      dependencyGroups: [],
       activeWhen: [],
       estimatedHours: 1,
       deliverable: `artifact ${index + 1}`,
@@ -1526,7 +1527,7 @@ describe("API mutation integrity", () => {
           ]
         }],
         accessRequirements: [],
-        tasks: [{ id: "delivery", label: "Delivery", kind: "summary", workstream: "delivery", owner: "operator", dependencies: [], activeWhen: [], completionEvidence: [], accessRequirementIds: [] }, ...atomicTasks],
+        tasks: [{ id: "delivery", label: "Delivery", kind: "summary", workstream: "delivery", owner: "operator", dependencies: [], dependencyGroups: [], activeWhen: [], completionEvidence: [], accessRequirementIds: [] }, ...atomicTasks],
         decisionRule: { mode: "max_expected_utility", weights: { outcome: 60, cost: 10, time: 10, risk: 10, evidence: 5, reversibility: 5 }, costScale: 100, timeScaleHours: 20 },
         atomicHourLimit: 2, minimumAtomicTasks: 10, maxRouteCombinations: 10
       }]

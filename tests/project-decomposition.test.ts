@@ -14,6 +14,7 @@ function projectFixture() {
     workstream: parentId,
     owner: "project owner",
     dependencies,
+    dependencyGroups: [],
     activeWhen,
     estimatedHours: 2,
     deliverable: `${id} artifact`,
@@ -58,8 +59,8 @@ function projectFixture() {
     ],
     accessRequirements: [{ id: "client-account", label: "Owner approval portal", owner: "client", status: "pending" as const, acquisitionTaskId: "verify-access" }],
     tasks: [
-      { id: "discovery", label: "Discovery", kind: "summary" as const, workstream: "discovery", owner: "project owner", dependencies: [], activeWhen: [], completionEvidence: [], accessRequirementIds: [] },
-      { id: "delivery-work", label: "Delivery", kind: "summary" as const, workstream: "delivery", owner: "project owner", dependencies: [], activeWhen: [], completionEvidence: [], accessRequirementIds: [] },
+      { id: "discovery", label: "Discovery", kind: "summary" as const, workstream: "discovery", owner: "project owner", dependencies: [], dependencyGroups: [], activeWhen: [], completionEvidence: [], accessRequirementIds: [] },
+      { id: "delivery-work", label: "Delivery", kind: "summary" as const, workstream: "delivery", owner: "project owner", dependencies: [], dependencyGroups: [], activeWhen: [], completionEvidence: [], accessRequirementIds: [] },
       atomic("measure", "discovery"),
       atomic("load-check", "discovery", ["measure"]),
       atomic("verify-access", "discovery", ["measure"]),
