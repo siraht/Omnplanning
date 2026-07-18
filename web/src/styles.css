@@ -287,6 +287,44 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .support-register li { display: grid; grid-template-columns: 100px 1fr; gap: .75rem; padding: .55rem 0; border-top: 1px solid var(--rule); font-size: .7rem; }
 .support-register li span { color: var(--signal-dark); font-size: .57rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
 
+.monitoring-layout { display: grid; grid-template-columns: minmax(330px,.72fr) minmax(0,1.28fr); gap: 1.5rem; align-items: start; }
+.monitoring-editor { position: sticky; top: 1rem; }
+.monitoring-editor > p { color: var(--ink-soft); }
+.link-picker { margin: 1rem 0 0; padding: .75rem; border: 1px solid var(--rule-dark); max-height: 180px; overflow: auto; }
+.link-picker legend { padding: 0 .35rem; color: var(--signal-dark); font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.link-picker label { display: flex; gap: .55rem; align-items: flex-start; margin: 0; padding: .45rem 0; border-bottom: 1px solid var(--rule); text-transform: none; letter-spacing: 0; font-size: .69rem; font-weight: 600; line-height: 1.4; }
+.link-picker label:last-child { border-bottom: 0; }
+.link-picker input { width: 16px; height: 16px; margin: .1rem 0 0; flex: 0 0 auto; accent-color: var(--signal-dark); }
+.link-picker p { margin: .25rem 0; color: var(--ink-soft); font-size: .7rem; }
+.monitoring-register > header { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-end; padding-bottom: 1rem; border-bottom: 1px solid var(--ink); }
+.monitoring-register h2 { margin: .35rem 0 0; font-family: var(--display); font-size: clamp(1.8rem,3vw,2.8rem); font-weight: 500; }
+.monitoring-register__actions { display: flex; gap: .6rem; align-items: center; }
+.state-pill--urgent { border-color: var(--signal-dark); color: var(--signal-dark); background: var(--signal-pale); }
+.live-notice { min-height: 1.4em; margin: .55rem 0; color: var(--moss); font-size: .7rem; font-weight: 700; }
+.monitoring-cards { display: grid; gap: .85rem; }
+.monitoring-card { border: 1px solid var(--ink); border-left: 5px solid var(--rule-dark); background: var(--paper-light); padding: 1.25rem; }
+.monitoring-card--overdue, .monitoring-card--triggered { border-left-color: var(--signal-dark); }
+.monitoring-card--cleared { border-left-color: var(--moss); background: var(--moss-light); }
+.monitoring-card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.monitoring-card > header span { color: var(--signal-dark); font-size: .57rem; font-weight: 800; text-transform: uppercase; letter-spacing: .09em; }
+.monitoring-card > header h3 { margin: .3rem 0 0; font-family: var(--display); font-size: 1.45rem; font-weight: 500; }
+.monitoring-card > header em { padding: .3rem .45rem; border: 1px solid var(--rule-dark); font-style: normal; font-size: .57rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.monitoring-card > p { line-height: 1.5; }
+.monitoring-card dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border: 1px solid var(--rule); margin: 1rem 0; }
+.monitoring-card dl div { min-width: 0; padding: .65rem; border-right: 1px solid var(--rule); }
+.monitoring-card dl div:last-child { border-right: 0; }
+.monitoring-card dt { color: var(--ink-soft); font-size: .54rem; text-transform: uppercase; letter-spacing: .07em; }
+.monitoring-card dd { margin: .3rem 0 0; overflow-wrap: anywhere; font-size: .66rem; line-height: 1.4; }
+.monitoring-card__reason { display: grid; gap: .25rem; padding: .75rem; border: 1px solid #b3a983; background: #f3ecd1; color: #514b35; font-size: .7rem; }
+.monitoring-card__reason b { font-size: .55rem; text-transform: uppercase; letter-spacing: .08em; }
+.monitoring-card__controls { margin-top: 1rem; padding-top: .2rem; border-top: 1px solid var(--rule); }
+.monitoring-card__controls .button-row { justify-content: flex-start; flex-wrap: wrap; }
+.monitoring-card > footer { display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1rem; }
+.legacy-conditions { margin-top: 1.5rem; padding: 1rem; border: 1px dashed var(--rule-dark); }
+.legacy-conditions summary { cursor: pointer; font-size: .62rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.legacy-conditions h3 { margin: 1rem 0 .3rem; color: var(--signal-dark); font-size: .58rem; text-transform: uppercase; letter-spacing: .08em; }
+.legacy-conditions li { color: var(--ink-soft); font-size: .7rem; line-height: 1.5; }
+
 .evidence-layout, .forecast-layout, .decision-layout { display: grid; grid-template-columns: minmax(330px,.75fr) minmax(0,1.25fr); gap: 1.5rem; align-items: start; }
 .evidence-form { position: sticky; top: 1rem; }
 .evidence-form .button, .forecast-form .button { margin-top: 1.4rem; }
@@ -447,8 +485,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .review-block { border-right: 0; }
   .review-block--routes { grid-column: auto; }
   .panel--outcome { grid-row: auto; }
-  .evidence-layout, .forecast-layout, .decision-layout, .planner-layout { grid-template-columns: 1fr; }
-  .evidence-form, .forecast-form, .decision-form { position: static; }
+  .evidence-layout, .forecast-layout, .decision-layout, .planner-layout, .monitoring-layout { grid-template-columns: 1fr; }
+  .evidence-form, .forecast-form, .decision-form, .monitoring-editor { position: static; }
   .run-details dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .dependency-view > header { display: grid; }
 }
@@ -499,6 +537,9 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .run-details { padding: .9rem; }
   .run-details dl { grid-template-columns: 1fr; }
   .capacity-classes > div { display: grid; gap: .3rem; }
+  .monitoring-register > header, .monitoring-register__actions { align-items: stretch; flex-direction: column; }
+  .monitoring-card dl { grid-template-columns: 1fr; }
+  .monitoring-card dl div { border-right: 0; border-bottom: 1px solid var(--rule); }
   .version-list li { grid-template-columns: 1fr; }
   .dependency-chain dl { grid-template-columns: 1fr; }
   .dependency-chain dl div { border-right: 0; }
