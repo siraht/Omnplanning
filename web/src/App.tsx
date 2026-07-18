@@ -8,7 +8,9 @@ import type {
   PlanningWorld,
   Question,
   RecentCase,
-  Route
+  Route,
+  RoutePlanningEnvelope,
+  RoutePlanningResult
 } from "./types";
 
 const requiredQuestionIds = [
@@ -361,6 +363,221 @@ function Routes({ world }: { world: PlanningWorld }) {
   ))}</div>;
 }
 
+type RouteWorksheet = {
+  reversibleTask: string;
+  outcomeTask: string;
+  maintenance: string;
+  risk: string;
+  evidence: string;
+  stopLoss: string;
+  testHours: number;
+  outcomeHours: number;
+  maintenanceHours: number;
+  estimatedWeeklyLoad: number;
+  outcomeValue: number;
+  reversibility: number;
+  downside: number;
+};
+
+function initialRouteWorksheet(route: Route): RouteWorksheet {
+  return {
+    reversibleTask: `Run the first reversible test for: ${route.interventionPolicy}`,
+    outcomeTask: `Complete the outcome-producing step for: ${route.interventionPolicy}`,
+    maintenance: `Maintain the result produced by: ${route.interventionPolicy}`,
+    risk: `This route consumes more capacity than expected`,
+    evidence: `Accepted evidence that the reversible test changed the decision`,
+    stopLoss: `Stop this route if it breaches a confirmed hard constraint twice`,
+    testHours: 6,
+    outcomeHours: 8,
+    maintenanceHours: 4,
+    estimatedWeeklyLoad: 10,
+    outcomeValue: 60,
+    reversibility: 60,
+    downside: 10
+  };
+}
+
+export function RoutePlanner({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
+  const previous = [...(world.computationRuns ?? [])]
+    .reverse()
+    .find((run) => run.methodUsed === "omnplanning:backwards_route_planner")?.outputs.routePlanning;
+  const horizonDays = world.case.horizon.startsAt && world.case.horizon.endsAt
+    ? Math.ceil((new Date(world.case.horizon.endsAt).getTime() - new Date(world.case.horizon.startsAt).getTime()) / 86_400_000)
+    : 42;
+  const [periods, setPeriods] = useState(Math.max(2, Math.min(52, Math.ceil(horizonDays / 7))));
+  const [weeklyCapacity, setWeeklyCapacity] = useState(10);
+  const [unavailableWeeks, setUnavailableWeeks] = useState("");
+  const [outcomeWeight, setOutcomeWeight] = useState(60);
+  const [reversibilityWeight, setReversibilityWeight] = useState(40);
+  const [riskAversion, setRiskAversion] = useState(0.2);
+  const [decisionRule, setDecisionRule] = useState<"max_net_utility" | "minimax_regret" | "maximin">("max_net_utility");
+  const [worksheets, setWorksheets] = useState<Record<string, RouteWorksheet>>(() =>
+    Object.fromEntries(world.routes.map((route) => [route.id, initialRouteWorksheet(route)]))
+  );
+  const [confirmed, setConfirmed] = useState(false);
+  const [result, setResult] = useState<RoutePlanningResult | undefined>(previous);
+  const [previewPayload, setPreviewPayload] = useState<Record<string, unknown>>();
+  const [busy, setBusy] = useState<"preview" | "approve" | "">("");
+  const [error, setError] = useState("");
+
+  function update(routeId: string, field: keyof RouteWorksheet, value: string | number) {
+    setWorksheets({ ...worksheets, [routeId]: { ...worksheets[routeId], [field]: value } });
+  }
+
+  function buildPayload() {
+    const calendar = Object.fromEntries(
+      unavailableWeeks
+        .split(",")
+        .map((value) => Number(value.trim()))
+        .filter((value) => Number.isInteger(value) && value >= 1 && value <= periods)
+        .map((period) => [String(period), 0])
+    );
+    const range = (weight: number): [number, number] => [Math.max(0, weight / 100 - 0.3), Math.min(1, weight / 100 + 0.3)];
+    return {
+      periods,
+      periodLabel: "week",
+      resources: [{ id: "focus-hours", label: "Available focus hours", capacityPerPeriod: weeklyCapacity, capacityByPeriod: calendar }],
+      preferences: {
+        confirmed: true,
+        decisionRule,
+        terms: [
+          { id: "outcome_value", label: "Outcome value", weight: outcomeWeight / 100, weightRange: range(outcomeWeight), unit: "utility points", defaulted: false },
+          { id: "reversibility", label: "Reversibility", weight: reversibilityWeight / 100, weightRange: range(reversibilityWeight), unit: "utility points", defaulted: false }
+        ],
+        riskAversion,
+        robustnessThresholds: { moderate: 45, strong: 70 }
+      },
+      states: [{ id: "expected", label: "Expected operating conditions" }, { id: "stress", label: "Declared stress conditions" }],
+      softConstraints: [{
+        id: "preferred_weekly_load",
+        label: "Preferred weekly load",
+        operator: "lte",
+        threshold: weeklyCapacity,
+        unit: "hours per week",
+        penaltyPerUnit: 2,
+        provenance: ["user-confirmed route worksheet"]
+      }],
+      routes: world.routes.map((route) => {
+        const draft = worksheets[route.id];
+        const id = (kind: string) => `${kind}:${route.id}`;
+        return {
+          routeId: route.id,
+          milestones: [
+            { id: id("milestone-evidence"), label: `Decision evidence for ${route.interventionPolicy}`, successEvidence: draft.evidence },
+            { id: id("milestone-outcome"), label: `Resolve ${route.interventionPolicy}`, duePeriod: periods, successEvidence: world.outcome.resolutionRule }
+          ],
+          workItems: [
+            {
+              id: id("task-test"), kind: "task", label: draft.reversibleTask,
+              milestoneId: id("milestone-evidence"), dependencies: [], durationPeriods: 1,
+              resourceRequirements: { "focus-hours": draft.testHours },
+              riskIds: [id("risk")], evidenceIds: [id("evidence")], maintenanceIds: [id("maintenance")], stopLossIds: [id("stop-loss")]
+            },
+            {
+              id: id("task-outcome"), kind: "task", label: draft.outcomeTask,
+              milestoneId: id("milestone-outcome"), dependencies: [id("task-test")], durationPeriods: 1,
+              resourceRequirements: { "focus-hours": draft.outcomeHours },
+              riskIds: [id("risk")], evidenceIds: [id("evidence")], maintenanceIds: [id("maintenance")], stopLossIds: [id("stop-loss")]
+            },
+            {
+              id: id("maintenance"), kind: "maintenance", label: draft.maintenance,
+              milestoneId: id("milestone-outcome"), dependencies: [id("task-outcome")], durationPeriods: 1,
+              resourceRequirements: { "focus-hours": draft.maintenanceHours }
+            }
+          ],
+          risks: [{ id: id("risk"), label: draft.risk, threatenedWorkItemIds: [id("task-test"), id("task-outcome")], mitigation: "Reduce scope or choose the alternate route before breaching the stop-loss." }],
+          evidenceNeeds: [{ id: id("evidence"), label: draft.evidence, supportedWorkItemIds: [id("task-test"), id("task-outcome")], resolutionRule: world.outcome.resolutionRule }],
+          stopLosses: [{ id: id("stop-loss"), label: `Stop-loss for ${route.interventionPolicy}`, trigger: draft.stopLoss, affectedWorkItemIds: [id("task-test"), id("task-outcome")] }],
+          utilityTermScores: { outcome_value: draft.outcomeValue, reversibility: draft.reversibility },
+          stateTermScores: {
+            expected: { outcome_value: draft.outcomeValue, reversibility: draft.reversibility },
+            stress: { outcome_value: Math.max(0, draft.outcomeValue - 15), reversibility: Math.max(0, draft.reversibility - 10) }
+          },
+          downsideExposure: draft.downside,
+          reversibilityLoss: Math.max(0, 10 - draft.reversibility / 10),
+          softConstraintValues: { preferred_weekly_load: draft.estimatedWeeklyLoad }
+        };
+      })
+    };
+  }
+
+  async function preview(event: FormEvent) {
+    event.preventDefault();
+    if (!confirmed) { setError("Confirm that you reviewed the route details, scores, and capacity assumptions."); return; }
+    if (outcomeWeight + reversibilityWeight <= 0) { setError("At least one decision weight must be positive."); return; }
+    const routePlanning = buildPayload();
+    setBusy("preview"); setError("");
+    try {
+      const envelope = await post<RoutePlanningEnvelope>("/api/routes/plan", { caseId: world.case.id, routePlanning, approve: false });
+      setResult(envelope.routePlanning);
+      setPreviewPayload(routePlanning);
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
+  }
+
+  async function approve() {
+    if (!previewPayload) return;
+    setBusy("approve"); setError("");
+    try {
+      const envelope = await post<RoutePlanningEnvelope>("/api/routes/plan", {
+        caseId: world.case.id,
+        routePlanning: previewPayload,
+        approve: true
+      });
+      setResult(envelope.routePlanning);
+      setPreviewPayload(undefined);
+      await refresh();
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
+  }
+
+  const routeLabel = (routeId?: string) => world.routes.find((route) => route.id === routeId)?.interventionPolicy ?? "No feasible route";
+  return (
+    <div className="planner-layout">
+      <form className="panel planner-form" onSubmit={preview}>
+        <div className="panel__label">Constraint-first worksheet</div>
+        <h2>Build backwards from the outcome</h2>
+        <p>Review every proposed task and score. This worksheet creates a preview; nothing changes until you approve that exact preview.</p>
+        {world.routes.length < 2 && <p className="inline-error" role="alert">Add at least two distinct routes through the interview before comparing a plan.</p>}
+        <div className="planner-controls">
+          <label>Planning weeks<input type="number" min="2" max="52" value={periods} onChange={(event) => setPeriods(Number(event.target.value))} /></label>
+          <label>Focus hours / week<input type="number" min="1" value={weeklyCapacity} onChange={(event) => setWeeklyCapacity(Number(event.target.value))} /></label>
+          <label>Unavailable weeks<input value={unavailableWeeks} onChange={(event) => setUnavailableWeeks(event.target.value)} placeholder="3, 7" /><span className="field-hint">Comma-separated week numbers become zero-capacity calendar periods.</span></label>
+          <label>Decision rule<select value={decisionRule} onChange={(event) => setDecisionRule(event.target.value as typeof decisionRule)}><option value="max_net_utility">Max net utility</option><option value="minimax_regret">Minimize maximum regret</option><option value="maximin">Maximize worst-state utility</option></select></label>
+          <label>Outcome-value weight<input type="number" min="0" max="100" value={outcomeWeight} onChange={(event) => setOutcomeWeight(Number(event.target.value))} /></label>
+          <label>Reversibility weight<input type="number" min="0" max="100" value={reversibilityWeight} onChange={(event) => setReversibilityWeight(Number(event.target.value))} /></label>
+          <label>Downside multiplier<input type="number" min="0" max="5" step="0.1" value={riskAversion} onChange={(event) => setRiskAversion(Number(event.target.value))} /></label>
+        </div>
+        <p className="field-hint">Weights are normalized. Sensitivity checks vary each by ±30 percentage points and report when the preferred route reverses.</p>
+        <div className="route-worksheets">{world.routes.map((route, index) => {
+          const draft = worksheets[route.id];
+          return <details key={route.id} open={index === 0}><summary>Route {String.fromCharCode(65 + index)} · {route.interventionPolicy}</summary><div className="worksheet-grid">
+            <label>First reversible task<input value={draft.reversibleTask} onChange={(event) => update(route.id, "reversibleTask", event.target.value)} required /></label>
+            <label>Outcome-producing task<input value={draft.outcomeTask} onChange={(event) => update(route.id, "outcomeTask", event.target.value)} required /></label>
+            <label>Maintenance work<input value={draft.maintenance} onChange={(event) => update(route.id, "maintenance", event.target.value)} required /></label>
+            <label>Primary risk<input value={draft.risk} onChange={(event) => update(route.id, "risk", event.target.value)} required /></label>
+            <label>Evidence required<input value={draft.evidence} onChange={(event) => update(route.id, "evidence", event.target.value)} required /></label>
+            <label>Stop-loss trigger<input value={draft.stopLoss} onChange={(event) => update(route.id, "stopLoss", event.target.value)} required /></label>
+            <label>Test hours<input type="number" min="0.1" step="0.1" value={draft.testHours} onChange={(event) => update(route.id, "testHours", Number(event.target.value))} /></label>
+            <label>Outcome-step hours<input type="number" min="0.1" step="0.1" value={draft.outcomeHours} onChange={(event) => update(route.id, "outcomeHours", Number(event.target.value))} /></label>
+            <label>Maintenance hours<input type="number" min="0.1" step="0.1" value={draft.maintenanceHours} onChange={(event) => update(route.id, "maintenanceHours", Number(event.target.value))} /></label>
+            <label>Estimated weekly load<input type="number" min="0" value={draft.estimatedWeeklyLoad} onChange={(event) => update(route.id, "estimatedWeeklyLoad", Number(event.target.value))} /></label>
+            <label>Outcome-value score<input type="number" min="0" max="100" value={draft.outcomeValue} onChange={(event) => update(route.id, "outcomeValue", Number(event.target.value))} /></label>
+            <label>Reversibility score<input type="number" min="0" max="100" value={draft.reversibility} onChange={(event) => update(route.id, "reversibility", Number(event.target.value))} /></label>
+            <label>Downside exposure<input type="number" min="0" value={draft.downside} onChange={(event) => update(route.id, "downside", Number(event.target.value))} /></label>
+          </div></details>;
+        })}</div>
+        <label className="confirmation-check"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span>I reviewed these planning assumptions and want a deterministic preview.</span></label>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        <button className="button button--primary" disabled={busy !== "" || world.routes.length < 2}>{busy === "preview" ? "Building backwards…" : "Preview route plan"}</button>
+      </form>
+      <section className="planner-results" aria-live="polite">{!result ? <div className="empty-state empty-state--tall"><b>No route plan preview yet.</b><span>Confirm the worksheet to test calendars, dependencies, hard feasibility, soft tradeoffs, regret, and robustness.</span></div> : <>
+        <article className="planner-verdict"><div><span>{result.comparison.recommendationStatus.replaceAll("_", " ")}</span><em>{result.comparison.decisionRule.replaceAll("_", " ")}</em></div><h2>{routeLabel(result.comparison.recommendedRouteId)}</h2><p>{result.semantics}</p>{result.comparison.recommendationStatus === "preference_sensitive" && <p className="semantic-note">The recommendation reverses inside the declared weight ranges. Inspect the alternatives before committing.</p>}</article>
+        <div className="plan-comparison">{result.plans.map((plan) => <article key={plan.routeId} className={`plan-card plan-card--${plan.feasibility}`}><header><span>{plan.feasibility}</span><b>{routeLabel(plan.routeId)}</b></header><div className="measure-row"><div><span>Net utility</span><strong>{plan.measures.net_utility.value.toFixed(1)}</strong></div><div><span>Regret</span><strong>{plan.measures.regret.value.toFixed(1)}</strong></div><div><span>Worst state</span><strong>{plan.measures.robust_utility.value.toFixed(1)}</strong></div></div><ol className="schedule-list">{plan.schedule.scheduledTasks.map((task) => <li key={task.taskId}><span>W{task.startPeriod}{task.endPeriod !== task.startPeriod ? `–${task.endPeriod}` : ""}</span>{plan.nodes.find((node) => node.id === task.taskId)?.label ?? task.taskId}</li>)}</ol>{plan.hardConstraintFailures.length > 0 && <ul className="constraint-failures">{plan.hardConstraintFailures.map((failure) => <li key={failure}>{failure}</li>)}</ul>}<details><summary>Measure semantics</summary>{Object.values(plan.measures).map((item) => <p key={item.kind}><b>{item.kind.replaceAll("_", " ")}:</b> {item.value.toFixed(2)} {item.unit} · {item.direction}. {item.semantics}</p>)}</details></article>)}</div>
+        {previewPayload && <div className="approval-bar"><div><b>Preview only</b><span>Approve this exact request hash {result.requestHash.slice(0, 12)}… as a new restorable plan version.</span></div><button className="button button--primary" onClick={approve} disabled={busy !== ""}>{busy === "approve" ? "Committing…" : "Approve route plan"}</button></div>}
+      </>}</section>
+    </div>
+  );
+}
+
 function Execution({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
   const [rationales, setRationales] = useState<Record<string, string>>({});
   const [evidenceIds, setEvidenceIds] = useState<Record<string, string>>({});
@@ -519,8 +736,8 @@ function History({ world, onRestored }: { world: PlanningWorld; onRestored: () =
 
 function Workspace({ world, proposals, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void>; onNew: () => void }) {
   const [tab, setTab] = useState("overview");
-  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Runway"], ["history", "History"]];
-  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "execution" && <Execution world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastView world={world} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
+  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Runway"], ["history", "History"]];
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <Execution world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastView world={world} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
 }
 
 export function App() {

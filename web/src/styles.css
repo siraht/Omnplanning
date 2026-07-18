@@ -200,6 +200,47 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .route-card details { border-top: 1px solid var(--rule); padding-top: 1rem; margin-top: 1.5rem; }
 .route-card summary { cursor: pointer; font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
 
+.planner-layout { display: grid; grid-template-columns: minmax(400px,.9fr) minmax(0,1.1fr); gap: 1.5rem; align-items: start; }
+.planner-form { padding: clamp(1.4rem,2.5vw,2.2rem); }
+.planner-form > h2 { margin-bottom: .6rem; }
+.planner-form > p { color: var(--ink-soft); }
+.planner-controls, .worksheet-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 .75rem; }
+.planner-controls label:nth-child(3) { grid-column: 1 / -1; }
+.planner-controls label span { display: block; margin-top: .35rem; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.route-worksheets { margin: 1.5rem 0; border-top: 1px solid var(--ink); }
+.route-worksheets details { border-bottom: 1px solid var(--rule-dark); }
+.route-worksheets summary { cursor: pointer; padding: 1rem .2rem; font-family: var(--display); font-size: 1.05rem; font-weight: 600; }
+.route-worksheets details[open] summary { color: var(--signal-dark); }
+.worksheet-grid { padding: 0 .2rem 1.2rem; }
+.worksheet-grid label:nth-child(-n+6) { grid-column: 1 / -1; }
+.confirmation-check { display: flex; align-items: flex-start; gap: .75rem; text-transform: none; letter-spacing: 0; font-size: .76rem; line-height: 1.45; }
+.confirmation-check input { width: 18px; height: 18px; flex: 0 0 auto; margin: .05rem 0 0; accent-color: var(--signal-dark); }
+.planner-form > .button { margin-top: 1rem; width: 100%; }
+.planner-results { display: grid; gap: 1rem; }
+.planner-verdict { border: 1px solid var(--ink); padding: clamp(1.4rem,3vw,2.4rem); background: var(--ink); color: var(--paper-light); }
+.planner-verdict > div { display: flex; justify-content: space-between; gap: .8rem; }
+.planner-verdict > div span, .planner-verdict > div em { font-style: normal; text-transform: uppercase; letter-spacing: .09em; font-size: .6rem; color: #f5a18b; }
+.planner-verdict h2 { font-family: var(--display); font-size: clamp(2rem,4vw,3.5rem); font-weight: 500; letter-spacing: -.04em; margin: 1rem 0 .5rem; }
+.planner-verdict > p:not(.semantic-note) { color: #d5d6ce; line-height: 1.5; font-size: .78rem; }
+.plan-comparison { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.plan-card { border: 1px solid var(--ink); padding: 1.4rem; background: var(--paper-light); }
+.plan-card--infeasible { border-color: var(--signal-dark); background: #f6e4dd; }
+.plan-card > header { display: flex; flex-direction: column; gap: .4rem; padding-bottom: .8rem; border-bottom: 1px solid var(--rule); }
+.plan-card > header span { text-transform: uppercase; letter-spacing: .09em; font-size: .58rem; color: var(--signal-dark); font-weight: 800; }
+.plan-card > header b { font-family: var(--display); font-size: 1.2rem; font-weight: 600; }
+.measure-row { display: grid; grid-template-columns: repeat(3,1fr); border: 1px solid var(--rule); margin: 1rem 0; }
+.measure-row div { padding: .7rem; border-right: 1px solid var(--rule); }
+.measure-row div:last-child { border-right: 0; }
+.measure-row span { display: block; min-height: 2.3em; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; font-size: .54rem; }
+.measure-row strong { display: block; font-family: var(--display); font-size: 1.35rem; margin-top: .25rem; }
+.schedule-list { list-style: none; padding: 0; margin: 1rem 0; }
+.schedule-list li { border-top: 1px solid var(--rule); padding: .7rem 0; font-size: .75rem; line-height: 1.4; }
+.schedule-list li span { display: inline-block; min-width: 48px; color: var(--signal-dark); font-size: .62rem; font-weight: 800; }
+.constraint-failures { color: #7f291c; font-size: .72rem; line-height: 1.5; }
+.plan-card details { margin-top: 1rem; border-top: 1px solid var(--rule); padding-top: .8rem; }
+.plan-card details summary { cursor: pointer; text-transform: uppercase; letter-spacing: .07em; font-size: .62rem; font-weight: 800; }
+.plan-card details p { color: var(--ink-soft); font-size: .7rem; line-height: 1.5; }
+
 .execution-view > header, .review-queue > header, .history-view > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; border-bottom: 1px solid var(--ink); }
 .state-pill { padding: .5rem .7rem; border: 1px solid var(--rule-dark); font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; }
 .task-lane { margin: 2rem 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
@@ -284,7 +325,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .review-block { border-right: 0; }
   .review-block--routes { grid-column: auto; }
   .panel--outcome { grid-row: auto; }
-  .evidence-layout, .forecast-layout, .decision-layout { grid-template-columns: 1fr; }
+  .evidence-layout, .forecast-layout, .decision-layout, .planner-layout { grid-template-columns: 1fr; }
   .evidence-form, .forecast-form, .decision-form { position: static; }
 }
 
@@ -312,7 +353,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .workspace-heading h1 { font-size: 2.55rem; }
   .workspace-tabs { margin-top: 2rem; display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; border-bottom: 0; }
   .workspace-tabs button { padding: .85rem .45rem; white-space: normal; border-bottom: 1px solid var(--rule); min-height: 52px; }
-  .split-list, .route-card__columns, .task-lane, .number-grid { grid-template-columns: 1fr; }
+  .split-list, .route-card__columns, .task-lane, .number-grid, .planner-controls, .worksheet-grid, .plan-comparison { grid-template-columns: 1fr; }
+  .planner-controls label:nth-child(3), .worksheet-grid label:nth-child(-n+6) { grid-column: auto; }
   .semantic-ledger { grid-template-columns: 1fr; }
   .semantic-ledger div { border-right: 0; border-bottom: 1px solid var(--rule); }
   .semantic-ledger div:last-child { border-bottom: 0; }

@@ -123,6 +123,55 @@ export type PlanningWorld = {
   reinterviewQueue: Array<{ id: string; question: string; reason: string; urgency: string }>;
   monitoring: { tripwires: string[]; stopLosses: string[]; reinterviewCadence: string };
   planVersions: PlanVersion[];
+  computationRuns?: Array<{
+    id: string;
+    methodUsed: string;
+    outputs: { routePlanning?: RoutePlanningResult; [key: string]: unknown };
+  }>;
+};
+
+export type RoutePlanningResult = {
+  contractVersion: "1.0";
+  requestHash: string;
+  semantics: string;
+  preferenceContract: {
+    confirmed: true;
+    terms: Array<{ id: string; label: string; normalizedWeight: number; unit: string; defaulted: boolean }>;
+    riskAversion: number;
+  };
+  plans: Array<{
+    routeId: string;
+    feasibility: "feasible" | "infeasible";
+    schedule: {
+      schedulingDirection: "forward" | "backward";
+      scheduledTasks: Array<{ taskId: string; startPeriod: number; endPeriod: number; durationPeriods: number }>;
+      unscheduledTasks: Array<{ taskId: string; reason: string }>;
+      diagnostics: string[];
+    };
+    nodes: Array<{ id: string; kind: string; label: string; duePeriod?: number }>;
+    hardConstraintFailures: string[];
+    softConstraintResults: Array<{ constraintId: string; value: number; threshold: number; unit: string; violation: number; penalty: number }>;
+    measures: Record<string, { kind: string; value: number; unit: string; direction: string; semantics: string }>;
+    robustness: string;
+  }>;
+  comparison: {
+    decisionRule: string;
+    recommendedRouteId?: string;
+    recommendationStatus: "stable" | "preference_sensitive" | "no_feasible_route";
+    feasibleRouteIds: string[];
+    sensitivityWinners: string[];
+    reversalConditions: Array<{ weights: Record<string, number>; winner: string }>;
+  };
+  diagnostics: string[];
+};
+
+export type RoutePlanningEnvelope = {
+  caseId: string;
+  committed: boolean;
+  proposedChangesRequireApproval: true;
+  versionId?: string;
+  routePlanning: RoutePlanningResult;
+  world?: PlanningWorld;
 };
 
 export type CompilePreview = {
