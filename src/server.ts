@@ -7,6 +7,12 @@ import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient, type EngineResponse } from "./engine/client.js";
 import { dossierMarkdown, flatTaskList } from "./export/exporters.js";
 import {
+  operatingGraphMermaid,
+  operatingGuideMarkdown,
+  operatingTasksCsv,
+  operatingTimelineCsv
+} from "./export/operatingGuideExports.js";
+import {
   IdempotencyConflictError,
   PlanningRepository,
   type StoredIdempotentResponse
@@ -33,6 +39,7 @@ import {
 import { previewEvidenceIngestion } from "./evidence/ingestion.js";
 import { solveExecutionPlan } from "./planning/solver.js";
 import { applyRoutePlanningResult, planRoutes } from "./planning/routePlanner.js";
+import { buildOperatingGuide, OperatingGuideUnavailableError } from "./planning/operatingGuide.js";
 import { transitionTask } from "./execution/tasks.js";
 import { recordApprovedDecision } from "./decisions/journal.js";
 import { OmndictionClient, OmndictionUnavailableError, type OmndictionGateway } from "./omndiction/client.js";
@@ -1725,6 +1732,51 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     if (!world) response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
     else response.type("text/markdown").send(dossierMarkdown(world));
   });
+
+  app.get("/api/cases/:id/operating-guide", (request, response) => {
+    const world = repository.getWorld(request.params.id);
+    if (!world) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    try {
+      response.json(buildOperatingGuide(world));
+    } catch (error) {
+      if (error instanceof OperatingGuideUnavailableError) {
+        response.status(409).json({ error: { code: error.code, message: error.message } });
+        return;
+      }
+      throw error;
+    }
+  });
+
+  const operatingExport = (
+    extension: string,
+    contentType: string,
+    render: (guide: ReturnType<typeof buildOperatingGuide>) => string
+  ) => (request: Request, response: Response) => {
+    const world = repository.getWorld(String(request.params.id));
+    if (!world) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    try {
+      const guide = buildOperatingGuide(world);
+      response.setHeader("content-disposition", `attachment; filename="omnplanning-${world.case.id}-${extension}"`);
+      response.type(contentType).send(render(guide));
+    } catch (error) {
+      if (error instanceof OperatingGuideUnavailableError) {
+        response.status(409).json({ error: { code: error.code, message: error.message } });
+        return;
+      }
+      throw error;
+    }
+  };
+
+  app.get("/api/cases/:id/exports/operating-guide.md", operatingExport("operating-guide.md", "text/markdown", operatingGuideMarkdown));
+  app.get("/api/cases/:id/exports/tasks.csv", operatingExport("tasks.csv", "text/csv", operatingTasksCsv));
+  app.get("/api/cases/:id/exports/timeline.csv", operatingExport("timeline.csv", "text/csv", operatingTimelineCsv));
+  app.get("/api/cases/:id/exports/graph.mmd", operatingExport("graph.mmd", "text/plain", operatingGraphMermaid));
 
   app.get("/api/cases/:id/dashboard", (request, response) => {
     const world = repository.getWorld(request.params.id);

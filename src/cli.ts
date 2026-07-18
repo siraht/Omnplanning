@@ -3,9 +3,16 @@ import { CURRENT_SCHEMA_VERSION } from "./domain/schema.js";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient } from "./engine/client.js";
 import { dossierMarkdown, taskListCsv } from "./export/exporters.js";
+import {
+  operatingGraphMermaid,
+  operatingGuideMarkdown,
+  operatingTasksCsv,
+  operatingTimelineCsv
+} from "./export/operatingGuideExports.js";
 import { buildSampleWorld } from "./fixtures/sampleWorld.js";
 import { PlanningRepository } from "./storage/repository.js";
 import { seedWorldFromTemplate, type TemplateId } from "./templates/templates.js";
+import { buildOperatingGuide } from "./planning/operatingGuide.js";
 
 const program = new Command();
 
@@ -85,18 +92,30 @@ program
 
 program
   .command("export")
-  .description("Export a case as json, markdown, or task csv.")
+  .description("Export a case or its approved operating guide.")
   .requiredOption("--case <id>", "case id")
-  .option("--format <format>", "json | markdown | tasks-csv", "json")
+  .option(
+    "--format <format>",
+    "json | markdown | tasks-csv | operating-guide | operating-tasks-csv | operating-timeline-csv | operating-graph",
+    "json"
+  )
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
   .action((options: { case: string; format: string; db: string }) => {
     const repo = new PlanningRepository(options.db);
     try {
       const world = repo.getWorld(options.case);
       if (!world) throw new Error(`case not found: ${options.case}`);
-      if (options.format === "markdown") process.stdout.write(dossierMarkdown(world));
+      if (options.format === "json") process.stdout.write(repo.exportWorld(options.case) + "\n");
+      else if (options.format === "markdown") process.stdout.write(dossierMarkdown(world));
       else if (options.format === "tasks-csv") process.stdout.write(taskListCsv(world) + "\n");
-      else process.stdout.write(repo.exportWorld(options.case) + "\n");
+      else {
+        const guide = buildOperatingGuide(world);
+        if (options.format === "operating-guide") process.stdout.write(operatingGuideMarkdown(guide));
+        else if (options.format === "operating-tasks-csv") process.stdout.write(operatingTasksCsv(guide));
+        else if (options.format === "operating-timeline-csv") process.stdout.write(operatingTimelineCsv(guide));
+        else if (options.format === "operating-graph") process.stdout.write(operatingGraphMermaid(guide));
+        else throw new Error(`unsupported export format: ${options.format}`);
+      }
     } finally {
       repo.close();
     }

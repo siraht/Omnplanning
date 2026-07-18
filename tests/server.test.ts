@@ -16,6 +16,7 @@ import type {
 } from "../src/omndiction/contracts.js";
 import type { OmndictionGateway } from "../src/omndiction/client.js";
 import { hashJson } from "../src/domain/validation.js";
+import { buildRoutePlanFixture } from "./helpers/routePlanFixture.js";
 
 class FakeEngine implements EngineGateway {
   async ping() {
@@ -1049,6 +1050,40 @@ describe("API mutation integrity", () => {
     for (const route of committed.routes) {
       expect(hashJson(route.outcomeProbabilityAssessment)).toBe(beforeHashes[route.id]);
     }
+  });
+
+  it("serves approved operating-guide and interoperable export contracts", async () => {
+    const fixture = buildRoutePlanFixture();
+    repository.saveNewWorld(fixture.world);
+    const caseId = fixture.world.case.id;
+
+    const guideResponse = await fetch(`${baseUrl}/api/cases/${caseId}/operating-guide`);
+    expect(guideResponse.status).toBe(200);
+    const guide = await guideResponse.json() as { source: { requestHash: string }; semantics: string; routes: unknown[] };
+    expect(guide.source.requestHash).toBe(fixture.result.requestHash);
+    expect(guide.semantics).toContain("no inferred outcome probabilities");
+    expect(guide.routes).toHaveLength(2);
+
+    for (const [path, type, marker] of [
+      ["operating-guide.md", "text/markdown", "# Operating guide"],
+      ["tasks.csv", "text/csv", '"source_request_hash"'],
+      ["timeline.csv", "text/csv", '"record_type"'],
+      ["graph.mmd", "text/plain", "flowchart LR"]
+    ]) {
+      const response = await fetch(`${baseUrl}/api/cases/${caseId}/exports/${path}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain(type);
+      expect(response.headers.get("content-disposition")).toContain("attachment");
+      expect(await response.text()).toContain(marker);
+    }
+  });
+
+  it("explains that operating exports require an approved route plan", async () => {
+    const created = await post("/api/cases", "empty-operating-guide", { goal: "Create a route plan first" });
+    const { caseId } = await created.json() as { caseId: string };
+    const response = await fetch(`${baseUrl}/api/cases/${caseId}/operating-guide`);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: "approved_route_plan_required" } });
   });
 
   it("versions task transitions and refuses evidence-free completion", async () => {
