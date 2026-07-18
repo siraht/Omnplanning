@@ -2252,7 +2252,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     if (!response.destroyed) response.end(`event: done\ndata: ${JSON.stringify({ interviewId: session.id, status: session.status })}\n\n`);
   });
   app.get("/api/compute/:id/stream", (_request, response) => {
-    response.status(501).json(unavailable("computation_stream", "Omnplanning M2").body);
+    response.status(501).json(unavailable("computation_stream", "Phase 3+ durable compute jobs").body);
   });
   app.post("/api/interview/:id/cancel", (request, response) => {
     void executeMutation(request, response, "POST:/api/interview/:id/cancel", (actorSource) => {
@@ -2271,7 +2271,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   });
   app.post("/api/compute/:id/cancel", (request, response) => {
     void executeMutation(request, response, "POST:/api/compute/:id/cancel", () =>
-      unavailable("computation_cancellation", "Omnplanning M2")
+      unavailable("computation_cancellation", "Phase 3+ durable compute jobs")
     );
   });
 

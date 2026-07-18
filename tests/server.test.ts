@@ -286,6 +286,28 @@ describe("API mutation integrity", () => {
     expect(await response.json()).toMatchObject({ error: { code: "mutation_metadata_required" } });
   });
 
+  it("keeps durable compute job streaming and cancellation explicitly unavailable", async () => {
+    const stream = await fetch(`${baseUrl}/api/compute/not-a-job/stream`);
+    expect(stream.status).toBe(501);
+    expect(await stream.json()).toMatchObject({
+      error: {
+        code: "capability_unavailable",
+        capability: "computation_stream",
+        plannedMilestone: "Phase 3+ durable compute jobs"
+      }
+    });
+
+    const cancellation = await post("/api/compute/not-a-job/cancel", "cancel-unavailable-job", {});
+    expect(cancellation.status).toBe(501);
+    expect(await cancellation.json()).toMatchObject({
+      error: {
+        code: "capability_unavailable",
+        capability: "computation_cancellation",
+        plannedMilestone: "Phase 3+ durable compute jobs"
+      }
+    });
+  });
+
   it("returns saved case and interview state for browser resume", async () => {
     const created = await post("/api/cases", "resume-case", { goal: "Build a durable consulting practice" });
     const { caseId } = (await created.json()) as { caseId: string };
