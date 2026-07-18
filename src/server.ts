@@ -33,6 +33,7 @@ import { OmndictionClient, OmndictionUnavailableError, type OmndictionGateway } 
 import {
   compileFinancialRunwayScenario,
   compileServiceCapacityScenario,
+  forecastSummarySchema,
   referencePolicyId
 } from "./omndiction/contracts.js";
 
@@ -524,6 +525,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             contractVersion: result.run.contract_version,
             scenarioId: result.run.scenario_id,
             scenarioHash: hashJson(scenario),
+            scenario,
             sourceWorldVersionId: world.planVersions.at(-1)?.id,
             evidenceSnapshotIds: scenario.evidence_ids,
             policyId: result.run.policy_id,
@@ -693,6 +695,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             contractVersion: result.run.contract_version,
             scenarioId: result.run.scenario_id,
             scenarioHash: hashJson(scenario),
+            scenario,
             sourceWorldVersionId: world.planVersions.at(-1)?.id,
             evidenceSnapshotIds: scenario.evidence_ids,
             policyId: result.run.policy_id,
@@ -750,6 +753,271 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           }
         };
       }
+    });
+  });
+  app.post("/api/forecasts/:forecastId/resolve", (request, response) => {
+    const cancellation = new AbortController();
+    response.once("close", () => {
+      if (!response.writableEnded) cancellation.abort();
+    });
+    void executeMutation(request, response, "POST:/api/forecasts/:forecastId/resolve", async (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const forecastId = request.params.forecastId;
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      const alreadyResolved = world.computationRuns.find(
+        (run) => run.methodUsed === "omndiction:forecast_resolution" && run.outputs.forecastId === forecastId
+      );
+      if (alreadyResolved) {
+        return {
+          status: 409,
+          body: {
+            error: {
+              code: "forecast_already_resolved",
+              message: `forecast is already resolved by computation ${alreadyResolved.id}`
+            }
+          }
+        };
+      }
+      let sourceRun: typeof world.computationRuns[number] | undefined;
+      let forecast: ReturnType<typeof forecastSummarySchema.parse> | undefined;
+      for (const run of world.computationRuns) {
+        if (!Array.isArray(run.outputs.forecasts)) continue;
+        for (const candidate of run.outputs.forecasts) {
+          const parsed = forecastSummarySchema.safeParse(candidate);
+          if (parsed.success && parsed.data.forecast_id === forecastId) {
+            sourceRun = run;
+            forecast = parsed.data;
+            break;
+          }
+        }
+        if (forecast) break;
+      }
+      if (!sourceRun || !forecast) {
+        return {
+          status: 404,
+          body: { error: { code: "forecast_not_found", message: "forecast is not attached to this planning case" } }
+        };
+      }
+      const scenario = sourceRun.outputs.scenario;
+      if (!scenario || typeof scenario !== "object" || Array.isArray(scenario)) {
+        return {
+          status: 409,
+          body: {
+            error: {
+              code: "forecast_resolution_metadata_missing",
+              message: "this legacy computation predates frozen scenario attachment and cannot be resolved safely"
+            }
+          }
+        };
+      }
+      const scenarioRecord = scenario as Record<string, unknown>;
+      const evidenceIds: string[] = Array.isArray(request.body.evidenceIds)
+        ? [
+            ...new Set<string>(
+              (request.body.evidenceIds as unknown[]).filter(
+                (value: unknown): value is string => typeof value === "string"
+              )
+            )
+          ]
+        : [];
+      const acceptedEvidenceIds = new Set(
+        world.evidence
+          .filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change")
+          .map((item) => item.id)
+      );
+      if (evidenceIds.length === 0 || evidenceIds.some((evidenceId) => !acceptedEvidenceIds.has(evidenceId))) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "accepted_resolution_evidence_required",
+              message: "resolution requires at least one accepted evidence record from this case"
+            }
+          }
+        };
+      }
+      const observedAt = String(request.body.observedAt ?? "");
+      const observedTime = Date.parse(observedAt);
+      if (!observedAt || !Number.isFinite(observedTime) || observedTime > Date.now()) {
+        return {
+          status: 422,
+          body: {
+            error: { code: "invalid_resolution_time", message: "observedAt must be a valid time that is not future" }
+          }
+        };
+      }
+      const source = String(request.body.source ?? "").trim();
+      if (!source) {
+        return { status: 422, body: { error: { code: "resolution_source_required", message: "source is required" } } };
+      }
+      const quality = String(request.body.quality ?? "unknown");
+      if (!["low", "medium", "high", "unknown"].includes(quality)) {
+        return {
+          status: 422,
+          body: { error: { code: "invalid_resolution_quality", message: "quality must be low, medium, high, or unknown" } }
+        };
+      }
+      const resolutionContract = scenarioRecord.resolution;
+      const resolutionDate =
+        resolutionContract && typeof resolutionContract === "object" && !Array.isArray(resolutionContract)
+          ? String((resolutionContract as Record<string, unknown>).resolution_date ?? "")
+          : "";
+      const actualBinary = request.body.actualBinary;
+      const actualValue = request.body.actualValue;
+      if (
+        (forecast.prediction.prediction_type === "binary" && typeof actualBinary !== "boolean") ||
+        (forecast.prediction.prediction_type === "continuous" &&
+          (typeof actualValue !== "number" || !Number.isFinite(actualValue))) ||
+        forecast.prediction.prediction_type === "scenario_distribution"
+      ) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "resolution_value_mismatch",
+              message: `actual outcome must match ${forecast.prediction.prediction_type} forecast semantics`
+            }
+          }
+        };
+      }
+      if (
+        resolutionDate &&
+        observedAt.slice(0, 10) < resolutionDate &&
+        (forecast.prediction.prediction_type === "continuous" || actualBinary === false)
+      ) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "resolution_too_early",
+              message: `a non-event or continuous outcome cannot resolve before ${resolutionDate}`
+            }
+          }
+        };
+      }
+      const variables = Array.isArray(scenarioRecord.variables) ? scenarioRecord.variables : [];
+      const targetName = forecast.event_id ?? forecast.target_variable;
+      const targetVariable = variables.find(
+        (candidate) =>
+          candidate && typeof candidate === "object" && !Array.isArray(candidate) &&
+          (candidate as Record<string, unknown>).name === forecast.target_variable
+      ) as Record<string, unknown> | undefined;
+      const unit = typeof targetVariable?.unit === "string" ? targetVariable.unit : undefined;
+      const digest = hashJson({
+        caseId,
+        forecastId,
+        observedAt,
+        actualBinary,
+        actualValue,
+        evidenceIds: [...evidenceIds].sort()
+      }).slice(0, 32);
+      const observationId = `observation:${digest}`;
+      const resolutionId = `resolution:${digest}`;
+      const scoreId = `score:${digest}`;
+      let bundle: Awaited<ReturnType<OmndictionGateway["resolveForecast"]>>;
+      try {
+        bundle = await omndiction.resolveForecast(
+          {
+            observation: {
+              contract_version: "1.0",
+              observation_id: observationId,
+              scenario_id: String(scenarioRecord.scenario_id ?? forecast.scenario_id),
+              observed_at: observedAt,
+              available_at: new Date().toISOString(),
+              variable: targetName ?? "resolved_outcome",
+              value: forecast.prediction.prediction_type === "binary" ? actualBinary : actualValue,
+              unit,
+              source,
+              provenance: evidenceIds.map((evidenceId) => `omnplanning-evidence:${evidenceId}`),
+              quality: quality as "low" | "medium" | "high" | "unknown"
+            },
+            resolution: {
+              contract_version: "1.0",
+              resolution_id: resolutionId,
+              forecast_id: forecastId,
+              resolved_at: observedAt,
+              status: "resolved",
+              actual_binary: forecast.prediction.prediction_type === "binary" ? actualBinary : undefined,
+              actual_value: forecast.prediction.prediction_type === "continuous" ? actualValue : undefined,
+              unit,
+              observation_ids: [observationId],
+              resolver: `${actorSource.actorId} via ${actorSource.source}`,
+              notes: String(request.body.notes ?? "")
+            },
+            scoreId
+          },
+          { signal: cancellation.signal }
+        );
+      } catch (error) {
+        const unavailableError = error instanceof OmndictionUnavailableError;
+        return {
+          status: unavailableError ? 503 : 422,
+          body: {
+            error: {
+              code: unavailableError ? error.code : "omndiction_resolution_failed",
+              message: error instanceof Error ? error.message : "Omndiction resolution failed"
+            },
+            reducedMode: true
+          }
+        };
+      }
+      const recordedAt = new Date().toISOString();
+      const resolutionRun = {
+        id: randomUUID(),
+        schemaVersion: 1 as const,
+        createdAt: recordedAt,
+        actorSource,
+        provenance: [
+          `source-computation:${sourceRun.id}`,
+          `forecast:${forecastId}`,
+          ...evidenceIds.map((evidenceId) => `evidence:${evidenceId}`)
+        ],
+        methodUsed: "omndiction:forecast_resolution",
+        inputSchemaVersions: [1],
+        inputsHash: hashJson({ forecastId, observation: bundle.observation, resolution: bundle.resolution }),
+        codeModelVersion: forecast.model_version,
+        outputs: {
+          sourceComputationRunId: sourceRun.id,
+          forecastId,
+          prediction: forecast.prediction,
+          evidenceSnapshotIds: sourceRun.outputs.evidenceSnapshotIds ?? [],
+          resolutionEvidenceIds: evidenceIds,
+          observation: bundle.observation,
+          resolution: bundle.resolution,
+          score: bundle.score
+        },
+        diagnostics: ["Resolved against accepted evidence through Omndiction's immutable forecast ledger."],
+        uncertaintyStatus: "narrow" as const,
+        warnings: ["A proper score evaluates this frozen forecast; it does not rewrite the original prediction."],
+        disagreementWithOtherMethods: [],
+        computationalBudget: { maxWallClockSeconds: 10, memoryCeilingMb: 128 },
+        outcomeStatus: "completed" as const
+      };
+      repository.appendAuditEvent({
+        id: randomUUID(),
+        caseId,
+        eventType: "computation_recorded",
+        actorSource,
+        payload: { method: resolutionRun.methodUsed, forecastId, scoreId },
+        createdAt: recordedAt
+      });
+      const committed = repository.commitWorld(
+        { ...world, computationRuns: [...world.computationRuns, resolutionRun] },
+        actorSource,
+        "computation",
+        `Resolved forecast ${forecastId} with accepted evidence and recorded ${bundle.score.rule} score.`
+      );
+      return {
+        status: 200,
+        body: {
+          caseId,
+          forecastId,
+          computationRunId: resolutionRun.id,
+          versionId: committed.planVersions.at(-1)?.id,
+          bundle
+        }
+      };
     });
   });
   app.post("/api/solve", (request, response) => {

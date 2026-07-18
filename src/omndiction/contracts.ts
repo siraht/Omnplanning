@@ -359,7 +359,7 @@ export const serviceCapacityScenarioSpecSchema = z.object({
 
 export type ServiceCapacityScenarioSpec = z.infer<typeof serviceCapacityScenarioSpecSchema>;
 
-const forecastSummarySchema = z.object({
+export const forecastSummarySchema = z.object({
   forecast_id: identifier,
   scenario_id: identifier,
   scenario_hash: nonEmpty,
@@ -377,6 +377,8 @@ const forecastSummarySchema = z.object({
   calibration_status: z.enum(["not_applicable", "insufficient_history", "uncalibrated", "calibrated"]),
   diagnostics: z.array(nonEmpty)
 });
+
+export type OmndictionForecastSummary = z.infer<typeof forecastSummarySchema>;
 
 export const omndictionRunEnvelopeSchema = z.object({
   run: z.object({

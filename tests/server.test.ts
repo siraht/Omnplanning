@@ -403,6 +403,76 @@ describe("API mutation integrity", () => {
       trigger: "computation"
     });
     expect(repository.listLedger(caseId).map((entry) => entry.eventType)).toContain("computation_recorded");
+
+    const evidenceResponse = await post("/api/evidence", "forecast-resolution-evidence", {
+      caseId,
+      evidence: {
+        sourceType: "manual_observation",
+        sourceRecordId: "reconciled-shortfall-event",
+        observation: "The account crossed the frozen cash shortfall threshold.",
+        observedAt: new Date().toISOString(),
+        provenance: ["reconciled account ledger"],
+        affectedVariables: ["cash_balance"],
+        affectedRoutes: [routeId],
+        descriptiveStrength: "strong",
+        direction: "negative",
+        reliability: "high",
+        freshness: "fresh",
+        dependencyLinks: [],
+        duplicateEvidenceLinks: []
+      }
+    });
+    const evidenceProposal = (await evidenceResponse.json()) as { proposal: { id: string } };
+    expect(
+      (
+        await post(`/api/evidence/${evidenceProposal.proposal.id}/review`, "forecast-resolution-review", {
+          decision: "accept_no_change",
+          rationale: "Accepted as the resolution source; the frozen forecast remains unchanged."
+        })
+      ).status
+    ).toBe(200);
+    const evidenceId = repository.getWorld(caseId)!.evidence.at(-1)!.id;
+    const resolved = await post(
+      `/api/forecasts/${encodeURIComponent(`forecast:${referenceId}:shortfall`)}/resolve`,
+      "resolve-shortfall",
+      {
+        caseId,
+        observedAt: new Date().toISOString(),
+        actualBinary: true,
+        source: "Reconciled account ledger",
+        quality: "high",
+        evidenceIds: [evidenceId],
+        notes: "The threshold event occurred before the horizon ended."
+      }
+    );
+    expect(resolved.status).toBe(200);
+    expect(await resolved.json()).toMatchObject({
+      forecastId: `forecast:${referenceId}:shortfall`,
+      bundle: {
+        resolution: { actual_binary: true },
+        score: { rule: "brier", value: 0.16, lower_is_better: true }
+      }
+    });
+    expect(repository.getWorld(caseId)?.computationRuns.at(-1)).toMatchObject({
+      methodUsed: "omndiction:forecast_resolution",
+      outputs: {
+        forecastId: `forecast:${referenceId}:shortfall`,
+        resolutionEvidenceIds: [evidenceId]
+      }
+    });
+    const duplicateResolution = await post(
+      `/api/forecasts/${encodeURIComponent(`forecast:${referenceId}:shortfall`)}/resolve`,
+      "resolve-shortfall-again",
+      {
+        caseId,
+        observedAt: new Date().toISOString(),
+        actualBinary: true,
+        source: "Reconciled account ledger",
+        evidenceIds: [evidenceId]
+      }
+    );
+    expect(duplicateResolution.status).toBe(409);
+    expect(await duplicateResolution.json()).toMatchObject({ error: { code: "forecast_already_resolved" } });
   });
 
   it("runs and attaches policy-conditioned service-capacity forecasts", async () => {
