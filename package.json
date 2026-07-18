@@ -6,6 +6,13 @@
   "bin": {
     "omnplan-v2": "./dist/src/cli.js"
   },
+  "files": [
+    "dist/src/",
+    "dist/migrations/",
+    "web-dist/",
+    "engine/",
+    "README.md"
+  ],
   "scripts": {
     "cli": "tsx src/cli.ts",
     "dev": "concurrently --kill-others-on-fail --names api,web \"npm:dev:api\" \"npm:dev:web\"",
@@ -17,8 +24,13 @@
     "build:server": "tsc && node scripts/copy-runtime-assets.mjs",
     "build:web": "vite build --config web/vite.config.ts",
     "build": "npm run build:server && npm run build:web",
+    "prepack": "npm run build",
     "verify:production": "node scripts/production-smoke.mjs",
-    "verify": "npm run check && npm test && npm run build && npm run verify:production && npm run cli -- smoke"
+    "verify:clean-install": "node scripts/clean-install-smoke.mjs",
+    "verify:placeholders": "node scripts/release-checks.mjs",
+    "audit:dependencies": "npm audit --audit-level=high",
+    "verify": "npm run check && npm test && npm run build && npm run verify:production && npm run cli -- smoke && npm run verify:placeholders",
+    "verify:release": "npm run verify && npm run verify:clean-install && npm run audit:dependencies"
   },
   "dependencies": {
     "better-sqlite3": "^12.5.0",

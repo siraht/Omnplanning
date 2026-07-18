@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { Command } from "commander";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { CURRENT_SCHEMA_VERSION } from "./domain/schema.js";
@@ -50,6 +51,7 @@ program.command("smoke").description("Validate the sample PlanningWorld and ping
         2
       ) + "\n"
     );
+    if (ping.error || score.error) process.exitCode = 1;
   } finally {
     await engine.stop();
   }
