@@ -41,6 +41,8 @@ describe("guided project authoring", () => {
     fireEvent.change(optionLabels[1], { target: { value: "Complete content before implementation" } });
 
     fireEvent.click(screen.getByRole("button", { name: "3 · Work" }));
+    fireEvent.click(screen.getByLabelText("Schedule every route against shared capacity"));
+    expect(screen.getAllByLabelText("Primary operator capacity units / period")).toHaveLength(10);
     const labels = screen.getAllByLabelText("Task label");
     const workstreams = screen.getAllByLabelText("Workstream");
     const owners = screen.getAllByLabelText("Owner");
@@ -69,6 +71,10 @@ describe("guided project authoring", () => {
         title: "Launch the complete website",
         successCriteria: ["Client accepts production", "All launch checks pass"],
         decisions: [{ question: "How should content be delivered?" }],
+        executionModel: {
+          periods: 12,
+          resources: [{ id: "operator", capacityPerPeriod: 1 }]
+        },
         minimumAtomicTasks: 10
       }]
     });
@@ -77,6 +83,7 @@ describe("guided project authoring", () => {
       label: "Complete launch unit 1",
       singleOutcome: true,
       independentlyCompletable: true,
+      schedule: { resourceRequirements: { operator: 1 }, durationPeriods: 1 },
       completionEvidence: ["Reviewer acceptance record 1"]
     });
   });

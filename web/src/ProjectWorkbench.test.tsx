@@ -152,6 +152,46 @@ describe("project route atlas", () => {
     expect(screen.getByText("20 of 20 matching routes")).toBeInTheDocument();
   });
 
+  it("shows the selected route's hard schedule, cost composition, and peak capacity", async () => {
+    const scheduledCorpus = structuredClone(corpus) as any;
+    scheduledCorpus.projects[0].executionModel = {
+      periods: 6,
+      periodLabel: "week",
+      schedulingDirection: "forward",
+      resources: [{ id: "operator", label: "Operator capacity" }]
+    };
+    const scheduledAnalysis = structuredClone(analysis) as any;
+    Object.assign(scheduledAnalysis.projects[0].selectedRoute, {
+      optionFixedCost: 350,
+      taskExpense: 150,
+      executionSchedule: {
+        status: "feasible",
+        semantics: "hard-constraint schedule; not a probability or utility score",
+        schedulingDirection: "forward",
+        scheduledTasks: [{ taskId: "task-1", startPeriod: 2, endPeriod: 3, durationPeriods: 2, resourceRequirements: { operator: 0.6 } }],
+        unscheduledTasks: [],
+        resourceUtilization: Array.from({ length: 6 }, (_, index) => ({ resourceId: "operator", period: index + 1, used: index === 1 || index === 2 ? 0.6 : 0, capacity: 1, utilization: index === 1 || index === 2 ? 0.6 : 0 })),
+        diagnostics: ["All hard constraints fit."]
+      }
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const body = String(input).includes("/analyze") ? scheduledAnalysis : scheduledCorpus;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+
+    render(<ProjectWorkbench />);
+    fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
+    expect(await screen.findByText("browser-project-corpus")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+
+    expect(await screen.findByRole("heading", { name: "Hard resource schedule" })).toBeInTheDocument();
+    expect(screen.getByText("Period 3")).toBeInTheDocument();
+    expect(screen.getByText("60% peak")).toBeInTheDocument();
+    expect(screen.getByText("Operator capacity")).toBeInTheDocument();
+    expect(screen.getByText("$350")).toBeInTheDocument();
+    expect(screen.getByText("$150")).toBeInTheDocument();
+  });
+
   it("previews and approves an analyzed route into the active case", async () => {
     const world = {
       case: { id: "case-1", userGoal: "Launch the agency site" }

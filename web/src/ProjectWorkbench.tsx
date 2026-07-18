@@ -24,6 +24,7 @@ type ProjectCorpusInput = {
     currentState: string;
     successCriteria: string[];
     lifeGoalProfile?: LifeGoalProfile;
+    executionModel?: { periods: number; periodLabel: string; schedulingDirection: "forward" | "backward"; resources: Array<{ id: string; label: string }> };
     decisions: Array<{ id: string; question: string; options: Array<{ id: string; label: string }> }>;
     tasks: Array<{ id: string; kind: "summary" | "atomic" }>;
   }>;
@@ -51,6 +52,8 @@ type Route = {
   criticalPathHours: number;
   criticalPathTaskIds: string[];
   totalCost: number;
+  optionFixedCost?: number;
+  taskExpense?: number;
   routeRisk: number;
   evidenceStrength: number;
   reversibility: number;
@@ -58,6 +61,15 @@ type Route = {
   expectedUtility: number;
   worstStateUtility: number;
   maximumRegret: number;
+  executionSchedule?: {
+    status: "feasible" | "infeasible";
+    semantics: string;
+    schedulingDirection: "forward" | "backward";
+    scheduledTasks: Array<{ taskId: string; startPeriod: number; endPeriod: number; durationPeriods: number; resourceRequirements: Record<string, number> }>;
+    unscheduledTasks: Array<{ taskId: string; reason: string }>;
+    resourceUtilization: Array<{ resourceId: string; period: number; used: number; capacity: number; utilization: number }>;
+    diagnostics: string[];
+  };
   lifeGoalCoverage?: Record<string, { covered: number; total: number; uncoveredIds?: string[]; uncoveredTaskIds?: string[] }>;
 };
 
@@ -578,7 +590,8 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                         <div><dt>Active task pass</dt><dd>{selected.selectedRoute.totalTaskHours}h</dd></div>
                         {selected.selectedRoute.lifecycleTaskHours !== undefined && <div><dt>Lifecycle work</dt><dd>{selected.selectedRoute.lifecycleTaskHours}h</dd></div>}
                         {selected.selectedRoute.peakAnnualRecurringHours !== undefined && <div><dt>Peak annual load</dt><dd>{selected.selectedRoute.peakAnnualRecurringHours}h</dd></div>}
-                        <div><dt>Option cost</dt><dd>{money(selected.selectedRoute.totalCost)}</dd></div>
+                        <div><dt>Total route cost</dt><dd>{money(selected.selectedRoute.totalCost)}</dd></div>
+                        {selected.selectedRoute.executionSchedule && <div><dt>Schedule</dt><dd>{selected.selectedRoute.executionSchedule.status}</dd></div>}
                         <div><dt>Route risk</dt><dd>{selected.selectedRoute.routeRisk}/100</dd></div>
                         <div><dt>Evidence</dt><dd>{selected.selectedRoute.evidenceStrength}/100</dd></div>
                         <div><dt>Max regret</dt><dd>{selected.selectedRoute.maximumRegret}</dd></div>
@@ -641,7 +654,29 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                     </section>
 
                     <section className="project-section">
-                      <div className="project-section__heading"><span>03</span><div><h3>Access and approval gates</h3><p>Open authority and access obligations stay visible instead of masquerading as ordinary execution work.</p></div></div>
+                      <div className="project-section__heading"><span>03</span><div><h3>Hard resource schedule</h3><p>Declared dependencies, lead times, deadlines, unavailable periods, and shared capacity must all fit before a route is feasible.</p></div></div>
+                      {selected.selectedRoute.executionSchedule ? <div className="project-schedule">
+                        <dl>
+                          <div><dt>Direction</dt><dd>{selected.selectedRoute.executionSchedule.schedulingDirection}</dd></div>
+                          <div><dt>Finish</dt><dd>Period {Math.max(...selected.selectedRoute.executionSchedule.scheduledTasks.map((task) => task.endPeriod))}</dd></div>
+                          <div><dt>Option fixed cost</dt><dd>{money(selected.selectedRoute.optionFixedCost ?? 0)}</dd></div>
+                          <div><dt>Task expenses</dt><dd>{money(selected.selectedRoute.taskExpense ?? 0)}</dd></div>
+                        </dl>
+                        <ol>{[...selected.selectedRoute.executionSchedule.scheduledTasks].sort((left, right) => left.startPeriod - right.startPeriod || left.taskId.localeCompare(right.taskId)).map((scheduled) => <li key={scheduled.taskId}>
+                          <span>{scheduled.startPeriod === scheduled.endPeriod ? `P${scheduled.startPeriod}` : `P${scheduled.startPeriod}–${scheduled.endPeriod}`}</span>
+                          <div><strong>{tasks.get(scheduled.taskId)?.label ?? displayId(scheduled.taskId)}</strong><small>{Object.entries(scheduled.resourceRequirements).map(([id, amount]) => `${id} ${amount}`).join(" · ")}</small></div>
+                        </li>)}</ol>
+                        <div className="project-schedule__resources">{selectedInput?.executionModel?.resources.map((resource) => {
+                          const utilization = selected.selectedRoute!.executionSchedule!.resourceUtilization.filter((item) => item.resourceId === resource.id);
+                          const peak = Math.max(0, ...utilization.map((item) => item.utilization));
+                          const usedPeriods = utilization.filter((item) => item.used > 0).length;
+                          return <article key={resource.id}><span>{resource.label}</span><strong>{Math.round(peak * 100)}% peak</strong><small>{usedPeriods} used {selectedInput.executionModel?.periodLabel ?? "period"}{usedPeriods === 1 ? "" : "s"}</small></article>;
+                        })}</div>
+                      </div> : <p className="empty-state">No shared resource calendar was declared. Critical-path hours alone do not prove that owners, equipment, money, or deadlines can coexist.</p>}
+                    </section>
+
+                    <section className="project-section">
+                      <div className="project-section__heading"><span>04</span><div><h3>Access and approval gates</h3><p>Open authority and access obligations stay visible instead of masquerading as ordinary execution work.</p></div></div>
                       {selected.selectedRoute.gates.length ? (
                         <div className="gate-ledger">
                           {selected.selectedRoute.gates.map((gate, index) => (
@@ -656,7 +691,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                     </section>
 
                     <section className="project-section">
-                      <div className="project-section__heading"><span>04</span><div><h3>All route candidates</h3><p>Infeasible alternatives remain in the record with exact failure reasons.</p></div></div>
+                      <div className="project-section__heading"><span>05</span><div><h3>All route candidates</h3><p>Infeasible alternatives remain in the record with exact failure reasons.</p></div></div>
                       {selected.routes ? <>
                         <div className="route-controls">
                           <label htmlFor="route-filter">Filter routes<input id="route-filter" type="search" value={routeQuery} onChange={(event) => setRouteQuery(event.target.value)} placeholder="Option or failure reason…" /></label>
@@ -685,7 +720,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                     </section>
 
                     <section className="project-section">
-                      <div className="project-section__heading"><span>05</span><div><h3>Complete work breakdown</h3><p>Inactive route branches stay visible but recede; selected-route leaves remain fully inspectable.</p></div></div>
+                      <div className="project-section__heading"><span>06</span><div><h3>Complete work breakdown</h3><p>Inactive route branches stay visible but recede; selected-route leaves remain fully inspectable.</p></div></div>
                       {selected.workBreakdown
                         ? <TaskTree items={selected.workBreakdown} activeIds={new Set(selected.selectedRoute.activeAtomicTaskIds)} />
                         : <p className="project-detail-loading">{detailBusy ? "Loading the selected project's complete route and work detail…" : "Select this project again to load complete detail."}</p>}
