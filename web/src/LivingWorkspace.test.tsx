@@ -35,7 +35,8 @@ describe("living workspace navigation", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Monitoring/ }));
     expect(screen.getByRole("heading", { name: "Track a condition" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /Reinterview/ }));
+    fireEvent.keyDown(screen.getByRole("tab", { name: /Monitoring/ }), { key: "ArrowRight" });
     expect(screen.getByRole("heading", { name: "1 question awaiting you" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Reinterview/ })).toHaveFocus();
   });
 });

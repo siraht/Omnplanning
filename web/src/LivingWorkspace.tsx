@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { post } from "./api";
 import { DependencyInspector } from "./DependencyInspector";
 import { MonitoringBoard } from "./MonitoringBoard";
@@ -69,14 +69,30 @@ export function LivingWorkspace({ world, refresh }: { world: PlanningWorld; refr
     { id: "monitoring", label: "Monitoring", detail: urgentChecks ? `${urgentChecks} alert${urgentChecks === 1 ? "" : "s"}` : String(checks.length) },
     { id: "reinterview", label: "Reinterview", detail: pendingQuestions ? `${pendingQuestions} pending` : "Clear" }
   ];
+
+  function moveTab(event: KeyboardEvent<HTMLElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const currentIndex = tabs.findIndex((item) => item.id === tab);
+    const nextIndex = event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? tabs.length - 1
+        : event.key === "ArrowRight"
+          ? (currentIndex + 1) % tabs.length
+          : (currentIndex - 1 + tabs.length) % tabs.length;
+    const next = tabs[nextIndex].id;
+    setTab(next);
+    document.getElementById(`living-tab-${next}`)?.focus();
+  }
   return (
     <div className="living-workspace">
       <header className="living-workspace__heading">
         <div><p className="eyebrow">Living plan loop</p><h2>Act, observe, and revise without losing the chain of evidence</h2><p>Tasks change execution state; monitoring detects drift; reinterview updates known reality through explicit approval.</p></div>
         <div className="living-workspace__pulse" aria-label={`${urgentChecks + pendingQuestions} open review signals`}><b>{urgentChecks + pendingQuestions}</b><span>open review signals</span></div>
       </header>
-      <nav className="living-tabs" role="tablist" aria-label="Execution workspace">
-        {tabs.map((item) => <button key={item.id} id={`living-tab-${item.id}`} role="tab" aria-selected={tab === item.id} aria-controls={`living-panel-${item.id}`} onClick={() => setTab(item.id)}><span>{item.label}</span><em>{item.detail}</em></button>)}
+      <nav className="living-tabs" role="tablist" aria-label="Execution workspace" onKeyDown={moveTab}>
+        {tabs.map((item) => <button key={item.id} id={`living-tab-${item.id}`} role="tab" tabIndex={tab === item.id ? 0 : -1} aria-selected={tab === item.id} aria-controls={`living-panel-${item.id}`} onClick={() => setTab(item.id)}><span>{item.label}</span><em>{item.detail}</em></button>)}
       </nav>
       <div className="living-panel" id={`living-panel-${tab}`} role="tabpanel" aria-labelledby={`living-tab-${tab}`}>
         {tab === "tasks" && <TaskBoard world={world} refresh={refresh} />}
