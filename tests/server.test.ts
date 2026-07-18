@@ -1176,6 +1176,47 @@ describe("API mutation integrity", () => {
     expect(await listed.json()).toMatchObject({ notifications: [{ id: notification.id, status: "delivered" }] });
   });
 
+  it("previews, persists, and exactly applies a bounded local assistant question", async () => {
+    const created = await post("/api/cases", "assistant-case", { goal: "Review a plan without requiring a remote provider" });
+    const { caseId } = await created.json() as { caseId: string };
+    const proposed = await post(`/api/cases/${caseId}/assistant/proposals`, "assistant-propose", {
+      boundary: {
+        provider: "unconfigured-remote",
+        model: "ignored",
+        localVsRemote: "remote",
+        retentionTrainingSetting: "unknown",
+        userConsentState: "unknown"
+      }
+    });
+    expect(proposed.status).toBe(201);
+    const { proposal } = await proposed.json() as { proposal: { id: string; proposalHash: string; status: string; deterministicFallback: boolean; boundary: { provider: string; localVsRemote: string }; response: { suggestedQuestion: { question: string } } } };
+    expect(proposal).toMatchObject({
+      status: "previewed",
+      deterministicFallback: true,
+      boundary: { provider: "deterministic_local", localVsRemote: "local" },
+      response: { suggestedQuestion: { question: expect.any(String) } }
+    });
+    expect(repository.listAssistantProposals(caseId)).toHaveLength(1);
+
+    const stale = await post(`/api/assistant/proposals/${proposal.id}/review`, "assistant-stale", {
+      caseId, decision: "apply", proposalHash: "stale", rationale: "Try a stale preview"
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "assistant_review_conflict", message: expect.stringContaining("hash is stale") } });
+
+    const versionCount = repository.listVersions(caseId).length;
+    const applied = await post(`/api/assistant/proposals/${proposal.id}/review`, "assistant-apply", {
+      caseId, decision: "apply", proposalHash: proposal.proposalHash, rationale: "This question addresses a recorded unknown."
+    });
+    expect(applied.status).toBe(200);
+    expect(await applied.json()).toMatchObject({ proposal: { status: "applied", review: { proposalHash: proposal.proposalHash } }, versionId: expect.any(String) });
+    expect(repository.listVersions(caseId)).toHaveLength(versionCount + 1);
+    expect(repository.getWorld(caseId)?.reinterviewQueue.at(-1)?.question).toBe(proposal.response.suggestedQuestion.question);
+    const listed = await fetch(`${baseUrl}/api/cases/${caseId}/assistant/proposals`);
+    expect(await listed.json()).toMatchObject({ proposals: [{ id: proposal.id, status: "applied" }] });
+    expect(repository.exportCaseArchive(caseId).assistantProposals).toHaveLength(1);
+  });
+
   it("versions task transitions and refuses evidence-free completion", async () => {
     const created = await post("/api/cases", "task-case", { goal: "Complete a bounded validation task" });
     const { caseId } = (await created.json()) as { caseId: string };

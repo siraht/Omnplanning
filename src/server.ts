@@ -62,6 +62,11 @@ import {
 } from "./monitoring/workflow.js";
 import { notificationCandidates } from "./notifications/outbox.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
+import {
+  createAssistantProposal as buildAssistantProposal,
+  reviewAssistantProposal,
+  type AssistantProvider
+} from "./ai/proposals.js";
 
 type ActorSource = {
   actorId: string;
@@ -87,6 +92,7 @@ export type AppDependencies = {
   repository?: PlanningRepository;
   engine?: EngineGateway;
   omndiction?: OmndictionGateway;
+  assistantProvider?: AssistantProvider;
 };
 
 type PendingMutation = {
@@ -139,6 +145,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   const repository = dependencies.repository ?? new PlanningRepository(process.env.OMNPLANNING_DB);
   const engine = dependencies.engine ?? new EngineClient();
   const omndiction = dependencies.omndiction ?? new OmndictionClient();
+  const assistantProvider = dependencies.assistantProvider;
   const pendingMutations = new Map<string, PendingMutation>();
   app.use(express.json({ limit: "5mb" }));
 
@@ -1811,6 +1818,72 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
       const notifications = repository.syncNotifications(world.case.id, notificationCandidates(world), actorSource);
       return { status: 200, body: { caseId: world.case.id, notifications } };
+    });
+  });
+
+  app.post("/api/cases/:id/assistant/proposals", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/:id/assistant/proposals", async (actorSource) => {
+      const world = repository.getWorld(request.params.id);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposal = await buildAssistantProposal(world, request.body.boundary ?? {}, assistantProvider);
+        repository.createAssistantProposal(proposal, actorSource);
+        return { status: 201, body: { caseId: world.case.id, proposal } };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "assistant_boundary_rejected", message: error instanceof Error ? error.message : "assistant boundary rejected" } } };
+      }
+    });
+  });
+
+  app.get("/api/cases/:id/assistant/proposals", (request, response) => {
+    if (!repository.getWorld(request.params.id)) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    response.json({ caseId: request.params.id, proposals: repository.listAssistantProposals(request.params.id) });
+  });
+
+  app.post("/api/assistant/proposals/:proposalId/review", (request, response) => {
+    void executeMutation(request, response, "POST:/api/assistant/proposals/:proposalId/review", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const proposal = repository.getAssistantProposal(request.params.proposalId);
+      const world = repository.getWorld(caseId);
+      if (!proposal || proposal.caseId !== caseId || !world) {
+        return { status: 404, body: { error: { code: "assistant_proposal_not_found", message: "assistant proposal not found" } } };
+      }
+      const decision = request.body.decision;
+      if (decision !== "apply" && decision !== "reject") {
+        return { status: 422, body: { error: { code: "assistant_review_invalid", message: "decision must be apply or reject" } } };
+      }
+      try {
+        const reviewed = reviewAssistantProposal(
+          proposal,
+          decision === "apply" ? "applied" : "rejected",
+          String(request.body.proposalHash ?? ""),
+          String(request.body.rationale ?? ""),
+          actorSource
+        );
+        let versionId: string | undefined;
+        if (decision === "apply") {
+          if (!proposal.response.suggestedQuestion) throw new Error("assistant proposal contains no bounded interview question to apply");
+          const proposed = createReinterviewPrompt(world, proposal.response.suggestedQuestion, actorSource);
+          repository.db.transaction(() => {
+            const committed = repository.commitWorld(
+              proposed,
+              actorSource,
+              "manual_edit",
+              `Applied assistant proposal ${proposal.id} as a review question.`
+            );
+            versionId = committed.planVersions.at(-1)?.id;
+            repository.saveAssistantProposalReview(reviewed, actorSource);
+          })();
+        } else {
+          repository.saveAssistantProposalReview(reviewed, actorSource);
+        }
+        return { status: 200, body: { caseId, proposal: reviewed, versionId } };
+      } catch (error) {
+        return { status: 409, body: { error: { code: "assistant_review_conflict", message: error instanceof Error ? error.message : "assistant review conflict" } } };
+      }
     });
   });
 

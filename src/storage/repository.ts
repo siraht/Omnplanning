@@ -27,6 +27,7 @@ import {
   type CaseArchive,
   type WorkspaceBackup
 } from "./archive.js";
+import { assistantProposalSchema, type AssistantProposal } from "../ai/proposals.js";
 
 const CURRENT_EVENT_VERSION = 1;
 const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
@@ -46,7 +47,9 @@ export type LedgerEventType =
   | "evidence_reviewed"
   | "notification_queued"
   | "notification_delivery_attempted"
-  | "notification_acknowledged";
+  | "notification_acknowledged"
+  | "assistant_proposal_created"
+  | "assistant_proposal_reviewed";
 
 export type LedgerEntry = {
   id: string;
@@ -572,6 +575,51 @@ export class PlanningRepository {
       });
     })();
     return this.listNotifications(caseId).find((item) => item.id === notificationId)!;
+  }
+
+  createAssistantProposal(proposal: AssistantProposal, actorSource: Record<string, unknown>): void {
+    const parsed = assistantProposalSchema.parse(proposal);
+    if (parsed.status !== "previewed") throw new Error("new assistant proposals must be previewed");
+    this.db.transaction(() => {
+      this.db.prepare(
+        `INSERT INTO assistant_proposals(id, case_id, purpose, status, proposal_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(parsed.id, parsed.caseId, parsed.purpose, parsed.status, JSON.stringify(parsed), parsed.createdAt, parsed.updatedAt);
+      this.appendLedger({
+        id: randomUUID(), caseId: parsed.caseId, eventType: "assistant_proposal_created", actorSource,
+        payload: { proposalId: parsed.id, proposalHash: parsed.proposalHash, purpose: parsed.purpose, boundary: parsed.boundary },
+        createdAt: parsed.createdAt
+      });
+    })();
+  }
+
+  getAssistantProposal(proposalId: string): AssistantProposal | undefined {
+    const row = this.db.prepare("SELECT proposal_json FROM assistant_proposals WHERE id = ?").get(proposalId) as { proposal_json: string } | undefined;
+    return row ? assistantProposalSchema.parse(JSON.parse(row.proposal_json)) : undefined;
+  }
+
+  listAssistantProposals(caseId: string): AssistantProposal[] {
+    const rows = this.db.prepare(
+      "SELECT proposal_json FROM assistant_proposals WHERE case_id = ? ORDER BY created_at DESC, id ASC"
+    ).all(caseId) as Array<{ proposal_json: string }>;
+    return rows.map((row) => assistantProposalSchema.parse(JSON.parse(row.proposal_json)));
+  }
+
+  saveAssistantProposalReview(proposal: AssistantProposal, actorSource: Record<string, unknown>): void {
+    const parsed = assistantProposalSchema.parse(proposal);
+    const review = parsed.review;
+    if (parsed.status === "previewed" || !review) throw new Error("assistant proposal has not been reviewed");
+    this.db.transaction(() => {
+      const updated = this.db.prepare(
+        "UPDATE assistant_proposals SET status = ?, proposal_json = ?, updated_at = ? WHERE id = ? AND case_id = ? AND status = 'previewed'"
+      ).run(parsed.status, JSON.stringify(parsed), parsed.updatedAt, parsed.id, parsed.caseId);
+      if (updated.changes !== 1) throw new Error(`assistant proposal is missing or already reviewed: ${parsed.id}`);
+      this.appendLedger({
+        id: randomUUID(), caseId: parsed.caseId, eventType: "assistant_proposal_reviewed", actorSource,
+        payload: { proposalId: parsed.id, proposalHash: parsed.proposalHash, status: parsed.status, rationale: review.rationale },
+        createdAt: review.reviewedAt
+      });
+    })();
   }
 
   saveEvidenceReview(proposal: EvidenceProposal): void {
