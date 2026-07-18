@@ -76,6 +76,7 @@ import { runKernelPreview } from "./computation/kernels.js";
 import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } from "./export/sharingExports.js";
 import { findPackageRoot } from "./runtimePaths.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
+import { analyzePlanningMethods } from "./planning/methodEngine.js";
 
 type ActorSource = {
   actorId: string;
@@ -2001,6 +2002,30 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "debt_payoff_contract_invalid",
               message: validationErrorMessage(error, "debt payoff contract invalid")
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/methods/analyze", (request, response) => {
+    void executeMutation(request, response, "POST:/api/methods/analyze", () => {
+      try {
+        return {
+          status: 200,
+          body: {
+            committed: false,
+            result: analyzePlanningMethods(request.body.request)
+          }
+        };
+      } catch (error) {
+        return {
+          status: 400,
+          body: {
+            error: {
+              code: "planning_method_contract_invalid",
+              message: validationErrorMessage(error, "planning method contract invalid")
             }
           }
         };

@@ -1379,6 +1379,51 @@ describe("API mutation integrity", () => {
     });
   });
 
+  it("runs selected planning methods without mutating a case", async () => {
+    const preview = await post("/api/methods/analyze", "methods-preview", {
+      request: {
+        contractVersion: "1.0",
+        requestId: "server-method-preview",
+        methods: ["goal_regression", "state_reachability"],
+        goalRegression: {
+          initialFacts: ["ready"],
+          goalFacts: ["done"],
+          actions: [{
+            id: "finish", label: "Finish", preconditions: ["ready"], addEffects: ["done"],
+            deleteEffects: [], cost: 2
+          }]
+        },
+        stateReachability: {
+          states: ["ready", "done"], initialState: "ready", goalStates: ["done"],
+          transitions: [{ id: "finish", label: "Finish", fromState: "ready", toState: "done", cost: 2 }]
+        }
+      }
+    });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({
+      committed: false,
+      result: {
+        requestId: "server-method-preview",
+        semantics: expect.stringContaining("not probabilities"),
+        results: [
+          { method: "goal_regression", status: "completed", output: { actionIds: ["finish"], totalCost: 2 } },
+          { method: "state_reachability", status: "completed", output: { transitionIds: ["finish"], totalCost: 2 } }
+        ]
+      }
+    });
+
+    const invalid = await post("/api/methods/analyze", "methods-invalid", {
+      request: { requestId: "invalid", methods: ["critical_path"] }
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      error: {
+        code: "planning_method_contract_invalid",
+        message: expect.stringContaining("requires its matching input contract")
+      }
+    });
+  });
+
   it("previews the debt payoff pack without mutating the case", async () => {
     const created = await post("/api/cases", "debt-pack-case", { goal: "Pay off my debt in a year" });
     const { caseId } = await created.json() as { caseId: string };
