@@ -2,8 +2,8 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App, RoutePlanner } from "./App";
-import type { PlanningWorld } from "./types";
+import { App, EvidenceView, RoutePlanner } from "./App";
+import type { EvidenceProposal, PlanningWorld } from "./types";
 
 describe("Omnplanning browser workspace", () => {
   beforeEach(() => {
@@ -193,5 +193,139 @@ describe("Omnplanning browser workspace", () => {
     expect(screen.getByLabelText("Decision rule")).toHaveValue("minimax_regret");
     expect(screen.getByLabelText("Outcome-value weight")).toHaveValue(70);
     expect(screen.getByText(/Loaded the assumptions from the last approved route plan/i)).toBeInTheDocument();
+  });
+
+  it("supports evidence intake, typed update review, exact replanning, and bounded file preview", async () => {
+    const world = {
+      case: { id: "case-evidence", userGoal: "Learn from pilot evidence", status: "active", horizon: { label: "Quarter" }, domainTags: ["business_launch"] },
+      routes: [{ id: "route-a", interventionPolicy: "Fixed-scope workshop" }],
+      evidence: [{ id: "accepted-1", observation: "A signed pilot invoice", reviewStatus: "no_change" }],
+      currentReality: { knownFacts: [], unknowns: [] },
+      planVersions: [{ id: "version-base" }]
+    } as unknown as PlanningWorld;
+    const rule = {
+      contractVersion: "1.0" as const,
+      id: "rule-demand-v1",
+      description: "Append reviewed demand signal.",
+      assumptions: ["Calls refer to separate prospects."],
+      operation: "append_unique" as const,
+      target: { entityType: "route" as const, entityId: "route-a", field: "leadingIndicators" as const },
+      value: "Two prospects requested the workshop"
+    };
+    const baseProposal = {
+      caseId: world.case.id,
+      sourceType: "manual_observation",
+      observedAt: "2026-07-17T12:00:00.000Z",
+      provenance: ["reviewed prospect notes"],
+      affectedVariables: ["offer demand"],
+      affectedRoutes: ["route-a"],
+      reliability: "medium",
+      freshness: "fresh",
+      dependencyLinks: [],
+      duplicateEvidenceLinks: []
+    };
+    const proposals = [
+      {
+        ...baseProposal,
+        id: "proposal-pending",
+        status: "review_needed",
+        observation: "Two prospects requested a workshop",
+        sourceRecordId: "calls-1",
+        proposedUpdateRule: rule
+      },
+      {
+        ...baseProposal,
+        id: "proposal-change",
+        status: "change_proposed",
+        observation: "Delivery rehearsals stayed bounded",
+        sourceRecordId: "rehearsal-1",
+        proposedUpdateRule: rule,
+        review: { rationale: "Traceable and bounded", decision: "propose_change", reviewedAt: "2026-07-17T13:00:00.000Z" },
+        impactPreview: {
+          contractVersion: "1.0",
+          proposalId: "proposal-change",
+          updateRuleId: rule.id,
+          baseVersionId: "version-base",
+          changes: [{
+            entityType: "route", entityId: "route-a", field: "leadingIndicators",
+            before: ["One buyer interview"], after: ["One buyer interview", rule.value], appendedValue: rule.value,
+            semanticKind: "descriptive_plan_field", explanation: "Append descriptive signal only."
+          }],
+          changesPlanState: true,
+          changesForecastState: false,
+          changesProbabilityState: false,
+          dependenceDisclosed: false,
+          previewHash: "preview-hash-1234567890"
+        }
+      },
+      {
+        ...baseProposal,
+        id: "proposal-applied",
+        status: "applied",
+        observation: "A prior update was approved",
+        sourceRecordId: "prior-1",
+        review: { rationale: "Approved earlier", decision: "propose_change", reviewedAt: "2026-07-16T13:00:00.000Z" },
+        application: { committedVersionId: "version-applied", appliedAt: "2026-07-16T14:00:00.000Z", evidenceRecordId: "evidence-applied" }
+      }
+    ] as EvidenceProposal[];
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+      calls.push({ url, body });
+      if (url === "/api/evidence/ingest" && body.approve !== true) {
+        return new Response(JSON.stringify({ ingestionPreview: {
+          contractVersion: "1.0", format: "text", fileName: "notes.txt", byteLength: 22,
+          contentSha256: "content-hash", recordCount: 1,
+          records: [{ sourceRecordId: "notes:1", observation: "One new field note", reliability: "unknown", affectedRoutes: [] }],
+          warnings: ["Record 1 has unknown reliability."], previewHash: "ingestion-preview-hash"
+        }}), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({}), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const refresh = vi.fn(async () => undefined);
+    render(<EvidenceView world={world} proposals={proposals} refresh={refresh} />);
+
+    expect(screen.getByText("Two prospects requested a workshop")).toBeInTheDocument();
+    expect(screen.getByText("Forecast unchanged")).toBeInTheDocument();
+    expect(screen.getByText(/Reviewed evidence history/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("What did you observe?"), { target: { value: "A third prospect requested the workshop" } });
+    fireEvent.change(screen.getByLabelText("Unique source record ID"), { target: { value: "calls-3" } });
+    fireEvent.click(screen.getByLabelText(/Declare a bounded descriptive update rule/i));
+    fireEvent.change(screen.getByLabelText("Rule assumptions (one per line)"), { target: { value: "The prospect is distinct" } });
+    fireEvent.click(screen.getByRole("button", { name: "Record proposal" }));
+    await waitFor(() => expect(calls.some((call) => call.url === "/api/evidence")).toBe(true));
+    expect(calls.find((call) => call.url === "/api/evidence")?.body).toMatchObject({
+      evidence: { proposedUpdateRule: { contractVersion: "1.0", target: { entityType: "current_reality", field: "knownFacts" } } }
+    });
+
+    fireEvent.change(screen.getByLabelText("Review rationale"), { target: { value: "Traceable and bounded" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview update" }));
+    await waitFor(() => expect(calls.some((call) => call.url.endsWith("/proposal-pending/review"))).toBe(true));
+    expect(calls.find((call) => call.url.endsWith("/proposal-pending/review"))?.body).toMatchObject({ decision: "propose_change" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve this exact replan" }));
+    await waitFor(() => expect(calls.some((call) => call.url === "/api/replan")).toBe(true));
+    expect(calls.find((call) => call.url === "/api/replan")?.body).toMatchObject({
+      evidenceProposalId: "proposal-change",
+      approve: true,
+      previewHash: "preview-hash-1234567890"
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Text / CSV / JSON" }));
+    const file = new File(["One new field note"], "notes.txt", { type: "text/plain" });
+    Object.defineProperty(file, "text", { value: vi.fn(async () => "One new field note") });
+    fireEvent.change(screen.getByLabelText("Local evidence file"), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByLabelText("Source record ID prefix")).toHaveValue("notes"));
+    fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
+    expect(await screen.findByText("notes:1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 proposal" }));
+    await waitFor(() => expect(calls.filter((call) => call.url === "/api/evidence/ingest")).toHaveLength(2));
+    const ingestionCalls = calls.filter((call) => call.url === "/api/evidence/ingest");
+    expect(ingestionCalls[1].body).toMatchObject({ approve: true, previewHash: "ingestion-preview-hash" });
+    expect((ingestionCalls[1].body.ingestion as Record<string, unknown>).defaults).toEqual(
+      (ingestionCalls[0].body.ingestion as Record<string, unknown>).defaults
+    );
   });
 });

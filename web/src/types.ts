@@ -62,15 +62,71 @@ export type PlanVersion = {
 
 export type EvidenceProposal = {
   id: string;
-  status: "review_needed" | "accepted_no_change" | "rejected";
+  caseId: string;
+  status: "review_needed" | "accepted_no_change" | "change_proposed" | "applied" | "rejected";
   observation: string;
   sourceRecordId?: string;
+  sourceType: string;
+  observedAt: string;
   provenance: string[];
   affectedVariables: string[];
   affectedRoutes: string[];
   reliability: string;
   freshness: string;
-  review?: { rationale: string };
+  dependencyLinks: string[];
+  duplicateEvidenceLinks: string[];
+  proposedUpdateRule?: EvidenceUpdateRule;
+  impactPreview?: EvidenceImpactPreview;
+  review?: { rationale: string; decision: string; reviewedAt: string };
+  application?: { committedVersionId: string; appliedAt: string; evidenceRecordId: string };
+};
+
+export type EvidenceUpdateRule = {
+  contractVersion: "1.0";
+  id: string;
+  description: string;
+  assumptions: string[];
+  operation: "append_unique";
+  target: {
+    entityType: "current_reality" | "route";
+    entityId?: string;
+    field: "knownFacts" | "unknowns" | "leadingIndicators" | "decisionTriggers";
+  };
+  value: string;
+};
+
+export type EvidenceImpactPreview = {
+  contractVersion: "1.0";
+  proposalId: string;
+  updateRuleId: string;
+  baseVersionId: string;
+  changes: Array<{
+    entityType: "current_reality" | "route";
+    entityId?: string;
+    field: string;
+    before: string[];
+    after: string[];
+    appendedValue: string;
+    semanticKind: "descriptive_plan_field";
+    explanation: string;
+  }>;
+  changesPlanState: true;
+  changesForecastState: false;
+  changesProbabilityState: false;
+  dependenceDisclosed: boolean;
+  previewHash: string;
+};
+
+export type EvidenceIngestionPreview = {
+  contractVersion: "1.0";
+  format: "text" | "csv" | "json";
+  fileName: string;
+  byteLength: number;
+  contentSha256: string;
+  recordCount: number;
+  records: Array<{ sourceRecordId: string; observation: string; reliability: string; affectedRoutes: string[] }>;
+  warnings: string[];
+  previewHash: string;
 };
 
 export type PlanningWorld = {

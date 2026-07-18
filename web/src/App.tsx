@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, post } from "./api";
 import type {
   CompilePreview,
+  EvidenceIngestionPreview,
   EvidenceProposal,
   ForecastEnvelope,
   InterviewState,
@@ -660,29 +661,66 @@ function Execution({ world, refresh }: { world: PlanningWorld; refresh: () => Pr
   );
 }
 
-function EvidenceView({ world, proposals, refresh }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void> }) {
+export function EvidenceView({ world, proposals, refresh }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void> }) {
+  const [captureMode, setCaptureMode] = useState<"manual" | "file">("manual");
   const [observation, setObservation] = useState("");
   const [sourceId, setSourceId] = useState("");
   const [routeId, setRouteId] = useState("");
+  const [reliability, setReliability] = useState<"low" | "medium" | "high" | "unknown">("unknown");
+  const [direction, setDirection] = useState<"positive" | "negative" | "mixed" | "neutral">("neutral");
+  const [dependencyId, setDependencyId] = useState("");
+  const [duplicateId, setDuplicateId] = useState("");
+  const [proposeUpdate, setProposeUpdate] = useState(false);
+  const [updateTarget, setUpdateTarget] = useState<"knownFacts" | "unknowns" | "leadingIndicators" | "decisionTriggers">("knownFacts");
+  const [updateValue, setUpdateValue] = useState("");
+  const [updateAssumptions, setUpdateAssumptions] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [fileContent, setFileContent] = useState("");
+  const [fileObservedAt, setFileObservedAt] = useState("");
+  const [fileFormat, setFileFormat] = useState<"text" | "csv" | "json">("text");
+  const [importPrefix, setImportPrefix] = useState("");
+  const [ingestionPreview, setIngestionPreview] = useState<EvidenceIngestionPreview>();
   const [rationales, setRationales] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
+  const acceptedEvidence = world.evidence.filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change");
+  const routeLabel = (id: string) => world.routes.find((route) => route.id === id)?.interventionPolicy ?? id;
+
   async function propose(event: FormEvent) {
     event.preventDefault(); setBusy("new"); setError("");
+    if (dependencyId && dependencyId === duplicateId) {
+      setBusy(""); setError("The same accepted evidence cannot be marked both dependent and duplicate."); return;
+    }
+    if (proposeUpdate && (updateTarget === "leadingIndicators" || updateTarget === "decisionTriggers") && !routeId) {
+      setBusy(""); setError("Choose an affected route for a route-level update rule."); return;
+    }
+    if (proposeUpdate && !updateAssumptions.trim()) {
+      setBusy(""); setError("State at least one assumption before proposing a plan update."); return;
+    }
     try {
       await post("/api/evidence", { caseId: world.case.id, evidence: {
         sourceType: "manual_observation", sourceRecordId: sourceId, observation,
         observedAt: new Date().toISOString(), provenance: ["manual entry in Omnplanning web"],
         affectedVariables: ["user-recorded observation"], affectedRoutes: routeId ? [routeId] : [],
-        descriptiveStrength: "moderate", direction: "neutral", reliability: "unknown", freshness: "fresh",
-        dependencyLinks: [], duplicateEvidenceLinks: []
+        descriptiveStrength: "moderate", direction, reliability, freshness: "fresh",
+        dependencyLinks: dependencyId ? [dependencyId] : [], duplicateEvidenceLinks: duplicateId ? [duplicateId] : [],
+        ...(proposeUpdate ? { proposedUpdateRule: {
+          contractVersion: "1.0", id: `web-rule:${sourceId}`, operation: "append_unique",
+          description: `Append reviewed evidence to ${updateTarget}.`,
+          assumptions: updateAssumptions.split("\n").map((item) => item.trim()).filter(Boolean),
+          target: updateTarget === "knownFacts" || updateTarget === "unknowns"
+            ? { entityType: "current_reality", field: updateTarget }
+            : { entityType: "route", entityId: routeId, field: updateTarget },
+          value: updateValue.trim() || observation.trim()
+        }} : {})
       }});
-      setObservation(""); setSourceId(""); setRouteId(""); await refresh();
+      setObservation(""); setSourceId(""); setRouteId(""); setDependencyId(""); setDuplicateId("");
+      setProposeUpdate(false); setUpdateValue(""); setUpdateAssumptions(""); await refresh();
     } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
   }
 
-  async function review(id: string, decision: "accept_no_change" | "reject") {
+  async function review(id: string, decision: "accept_no_change" | "propose_change" | "reject") {
     const rationale = rationales[id]?.trim();
     if (!rationale) { setError("Add a review rationale before deciding."); return; }
     setBusy(id); setError("");
@@ -690,21 +728,140 @@ function EvidenceView({ world, proposals, refresh }: { world: PlanningWorld; pro
     catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
   }
 
+  async function applyChange(proposal: EvidenceProposal) {
+    if (!proposal.impactPreview) return;
+    setBusy(proposal.id); setError("");
+    try {
+      await post("/api/replan", {
+        caseId: world.case.id,
+        evidenceProposalId: proposal.id,
+        approve: true,
+        previewHash: proposal.impactPreview.previewHash
+      });
+      await refresh();
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
+  }
+
+  async function selectFile(file?: File) {
+    setIngestionPreview(undefined); setError("");
+    if (!file) { setFileName(""); setFileContent(""); setFileObservedAt(""); return; }
+    if (file.size > 256 * 1024) { setError("Evidence files are limited to 256 KiB."); return; }
+    const lower = file.name.toLocaleLowerCase();
+    const format = lower.endsWith(".csv") ? "csv" : lower.endsWith(".json") ? "json" : lower.endsWith(".txt") || lower.endsWith(".md") ? "text" : undefined;
+    if (!format) { setError("Choose a .txt, .md, .csv, or .json file."); return; }
+    try {
+      const content = await file.text();
+      setFileName(file.name); setFileContent(content); setFileFormat(format); setFileObservedAt(new Date().toISOString());
+      if (!importPrefix) setImportPrefix(file.name.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_.:-]+/g, "-").replace(/^-+|-+$/g, ""));
+    } catch { setError("The selected file could not be read as UTF-8 text."); }
+  }
+
+  function ingestionPayload() {
+    return {
+      format: fileFormat,
+      fileName,
+      content: fileContent,
+      defaults: {
+        sourceRecordIdPrefix: importPrefix,
+        observedAt: fileObservedAt,
+        provenance: ["user-selected local file in Omnplanning web"],
+        affectedVariables: ["imported observation"],
+        affectedRoutes: routeId ? [routeId] : [],
+        descriptiveStrength: "moderate",
+        direction,
+        reliability,
+        freshness: "fresh",
+        dependencyLinks: dependencyId ? [dependencyId] : [],
+        duplicateEvidenceLinks: duplicateId ? [duplicateId] : []
+      }
+    };
+  }
+
+  async function previewFile(event: FormEvent) {
+    event.preventDefault(); setBusy("file-preview"); setError(""); setIngestionPreview(undefined);
+    if (!fileName || !fileContent || !importPrefix) { setBusy(""); setError("Choose a non-empty file and provide a source ID prefix."); return; }
+    try {
+      const result = await post<{ ingestionPreview: EvidenceIngestionPreview }>("/api/evidence/ingest", {
+        caseId: world.case.id, ingestion: ingestionPayload(), approve: false
+      });
+      setIngestionPreview(result.ingestionPreview);
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
+  }
+
+  async function importFile() {
+    if (!ingestionPreview) return;
+    setBusy("file-import"); setError("");
+    try {
+      await post("/api/evidence/ingest", {
+        caseId: world.case.id,
+        ingestion: ingestionPayload(),
+        approve: true,
+        previewHash: ingestionPreview.previewHash
+      });
+      setFileName(""); setFileContent(""); setFileObservedAt(""); setImportPrefix(""); setIngestionPreview(undefined); await refresh();
+    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
+  }
+
   const pending = proposals.filter((item) => item.status === "review_needed");
+  const changes = proposals.filter((item) => item.status === "change_proposed");
+  const reviewed = proposals.filter((item) => item.status === "accepted_no_change" || item.status === "applied" || item.status === "rejected").reverse();
   return (
     <div className="evidence-layout">
-      <section className="evidence-form panel"><div className="panel__label">New observation</div><h2>Propose evidence for review</h2><p>Recording this does not change a forecast or plan until you review it.</p>
-        <form onSubmit={propose}><label htmlFor="observation">What did you observe?</label><textarea id="observation" rows={4} value={observation} onChange={(e) => setObservation(e.target.value)} required />
-          <label htmlFor="source-id">Unique source record ID</label><input id="source-id" value={sourceId} onChange={(e) => setSourceId(e.target.value)} placeholder="customer-call-2026-07-17" required />
-          <label htmlFor="route-target">Affected route (optional)</label><select id="route-target" value={routeId} onChange={(e) => setRouteId(e.target.value)}><option value="">No route selected</option>{world.routes.map((route) => <option key={route.id} value={route.id}>{route.interventionPolicy}</option>)}</select>
-          <button className="button button--primary" disabled={busy === "new"}>{busy === "new" ? "Recording…" : "Record proposal"}</button></form>
+      <section className="evidence-form panel"><div className="panel__label">Evidence intake</div><h2>Bring observations into review</h2><p>Intake creates proposals only. Forecasts, probabilities, and plan fields remain unchanged until the appropriate review and approval steps finish.</p>
+        <div className="capture-tabs" role="tablist" aria-label="Evidence intake method">
+          <button type="button" role="tab" aria-selected={captureMode === "manual"} onClick={() => setCaptureMode("manual")}>Manual</button>
+          <button type="button" role="tab" aria-selected={captureMode === "file"} onClick={() => setCaptureMode("file")}>Text / CSV / JSON</button>
+        </div>
+        {captureMode === "manual" ? <form onSubmit={propose}>
+          <label htmlFor="observation">What did you observe?</label><textarea id="observation" rows={4} value={observation} onChange={(event) => setObservation(event.target.value)} required />
+          <label htmlFor="source-id">Unique source record ID</label><input id="source-id" value={sourceId} onChange={(event) => setSourceId(event.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.:-]*" placeholder="customer-call-2026-07-17" required />
+          <EvidenceMetadataFields world={world} routeId={routeId} setRouteId={setRouteId} reliability={reliability} setReliability={setReliability} direction={direction} setDirection={setDirection} dependencyId={dependencyId} setDependencyId={setDependencyId} duplicateId={duplicateId} setDuplicateId={setDuplicateId} acceptedEvidence={acceptedEvidence} />
+          <label className="confirmation-check"><input type="checkbox" checked={proposeUpdate} onChange={(event) => setProposeUpdate(event.target.checked)} /><span>Declare a bounded descriptive update rule for this evidence</span></label>
+          {proposeUpdate && <fieldset className="update-rule-fields"><legend>Proposed update rule</legend>
+            <label htmlFor="update-target">Target field</label><select id="update-target" value={updateTarget} onChange={(event) => setUpdateTarget(event.target.value as typeof updateTarget)}><option value="knownFacts">Current reality · known fact</option><option value="unknowns">Current reality · unresolved unknown</option><option value="leadingIndicators">Affected route · leading indicator</option><option value="decisionTriggers">Affected route · decision trigger</option></select>
+            <label htmlFor="update-value">Value to append</label><textarea id="update-value" rows={2} value={updateValue} onChange={(event) => setUpdateValue(event.target.value)} placeholder="Defaults to the observation above" />
+            <label htmlFor="update-assumptions">Rule assumptions (one per line)</label><textarea id="update-assumptions" rows={3} value={updateAssumptions} onChange={(event) => setUpdateAssumptions(event.target.value)} required />
+            <p className="field-hint">This rule can append only a known fact, unknown, route indicator, or route trigger. It cannot change a probability or forecast.</p>
+          </fieldset>}
+          <button className="button button--primary" disabled={busy === "new"}>{busy === "new" ? "Recording…" : "Record proposal"}</button>
+        </form> : <form onSubmit={previewFile}>
+          <label htmlFor="evidence-file">Local evidence file</label><input id="evidence-file" type="file" accept=".txt,.md,.csv,.json,text/plain,text/csv,application/json" onChange={(event) => void selectFile(event.target.files?.[0])} />
+          <p className="field-hint">The browser reads UTF-8 content locally, then sends bounded text—not a file path. Limit: 256 KiB and 200 records.</p>
+          <label htmlFor="import-prefix">Source record ID prefix</label><input id="import-prefix" value={importPrefix} onChange={(event) => { setImportPrefix(event.target.value); setIngestionPreview(undefined); }} pattern="[A-Za-z0-9][A-Za-z0-9_.:-]*" required />
+          <EvidenceMetadataFields world={world} routeId={routeId} setRouteId={(value) => { setRouteId(value); setIngestionPreview(undefined); }} reliability={reliability} setReliability={(value) => { setReliability(value); setIngestionPreview(undefined); }} direction={direction} setDirection={(value) => { setDirection(value); setIngestionPreview(undefined); }} dependencyId={dependencyId} setDependencyId={(value) => { setDependencyId(value); setIngestionPreview(undefined); }} duplicateId={duplicateId} setDuplicateId={(value) => { setDuplicateId(value); setIngestionPreview(undefined); }} acceptedEvidence={acceptedEvidence} />
+          <button className="button button--primary" disabled={busy === "file-preview" || !fileContent}>{busy === "file-preview" ? "Parsing safely…" : "Preview import"}</button>
+          {ingestionPreview && <div className="ingestion-preview" aria-live="polite"><div><b>{ingestionPreview.recordCount} proposal{ingestionPreview.recordCount === 1 ? "" : "s"}</b><span>{ingestionPreview.byteLength.toLocaleString()} bytes · {ingestionPreview.format.toUpperCase()}</span></div><ol>{ingestionPreview.records.slice(0, 5).map((record) => <li key={record.sourceRecordId}><b>{record.sourceRecordId}</b><span>{record.observation}</span></li>)}</ol>{ingestionPreview.recordCount > 5 && <p>Plus {ingestionPreview.recordCount - 5} more records.</p>}{ingestionPreview.warnings.length > 0 && <ul className="constraint-failures">{ingestionPreview.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}<p className="hash-note">Preview {ingestionPreview.previewHash.slice(0, 16)}…</p><button type="button" className="button button--primary" onClick={importFile} disabled={busy === "file-import"}>{busy === "file-import" ? "Importing…" : `Import ${ingestionPreview.recordCount} proposal${ingestionPreview.recordCount === 1 ? "" : "s"}`}</button></div>}
+        </form>}
       </section>
       <section className="review-queue"><header><div><p className="eyebrow">Review queue</p><h2>{pending.length} awaiting judgment</h2></div></header>
         {error && <p className="inline-error" role="alert">{error}</p>}
-        {pending.length === 0 ? <div className="empty-state"><b>No evidence waiting.</b><span>New proposals will stay here until accepted or rejected.</span></div> : pending.map((item) => <article className="evidence-card" key={item.id}><div className="evidence-card__meta"><span>{item.reliability} reliability</span><span>{item.freshness}</span></div><h3>{item.observation}</h3><p>Source: {item.sourceRecordId}</p><label htmlFor={`rationale-${item.id}`}>Review rationale</label><textarea id={`rationale-${item.id}`} rows={2} value={rationales[item.id] ?? ""} onChange={(e) => setRationales({ ...rationales, [item.id]: e.target.value })} /><div className="button-row"><button className="button button--quiet" onClick={() => review(item.id, "reject")} disabled={busy === item.id}>Reject</button><button className="button button--primary" onClick={() => review(item.id, "accept_no_change")} disabled={busy === item.id}>Accept as descriptive</button></div></article>)}
+        {pending.length === 0 ? <div className="empty-state"><b>No evidence waiting.</b><span>New proposals will stay here until accepted, previewed, or rejected.</span></div> : pending.map((item) => <article className="evidence-card" key={item.id}><EvidenceCardSummary item={item} routeLabel={routeLabel} /><label htmlFor={`rationale-${item.id}`}>Review rationale</label><textarea id={`rationale-${item.id}`} rows={2} value={rationales[item.id] ?? ""} onChange={(event) => setRationales({ ...rationales, [item.id]: event.target.value })} /><div className="button-row"><button className="button button--quiet" onClick={() => review(item.id, "reject")} disabled={busy === item.id}>Reject</button><button className="button button--quiet" onClick={() => review(item.id, "accept_no_change")} disabled={busy === item.id}>Accept descriptive</button>{item.proposedUpdateRule && <button className="button button--primary" onClick={() => review(item.id, "propose_change")} disabled={busy === item.id || item.duplicateEvidenceLinks.length > 0}>{busy === item.id ? "Building preview…" : "Preview update"}</button>}</div>{item.duplicateEvidenceLinks.length > 0 && item.proposedUpdateRule && <p className="semantic-note">Linked duplicate evidence can be retained descriptively, but it cannot independently apply an update rule.</p>}</article>)}
+        {changes.length > 0 && <section className="change-review"><header><p className="eyebrow">Exact replan previews</p><h2>{changes.length} ready for approval</h2></header>{changes.map((item) => <article className="impact-card" key={item.id}>{item.impactPreview && <><div className="impact-flags"><span>Plan field changes</span><span>Forecast unchanged</span><span>Probability unchanged</span></div><h3>{item.proposedUpdateRule?.description}</h3>{item.impactPreview.changes.map((change) => <div className="impact-diff" key={`${change.entityId ?? "reality"}:${change.field}`}><p><b>{change.entityType === "route" ? routeLabel(change.entityId ?? "") : "Current reality"}</b> · {change.field}</p><div><span>Before</span><ul>{change.before.length ? change.before.map((value) => <li key={value}>{value}</li>) : <li>Empty</li>}</ul></div><div className="impact-diff__after"><span>Append</span><strong>{change.appendedValue}</strong></div></div>)}<p className="hash-note">Based on version {item.impactPreview.baseVersionId.slice(0, 8)} · preview {item.impactPreview.previewHash.slice(0, 16)}…</p><button className="button button--primary" onClick={() => applyChange(item)} disabled={busy === item.id}>{busy === item.id ? "Committing…" : "Approve this exact replan"}</button></>}</article>)}</section>}
+        {reviewed.length > 0 && <details className="evidence-history"><summary>Reviewed evidence history ({reviewed.length})</summary>{reviewed.map((item) => <article key={item.id}><div><span>{item.status.replaceAll("_", " ")}</span><em>{item.reliability} reliability</em></div><h3>{item.observation}</h3><p>{item.review?.rationale}</p>{item.application && <small>Committed in version {item.application.committedVersionId.slice(0, 8)} · evidence {item.application.evidenceRecordId.slice(0, 8)}</small>}</article>)}</details>}
       </section>
     </div>
   );
+}
+
+function EvidenceMetadataFields({ world, routeId, setRouteId, reliability, setReliability, direction, setDirection, dependencyId, setDependencyId, duplicateId, setDuplicateId, acceptedEvidence }: {
+  world: PlanningWorld;
+  routeId: string;
+  setRouteId: (value: string) => void;
+  reliability: "low" | "medium" | "high" | "unknown";
+  setReliability: (value: "low" | "medium" | "high" | "unknown") => void;
+  direction: "positive" | "negative" | "mixed" | "neutral";
+  setDirection: (value: "positive" | "negative" | "mixed" | "neutral") => void;
+  dependencyId: string;
+  setDependencyId: (value: string) => void;
+  duplicateId: string;
+  setDuplicateId: (value: string) => void;
+  acceptedEvidence: PlanningWorld["evidence"];
+}) {
+  return <div className="evidence-metadata"><label>Affected route (optional)<select aria-label="Affected route" value={routeId} onChange={(event) => setRouteId(event.target.value)}><option value="">No route selected</option>{world.routes.map((route) => <option key={route.id} value={route.id}>{route.interventionPolicy}</option>)}</select></label><label>Reliability<select aria-label="Evidence reliability" value={reliability} onChange={(event) => setReliability(event.target.value as typeof reliability)}><option value="unknown">Unknown</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><label>Direction<select aria-label="Evidence direction" value={direction} onChange={(event) => setDirection(event.target.value as typeof direction)}><option value="neutral">Neutral</option><option value="positive">Positive</option><option value="negative">Negative</option><option value="mixed">Mixed</option></select></label><label>Depends on accepted evidence<select aria-label="Depends on accepted evidence" value={dependencyId} onChange={(event) => setDependencyId(event.target.value)}><option value="">Independent / not declared</option>{acceptedEvidence.map((item) => <option key={item.id} value={item.id}>{item.observation}</option>)}</select></label><label>Duplicates accepted evidence<select aria-label="Duplicates accepted evidence" value={duplicateId} onChange={(event) => setDuplicateId(event.target.value)}><option value="">Not a duplicate</option>{acceptedEvidence.map((item) => <option key={item.id} value={item.id}>{item.observation}</option>)}</select></label></div>;
+}
+
+function EvidenceCardSummary({ item, routeLabel }: { item: EvidenceProposal; routeLabel: (id: string) => string }) {
+  return <><div className="evidence-card__meta"><span>{item.reliability} reliability</span><span>{item.freshness}</span>{item.proposedUpdateRule && <span>update rule</span>}</div><h3>{item.observation}</h3><p>Source: {item.sourceRecordId} · {item.sourceType.replaceAll("_", " ")}</p>{item.affectedRoutes.length > 0 && <p>Routes: {item.affectedRoutes.map(routeLabel).join(", ")}</p>}<details><summary>Provenance and dependence</summary><ul>{item.provenance.map((value) => <li key={value}>{value}</li>)}</ul><p>Dependent links: {item.dependencyLinks.length ? item.dependencyLinks.join(", ") : "none"}</p><p>Duplicate links: {item.duplicateEvidenceLinks.length ? item.duplicateEvidenceLinks.join(", ") : "none"}</p></details>{item.proposedUpdateRule && <div className="rule-summary"><b>{item.proposedUpdateRule.description}</b><span>{item.proposedUpdateRule.target.entityType.replace("_", " ")} · {item.proposedUpdateRule.target.field} · append unique</span><strong>{item.proposedUpdateRule.value}</strong></div>}</>;
 }
 
 function ForecastView({ world }: { world: PlanningWorld }) {
