@@ -61,6 +61,7 @@ import {
   updateMonitoringCheck
 } from "./monitoring/workflow.js";
 import { notificationCandidates } from "./notifications/outbox.js";
+import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 
 type ActorSource = {
   actorId: string;
@@ -145,7 +146,8 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     request: Request,
     response: Response,
     scope: string,
-    action: (actorSource: ActorSource) => Promise<StoredIdempotentResponse> | StoredIdempotentResponse
+    action: (actorSource: ActorSource) => Promise<StoredIdempotentResponse> | StoredIdempotentResponse,
+    options: { persistResponse?: boolean } = {}
   ): Promise<void> {
     const metadata = mutationMetadata(request, response);
     if (!metadata) return;
@@ -172,7 +174,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         return;
       }
       const promise = Promise.resolve(action(metadata.actorSource)).then((result) => {
-        if (result.status < 500) {
+        if (result.status < 500 && options.persistResponse !== false) {
           repository.storeIdempotentResponse(scope, metadata.idempotencyKey, requestDocument, result);
         }
         return result;
@@ -256,6 +258,85 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       return;
     }
     response.json({ world });
+  });
+
+  app.get("/api/cases/:id/archive", (request, response) => {
+    try {
+      const archive = repository.exportCaseArchive(request.params.id);
+      response.setHeader("content-disposition", `attachment; filename="omnplanning-${request.params.id}-archive.json"`);
+      response.json(archive);
+    } catch (error) {
+      response.status(404).json({ error: { code: "case_not_found", message: error instanceof Error ? error.message : "case not found" } });
+    }
+  });
+
+  app.post("/api/cases/import", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/import", () => {
+      try {
+        const archive = caseArchiveSchema.parse(request.body.archive);
+        const preview = {
+          caseId: archive.caseId,
+          goal: archive.world.case.userGoal,
+          archiveHash: archive.archiveHash,
+          counts: {
+            versions: archive.versions.length,
+            ledgerEntries: archive.ledger.length,
+            interviews: archive.interviews.length,
+            evidenceProposals: archive.evidenceProposals.length,
+            notifications: archive.notifications.length,
+            assistantProposals: archive.assistantProposals.length
+          }
+        };
+        if (request.body.approve !== true) return { status: 200, body: { committed: false, preview } };
+        if (String(request.body.previewHash ?? "") !== archive.archiveHash) {
+          return { status: 409, body: { error: { code: "archive_preview_stale", message: "approval must name the exact validated archive hash" } } };
+        }
+        const world = repository.importCaseArchive(archive);
+        return { status: 201, body: { committed: true, caseId: world.case.id, archiveHash: archive.archiveHash } };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "invalid case archive";
+        return { status: /already exists/.test(message) ? 409 : 422, body: { error: { code: /already exists/.test(message) ? "case_already_exists" : "archive_invalid", message } } };
+      }
+    });
+  });
+
+  app.delete("/api/cases/:id", (request, response) => {
+    void executeMutation(request, response, "DELETE:/api/cases/:id", () => {
+      if (request.body.confirmCaseId !== request.params.id || request.body.confirmation !== "DELETE") {
+        return { status: 422, body: { error: { code: "delete_confirmation_required", message: "confirmCaseId must exactly match the case ID and confirmation must be DELETE" } } };
+      }
+      try {
+        return { status: 200, body: repository.deleteCase(request.params.id) };
+      } catch (error) {
+        return { status: 404, body: { error: { code: "case_not_found", message: error instanceof Error ? error.message : "case not found" } } };
+      }
+    }, { persistResponse: false });
+  });
+
+  app.get("/api/backups/workspace", (_request, response) => {
+    response.setHeader("content-disposition", "attachment; filename=omnplanning-workspace-backup.json");
+    response.json(repository.exportWorkspaceBackup());
+  });
+
+  app.post("/api/backups/workspace/restore", (request, response) => {
+    void executeMutation(request, response, "POST:/api/backups/workspace/restore", () => {
+      try {
+        const backup = workspaceBackupSchema.parse(request.body.backup);
+        const preview = {
+          backupHash: backup.backupHash,
+          caseCount: backup.cases.length,
+          cases: backup.cases.map((archive) => ({ caseId: archive.caseId, goal: archive.world.case.userGoal }))
+        };
+        if (request.body.approve !== true) return { status: 200, body: { committed: false, preview } };
+        if (String(request.body.previewHash ?? "") !== backup.backupHash) {
+          return { status: 409, body: { error: { code: "backup_preview_stale", message: "approval must name the exact validated backup hash" } } };
+        }
+        return { status: 201, body: { committed: true, ...repository.importWorkspaceBackup(backup) } };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "invalid workspace backup";
+        return { status: /already exists/.test(message) ? 409 : 422, body: { error: { code: /already exists/.test(message) ? "case_already_exists" : "backup_invalid", message } } };
+      }
+    });
   });
 
   app.post("/api/interview/start", (request, response) => {

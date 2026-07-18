@@ -319,6 +319,47 @@ describe("API mutation integrity", () => {
     });
   });
 
+  it("previews exact case archives, completely deletes a case, and restores the validated archive", async () => {
+    const created = await post("/api/cases", "archive-case", { goal: "Preserve and restore a consequential plan" });
+    const { caseId } = await created.json() as { caseId: string };
+    const archiveResponse = await fetch(`${baseUrl}/api/cases/${caseId}/archive`);
+    expect(archiveResponse.headers.get("content-disposition")).toContain(`${caseId}-archive.json`);
+    const archive = await archiveResponse.json() as { archiveHash: string; world: { case: { id: string } }; ledger: unknown[] };
+    expect(archive).toMatchObject({ archiveHash: expect.any(String), world: { case: { id: caseId } } });
+
+    const preview = await post("/api/cases/import", "archive-preview", { archive, approve: false });
+    expect(await preview.json()).toMatchObject({ committed: false, preview: { caseId, archiveHash: archive.archiveHash, counts: { ledgerEntries: 1, versions: 1 } } });
+    const stale = await post("/api/cases/import", "archive-stale", { archive, approve: true, previewHash: "wrong-hash" });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "archive_preview_stale" } });
+
+    const unconfirmed = await mutate("DELETE", `/api/cases/${caseId}`, "archive-delete-unconfirmed", { confirmCaseId: caseId, confirmation: "delete" });
+    expect(unconfirmed.status).toBe(422);
+    const deleted = await mutate("DELETE", `/api/cases/${caseId}`, "archive-delete", { confirmCaseId: caseId, confirmation: "DELETE" });
+    expect(await deleted.json()).toMatchObject({ caseId, deleted: { cases: 1, readModels: 1, versions: 1, ledgerEntries: 1, idempotencyRecords: 1 } });
+    expect((await fetch(`${baseUrl}/api/cases/${caseId}`)).status).toBe(404);
+    expect(repository.db.prepare("SELECT COUNT(*) AS count FROM idempotency_records WHERE case_id = ?").get(caseId)).toEqual({ count: 0 });
+
+    const imported = await post("/api/cases/import", "archive-approve", { archive, approve: true, previewHash: archive.archiveHash });
+    expect(imported.status).toBe(201);
+    expect(await imported.json()).toMatchObject({ committed: true, caseId, archiveHash: archive.archiveHash });
+    expect(repository.getWorld(caseId)?.case.userGoal).toBe("Preserve and restore a consequential plan");
+  });
+
+  it("previews and restores an exact workspace backup", async () => {
+    const created = await post("/api/cases", "backup-case", { goal: "Back up the full local workspace" });
+    const { caseId } = await created.json() as { caseId: string };
+    const backupResponse = await fetch(`${baseUrl}/api/backups/workspace`);
+    expect(backupResponse.headers.get("content-disposition")).toContain("workspace-backup.json");
+    const backup = await backupResponse.json() as { backupHash: string; cases: Array<{ caseId: string }> };
+    expect(backup.cases).toEqual([expect.objectContaining({ caseId })]);
+    const preview = await post("/api/backups/workspace/restore", "backup-preview", { backup, approve: false });
+    expect(await preview.json()).toMatchObject({ committed: false, preview: { backupHash: backup.backupHash, caseCount: 1 } });
+    const conflict = await post("/api/backups/workspace/restore", "backup-approve", { backup, approve: true, previewHash: backup.backupHash });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ error: { code: "case_already_exists" } });
+  });
+
   it("deduplicates concurrent case creation with the same request", async () => {
     const body = { goal: "Launch a service business", template: "business_launch" };
     const [first, second] = await Promise.all([
