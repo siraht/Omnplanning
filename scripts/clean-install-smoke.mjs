@@ -38,7 +38,7 @@ try {
   const packed = JSON.parse(jsonStart >= 0 ? packOutput.slice(jsonStart + 1) : packOutput);
   const tarball = join(packageDirectory, packed[0].filename);
   const listing = command("tar", ["-tf", tarball], directory);
-  for (const forbidden of ["node_modules/", "tests/", "dogfood-output/", "omnplanning-v2-revisions.md", "plan_audit_fixes.diff", ".omnplanning/"]) {
+  for (const forbidden of ["node_modules/", "tests/", "dogfood-output/", "__pycache__/", ".pyc", "omnplanning-v2-revisions.md", "plan_audit_fixes.diff", ".omnplanning/"]) {
     if (listing.includes(forbidden)) throw new Error(`Published tarball leaked excluded path: ${forbidden}`);
   }
   for (const required of ["package/dist/src/cli.js", "package/web-dist/index.html", "package/engine/omnplanning_engine/main.py", "package/examples/debt-payoff.json", "package/examples/planning-methods.json", "package/docs/CLI.md", "package/docs/DEBT_PAYOFF.md", "package/docs/PLANNING_METHODS.md"]) {

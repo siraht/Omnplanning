@@ -2,6 +2,7 @@
   "name": "omnplanning-v2",
   "version": "0.1.0",
   "description": "Local-first backwards-planning engine with explicit probability semantics.",
+  "license": "UNLICENSED",
   "type": "module",
   "bin": {
     "omnplan-v2": "./dist/src/cli.js"
@@ -10,7 +11,8 @@
     "dist/src/",
     "dist/migrations/",
     "web-dist/",
-    "engine/",
+    "engine/requirements.txt",
+    "engine/omnplanning_engine/*.py",
     "contracts/",
     "docs/",
     "examples/",
