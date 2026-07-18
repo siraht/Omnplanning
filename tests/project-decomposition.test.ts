@@ -193,6 +193,13 @@ describe("deep project decomposition", () => {
     expect(() => decomposedProjectSchema.parse(fixture)).toThrow(/unknown execution resource missing/);
   });
 
+  it("rejects deadlines that cannot contain declared lead time and duration", () => {
+    const fixture = scheduledProjectFixture();
+    const task = fixture.tasks.find((candidate: any) => candidate.kind === "atomic");
+    Object.assign(task.schedule, { earliestPeriod: 3, procurementLeadPeriods: 2, durationPeriods: 2, deadlinePeriod: 5 });
+    expect(() => decomposedProjectSchema.parse(fixture)).toThrow(/deadline cannot contain/);
+  });
+
   it("models long-horizon life conditions, character practices, supports, tensions, and sustainable effort", () => {
     const fixture = structuredClone(projectFixture()) as any;
     const byId = new Map<string, any>(fixture.tasks.map((task: any) => [task.id, task]));

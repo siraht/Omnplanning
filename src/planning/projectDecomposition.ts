@@ -251,10 +251,13 @@ export const decomposedProjectSchema = z.object({
   }
   for (const [taskIndex, task] of project.tasks.entries()) {
     if (task.kind === "atomic" && project.executionModel && !task.schedule) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule"], message: "every atomic task requires explicit schedule inputs when an execution model is declared" });
+    if (task.executionPattern === "recurring" && project.executionModel) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "executionPattern"], message: "recurring work requires occurrence-level capacity expansion and cannot use the one-pass execution model" });
     if (!project.executionModel && task.schedule) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule"], message: "task schedule inputs require a project execution model" });
     if (task.schedule) {
+      if (Object.keys(task.schedule.resourceRequirements).length === 0) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "resourceRequirements"], message: "scheduled atomic tasks require at least one named resource" });
       for (const resourceId of Object.keys(task.schedule.resourceRequirements)) if (!executionResourceIds.has(resourceId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "resourceRequirements"], message: `unknown execution resource ${resourceId}` });
       if (task.schedule.deadlinePeriod !== undefined && task.schedule.deadlinePeriod > (project.executionModel?.periods ?? 0)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "deadlinePeriod"], message: "task deadline exceeds the execution horizon" });
+      if (task.schedule.deadlinePeriod !== undefined && task.schedule.deadlinePeriod < task.schedule.earliestPeriod + task.schedule.procurementLeadPeriods + task.schedule.durationPeriods - 1) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "deadlinePeriod"], message: "task deadline cannot contain its earliest start, procurement lead, and duration" });
       if (task.schedule.earliestPeriod + task.schedule.procurementLeadPeriods > (project.executionModel?.periods ?? 0)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "procurementLeadPeriods"], message: "task earliest period plus procurement lead exceeds the execution horizon" });
     }
     if (task.parentId && !taskById.has(task.parentId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "parentId"], message: `unknown parent task ${task.parentId}` });
