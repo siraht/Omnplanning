@@ -74,6 +74,7 @@ import {
 } from "./ai/proposals.js";
 import { runKernelPreview } from "./computation/kernels.js";
 import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } from "./export/sharingExports.js";
+import { findPackageRoot } from "./runtimePaths.js";
 
 type ActorSource = {
   actorId: string;
@@ -2258,7 +2259,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     );
   });
 
-  const webDistribution = resolve(process.cwd(), "web-dist");
+  const webDistribution = resolve(findPackageRoot(import.meta.url), "web-dist");
   if (existsSync(webDistribution)) {
     app.use(express.static(webDistribution));
     app.use((request, response, next) => {

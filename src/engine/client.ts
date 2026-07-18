@@ -1,8 +1,10 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { CURRENT_SCHEMA_VERSION } from "../domain/schema.js";
+import { findPackageRoot } from "../runtimePaths.js";
 
 const EXPECTED_PROTOCOL_VERSION = "1.0.0";
 
@@ -41,14 +43,14 @@ export class EngineClient {
 
   constructor(
     private readonly command =
-      process.env.OMNPLANNING_ENGINE_PYTHON ?? (existsSync(".venv/bin/python") ? ".venv/bin/python" : "python3"),
+      process.env.OMNPLANNING_ENGINE_PYTHON ?? (existsSync(resolve(process.cwd(), ".venv/bin/python")) ? resolve(process.cwd(), ".venv/bin/python") : "python3"),
     private readonly args = ["-m", "engine.omnplanning_engine.main"]
   ) {}
 
   start(): void {
     if (this.child && !this.child.killed) return;
     this.status = "restarting";
-    const child = spawn(this.command, this.args, { cwd: process.cwd(), stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(this.command, this.args, { cwd: findPackageRoot(import.meta.url), stdio: ["pipe", "pipe", "pipe"] });
     this.child = child;
     child.once("spawn", () => {
       if (this.child === child) this.status = "available";
