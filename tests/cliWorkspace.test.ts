@@ -8,12 +8,15 @@ import { PlanningRepository } from "../src/storage/repository.js";
 
 const temporaryDirectories: string[] = [];
 
-function repositoryWithSample(): { repository: PlanningRepository; caseId: string; path: string } {
+function repositoryWithSample(
+  configure?: (world: ReturnType<typeof buildSampleWorld>) => void
+): { repository: PlanningRepository; caseId: string; path: string } {
   const directory = mkdtempSync(join(tmpdir(), "omnplanning-cli-workspace-"));
   temporaryDirectories.push(directory);
   const path = join(directory, "workspace.db");
   const repository = new PlanningRepository(path);
   const world = buildSampleWorld();
+  configure?.(world);
   repository.saveNewWorld(world);
   return { repository, caseId: world.case.id, path };
 }
@@ -43,6 +46,22 @@ describe("CLI workspace views", () => {
       expect(status.nextActions.length).toBeGreaterThan(0);
       expect(status.routes.length).toBeGreaterThan(0);
       expect(triageWorkspace(repository)).toMatchObject({ count: 1, queue: [{ caseId }] });
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("reports shared route assumptions once in the operational boundary summary", () => {
+    const repeatedAssumption = "Accepted statements remain current.";
+    const { repository, caseId } = repositoryWithSample((world) => {
+      world.routes[0].outcomeProbabilityAssessment.assumptionSet = [
+        repeatedAssumption,
+        repeatedAssumption
+      ];
+    });
+    try {
+      const status = caseStatus(repository, caseId) as { boundaries: { assumptions: string[] } };
+      expect(status.boundaries.assumptions).toEqual([repeatedAssumption]);
     } finally {
       repository.close();
     }

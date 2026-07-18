@@ -132,7 +132,7 @@ export function caseStatus(repository: PlanningRepository, caseId: string): Reco
     })),
     currentVersion: world.planVersions.at(-1),
     boundaries: {
-      assumptions: world.routes.flatMap((route) => route.outcomeProbabilityAssessment.assumptionSet),
+      assumptions: [...new Set(world.routes.flatMap((route) => route.outcomeProbabilityAssessment.assumptionSet))],
       escalationTriggers: world.domainSafetyProfile?.escalationTriggers ?? [],
       nonProfessionalBoundaryText: world.domainSafetyProfile?.nonProfessionalBoundaryText
     }
