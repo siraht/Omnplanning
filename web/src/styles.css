@@ -359,9 +359,9 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .prompt-card > header span, .prompt-card > header em { padding: .25rem .4rem; border: 1px solid var(--rule); font-style: normal; font-size: .56rem; text-transform: uppercase; letter-spacing: .07em; }
 .prompt-card h3 { margin: 1rem 0 .45rem; font-family: var(--display); font-size: 1.55rem; font-weight: 500; }
 .prompt-card > p { color: var(--ink-soft); line-height: 1.5; }
-.prompt-card > dl { display: grid; grid-template-columns: 150px 1fr; padding: .7rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: .68rem; }
+.prompt-card > dl { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: .75rem; padding: .7rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: .68rem; }
 .prompt-card > dl dt { color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; }
-.prompt-card > dl dd { margin: 0; }
+.prompt-card > dl dd { margin: 0; overflow-wrap: anywhere; }
 .reinterview-preview { margin-top: 1.2rem; padding: 1.2rem; border: 2px solid var(--signal-dark); background: var(--signal-pale); }
 .reinterview-preview h4 { margin: 1rem 0; font-family: var(--display); font-size: 1.35rem; font-weight: 500; }
 .reinterview-preview__diff { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule-dark); background: var(--paper-light); }
