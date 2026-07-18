@@ -30,6 +30,7 @@ describe("CLI discovery", () => {
 
   it("generates paste-ready guidance and completions for supported shells", () => {
     expect(robotGuide("0.1.0")).toContain("Safe operating loop");
+    expect(robotGuide("0.1.0")).toContain("life-goal-dogfood-corpus.json");
     expect(completionScript("bash")).toContain("complete -F");
     expect(completionScript("zsh")).toContain("#compdef");
     expect(completionScript("fish")).toContain("complete -c omnplan-v2");

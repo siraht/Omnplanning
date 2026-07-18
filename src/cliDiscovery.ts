@@ -148,7 +148,8 @@ Structured commands write one JSON document plus a newline to stdout. Diagnostic
 \`omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff --dry-run\`  
 \`omnplan-v2 debt-plan --input examples/debt-payoff.json\`  
 \`omnplan-v2 methods-analyze --input examples/planning-methods.json\`  
-\`omnplan-v2 project-analyze --input examples/project-dogfood-corpus.json\`
+\`omnplan-v2 project-analyze --input examples/project-dogfood-corpus.json\`  
+\`omnplan-v2 project-analyze --compact --input examples/life-goal-dogfood-corpus.json\`  
 \`omnplan-v2 triage --db .omnplanning/omnplanning-v2.db\`
 
 Treat every forecast and optimized plan as conditional. Preserve provenance, distinguish observed facts from assumptions, and require qualified human review for consequential domain decisions.
