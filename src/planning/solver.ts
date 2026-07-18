@@ -6,12 +6,14 @@ const nonEmpty = z.string().trim().min(1);
 export const executionProblemSchema = z.object({
   periods: z.number().int().min(1).max(520),
   periodLabel: nonEmpty.default("week"),
+  schedulingDirection: z.enum(["forward", "backward"]).default("forward"),
   resources: z
     .array(
       z.object({
         id: nonEmpty,
         label: nonEmpty,
-        capacityPerPeriod: z.number().positive()
+        capacityPerPeriod: z.number().positive(),
+        capacityByPeriod: z.record(z.string(), z.number().nonnegative()).default({})
       })
     )
     .min(1),
@@ -23,6 +25,7 @@ export const executionProblemSchema = z.object({
         label: nonEmpty,
         dependencies: z.array(nonEmpty).default([]),
         resourceRequirements: z.record(nonEmpty, z.number().positive()),
+        durationPeriods: z.number().int().min(1).max(520).default(1),
         earliestPeriod: z.number().int().min(1).default(1),
         deadlinePeriod: z.number().int().min(1).optional()
       })
@@ -36,12 +39,16 @@ export type ScheduledTask = {
   taskId: string;
   routeId: string;
   period: number;
+  startPeriod: number;
+  endPeriod: number;
+  durationPeriods: number;
   resourceRequirements: Record<string, number>;
 };
 
 export type ExecutionSolution = {
   status: "feasible" | "infeasible";
   semantics: "hard-constraint schedule; not a probability or utility score";
+  schedulingDirection: "forward" | "backward";
   scheduledTasks: ScheduledTask[];
   unscheduledTasks: Array<{ taskId: string; reason: string }>;
   resourceUtilization: Array<{
@@ -53,6 +60,38 @@ export type ExecutionSolution = {
   }>;
   diagnostics: string[];
 };
+
+function cyclePaths(tasks: ExecutionProblem["tasks"]): string[][] {
+  const dependencies = new Map(tasks.map((task) => [task.id, task.dependencies]));
+  const visited = new Set<string>();
+  const active = new Set<string>();
+  const stack: string[] = [];
+  const found: string[][] = [];
+  const canonical = new Set<string>();
+
+  function visit(taskId: string) {
+    if (active.has(taskId)) {
+      const start = stack.indexOf(taskId);
+      const cycle = [...stack.slice(start), taskId];
+      const members = [...new Set(cycle.slice(0, -1))].sort();
+      const key = members.join("|");
+      if (!canonical.has(key)) {
+        canonical.add(key);
+        found.push(cycle);
+      }
+      return;
+    }
+    if (visited.has(taskId)) return;
+    active.add(taskId);
+    stack.push(taskId);
+    for (const dependency of dependencies.get(taskId) ?? []) visit(dependency);
+    stack.pop();
+    active.delete(taskId);
+    visited.add(taskId);
+  }
+  for (const task of tasks) visit(task.id);
+  return found;
+}
 
 export function solveExecutionPlan(world: PlanningWorld, input: unknown): ExecutionSolution {
   const problem = executionProblemSchema.parse(input);
@@ -66,12 +105,23 @@ export function solveExecutionPlan(world: PlanningWorld, input: unknown): Execut
     if (task.deadlinePeriod && task.deadlinePeriod < task.earliestPeriod) {
       throw new Error(`task ${task.id} deadline is before its earliest period`);
     }
+    if (task.durationPeriods > problem.periods) {
+      throw new Error(`task ${task.id} duration exceeds the planning horizon`);
+    }
     for (const dependency of task.dependencies) {
       if (!taskIds.has(dependency)) throw new Error(`task ${task.id} refers to unknown dependency ${dependency}`);
       if (dependency === task.id) throw new Error(`task ${task.id} cannot depend on itself`);
     }
     for (const resourceId of Object.keys(task.resourceRequirements)) {
       if (!resourceIds.has(resourceId)) throw new Error(`task ${task.id} requires unknown resource ${resourceId}`);
+    }
+  }
+  for (const resource of problem.resources) {
+    for (const periodKey of Object.keys(resource.capacityByPeriod)) {
+      const period = Number(periodKey);
+      if (!Number.isInteger(period) || period < 1 || period > problem.periods) {
+        throw new Error(`resource ${resource.id} calendar period ${periodKey} is outside the planning horizon`);
+      }
     }
   }
 
@@ -96,13 +146,17 @@ export function solveExecutionPlan(world: PlanningWorld, input: unknown): Execut
   }
   if (orderedIds.length !== problem.tasks.length) {
     const cyclic = problem.tasks.filter((task) => !orderedIds.includes(task.id)).map((task) => task.id);
+    const paths = cyclePaths(problem.tasks);
     return {
       status: "infeasible",
       semantics: "hard-constraint schedule; not a probability or utility score",
+      schedulingDirection: problem.schedulingDirection,
       scheduledTasks: [],
       unscheduledTasks: cyclic.map((taskId) => ({ taskId, reason: "dependency cycle" })),
       resourceUtilization: [],
-      diagnostics: [`Dependency cycle detected among: ${cyclic.join(", ")}`]
+      diagnostics: paths.length
+        ? paths.map((path) => `Dependency cycle: ${path.join(" -> ")}`)
+        : [`Dependency cycle detected among: ${cyclic.join(", ")}`]
     };
   }
 
@@ -112,45 +166,84 @@ export function solveExecutionPlan(world: PlanningWorld, input: unknown): Execut
   const scheduledById = new Map<string, ScheduledTask>();
   const unscheduledTasks: ExecutionSolution["unscheduledTasks"] = [];
 
-  for (const taskId of orderedIds) {
+  const capacityAt = (resourceId: string, period: number) => {
+    const resource = resourceById.get(resourceId)!;
+    return resource.capacityByPeriod[String(period)] ?? resource.capacityPerPeriod;
+  };
+  const fitsAt = (task: ExecutionProblem["tasks"][number], startPeriod: number) =>
+    Object.entries(task.resourceRequirements).every(([resourceId, requirement]) =>
+      Array.from({ length: task.durationPeriods }, (_, offset) => startPeriod + offset).every(
+        (period) => (used.get(`${resourceId}:${period}`) ?? 0) + requirement <= capacityAt(resourceId, period)
+      )
+    );
+  const reserve = (task: ExecutionProblem["tasks"][number], startPeriod: number) => {
+    for (const [resourceId, requirement] of Object.entries(task.resourceRequirements)) {
+      for (let offset = 0; offset < task.durationPeriods; offset += 1) {
+        const key = `${resourceId}:${startPeriod + offset}`;
+        used.set(key, (used.get(key) ?? 0) + requirement);
+      }
+    }
+  };
+
+  const schedulingOrder = problem.schedulingDirection === "backward" ? [...orderedIds].reverse() : orderedIds;
+  for (const taskId of schedulingOrder) {
     const task = taskById.get(taskId)!;
-    const failedDependency = task.dependencies.find((dependency) => !scheduledById.has(dependency));
-    if (failedDependency) {
-      unscheduledTasks.push({ taskId, reason: `dependency ${failedDependency} was not scheduled` });
+    const dependentIds = dependents.get(taskId) ?? [];
+    const unresolved =
+      problem.schedulingDirection === "forward"
+        ? task.dependencies.find((dependency) => !scheduledById.has(dependency))
+        : dependentIds.find((dependent) => !scheduledById.has(dependent));
+    if (unresolved) {
+      const relation = problem.schedulingDirection === "forward" ? "dependency" : "dependent";
+      unscheduledTasks.push({ taskId, reason: `${relation} ${unresolved} was not scheduled` });
       continue;
     }
-    const dependencyPeriod = Math.max(
-      0,
-      ...task.dependencies.map((dependency) => scheduledById.get(dependency)!.period)
-    );
-    const firstPeriod = Math.max(task.earliestPeriod, dependencyPeriod + (task.dependencies.length ? 1 : 0));
-    const lastPeriod = Math.min(problem.periods, task.deadlinePeriod ?? problem.periods);
+    const firstPeriod =
+      problem.schedulingDirection === "forward"
+        ? Math.max(
+            task.earliestPeriod,
+            ...task.dependencies.map((dependency) => scheduledById.get(dependency)!.endPeriod + 1)
+          )
+        : task.earliestPeriod;
+    const lastEndPeriod =
+      problem.schedulingDirection === "backward"
+        ? Math.min(
+            task.deadlinePeriod ?? problem.periods,
+            ...dependentIds.map((dependent) => scheduledById.get(dependent)!.startPeriod - 1)
+          )
+        : Math.min(problem.periods, task.deadlinePeriod ?? problem.periods);
+    const lastStartPeriod = lastEndPeriod - task.durationPeriods + 1;
     let selectedPeriod: number | undefined;
-    for (let period = firstPeriod; period <= lastPeriod; period += 1) {
-      const fits = Object.entries(task.resourceRequirements).every(([resourceId, requirement]) => {
-        const capacity = resourceById.get(resourceId)!.capacityPerPeriod;
-        return (used.get(`${resourceId}:${period}`) ?? 0) + requirement <= capacity;
-      });
-      if (fits) {
-        selectedPeriod = period;
-        break;
+    if (problem.schedulingDirection === "forward") {
+      for (let period = firstPeriod; period <= lastStartPeriod; period += 1) {
+        if (fitsAt(task, period)) {
+          selectedPeriod = period;
+          break;
+        }
+      }
+    } else {
+      for (let period = lastStartPeriod; period >= firstPeriod; period -= 1) {
+        if (fitsAt(task, period)) {
+          selectedPeriod = period;
+          break;
+        }
       }
     }
     if (!selectedPeriod) {
       unscheduledTasks.push({
         taskId,
-        reason: `no period from ${firstPeriod} through ${lastPeriod} satisfies all resource capacities and deadlines`
+        reason: `no ${task.durationPeriods}-period window from ${firstPeriod} through ${lastEndPeriod} satisfies dependencies, resource calendars, resource capacities, and deadlines`
       });
       continue;
     }
-    for (const [resourceId, requirement] of Object.entries(task.resourceRequirements)) {
-      const key = `${resourceId}:${selectedPeriod}`;
-      used.set(key, (used.get(key) ?? 0) + requirement);
-    }
+    reserve(task, selectedPeriod);
     scheduledById.set(taskId, {
       taskId,
       routeId: task.routeId,
       period: selectedPeriod,
+      startPeriod: selectedPeriod,
+      endPeriod: selectedPeriod + task.durationPeriods - 1,
+      durationPeriods: task.durationPeriods,
       resourceRequirements: task.resourceRequirements
     });
   }
@@ -163,14 +256,15 @@ export function solveExecutionPlan(world: PlanningWorld, input: unknown): Execut
         resourceId: resource.id,
         period,
         used: amount,
-        capacity: resource.capacityPerPeriod,
-        utilization: amount / resource.capacityPerPeriod
+        capacity: capacityAt(resource.id, period),
+        utilization: capacityAt(resource.id, period) === 0 ? 0 : amount / capacityAt(resource.id, period)
       };
     })
   );
   return {
     status: unscheduledTasks.length ? "infeasible" : "feasible",
     semantics: "hard-constraint schedule; not a probability or utility score",
+    schedulingDirection: problem.schedulingDirection,
     scheduledTasks: [...scheduledById.values()],
     unscheduledTasks,
     resourceUtilization,

@@ -6,7 +6,7 @@ function problem(routeId: string) {
   return {
     periods: 3,
     periodLabel: "week",
-    resources: [{ id: "operator-hours", label: "Operator hours", capacityPerPeriod: 10 }],
+    resources: [{ id: "operator-hours", label: "Operator hours", capacityPerPeriod: 10, capacityByPeriod: {} }],
     tasks: [
       {
         id: "task-discovery",
@@ -70,11 +70,64 @@ describe("hard-constraint execution solver", () => {
     const solution = solveExecutionPlan(world, input);
     expect(solution.status).toBe("infeasible");
     expect(solution.unscheduledTasks.every((task) => task.reason === "dependency cycle")).toBe(true);
+    expect(solution.diagnostics[0]).toContain("task-discovery -> task-pilot -> task-offer -> task-discovery");
   });
 
   it("rejects tasks assigned to unknown routes", () => {
     const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
     const input = problem("missing-route");
     expect(() => solveExecutionPlan(world, input)).toThrow("unknown route missing-route");
+  });
+
+  it("builds multi-period work backwards from deadlines through calendar overrides", () => {
+    const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
+    const routeId = world.routes[0].id;
+    const solution = solveExecutionPlan(world, {
+      periods: 6,
+      periodLabel: "week",
+      schedulingDirection: "backward",
+      resources: [
+        {
+          id: "operator-hours",
+          label: "Operator hours",
+          capacityPerPeriod: 10,
+          capacityByPeriod: { "4": 0 }
+        }
+      ],
+      tasks: [
+        {
+          id: "discover",
+          routeId,
+          label: "Discover",
+          dependencies: [],
+          durationPeriods: 2,
+          resourceRequirements: { "operator-hours": 6 },
+          deadlinePeriod: 3
+        },
+        {
+          id: "pilot",
+          routeId,
+          label: "Pilot",
+          dependencies: ["discover"],
+          durationPeriods: 2,
+          resourceRequirements: { "operator-hours": 8 },
+          deadlinePeriod: 6
+        }
+      ]
+    });
+    expect(solution.status).toBe("feasible");
+    expect(solution.schedulingDirection).toBe("backward");
+    expect(solution.scheduledTasks.map((task) => [task.taskId, task.startPeriod, task.endPeriod])).toEqual([
+      ["pilot", 5, 6],
+      ["discover", 2, 3]
+    ]);
+    expect(solution.resourceUtilization.find((item) => item.period === 4)?.capacity).toBe(0);
+  });
+
+  it("rejects invalid capacity-calendar periods", () => {
+    const world = seedWorldFromTemplate("skill_acquisition", "Learn a skill");
+    const input = problem(world.routes[0].id);
+    input.resources[0].capacityByPeriod = { "4": 2 };
+    expect(() => solveExecutionPlan(world, input)).toThrow("outside the planning horizon");
   });
 });
