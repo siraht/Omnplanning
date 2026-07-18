@@ -67,6 +67,7 @@ import {
   reviewAssistantProposal,
   type AssistantProvider
 } from "./ai/proposals.js";
+import { runKernelPreview } from "./computation/kernels.js";
 
 type ActorSource = {
   actorId: string;
@@ -1883,6 +1884,33 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         return { status: 200, body: { caseId, proposal: reviewed, versionId } };
       } catch (error) {
         return { status: 409, body: { error: { code: "assistant_review_conflict", message: error instanceof Error ? error.message : "assistant review conflict" } } };
+      }
+    });
+  });
+
+  app.post("/api/analysis/preview", (request, response) => {
+    void executeMutation(request, response, "POST:/api/analysis/preview", () => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const result = runKernelPreview(request.body.request);
+        if (result.kernel === "robust_route_scoring") {
+          const worldRouteIds = new Set(world.routes.map((route) => route.id));
+          const unknown = result.routes.find((route) => !worldRouteIds.has(route.routeId));
+          if (unknown) throw new Error(`robust analysis references route outside the case: ${unknown.routeId}`);
+        }
+        return {
+          status: 200,
+          body: {
+            caseId,
+            committed: false,
+            worldVersionId: world.planVersions.at(-1)?.id,
+            result
+          }
+        };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "analysis_contract_invalid", message: error instanceof Error ? error.message : "analysis contract invalid" } } };
       }
     });
   });

@@ -15,6 +15,7 @@ import { PlanningRepository } from "./storage/repository.js";
 import { seedWorldFromTemplate, type TemplateId } from "./templates/templates.js";
 import { buildOperatingGuide } from "./planning/operatingGuide.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
+import { runKernelPreview } from "./computation/kernels.js";
 
 const program = new Command();
 
@@ -234,6 +235,15 @@ program
     } finally {
       repo.close();
     }
+  });
+
+program
+  .command("analysis-preview")
+  .description("Run one typed robust-scoring, viability, or evidence-selection contract without mutating a case.")
+  .requiredOption("--input <path>", "analysis request JSON path")
+  .action((options: { input: string }) => {
+    const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+    process.stdout.write(JSON.stringify({ committed: false, result: runKernelPreview(request) }, null, 2) + "\n");
   });
 
 program.parseAsync();

@@ -1217,6 +1217,45 @@ describe("API mutation integrity", () => {
     expect(repository.exportCaseArchive(caseId).assistantProposals).toHaveLength(1);
   });
 
+  it("runs typed advanced analyses as non-mutating previews", async () => {
+    const created = await post("/api/cases", "analysis-case", { goal: "Test a declared viability guardrail" });
+    const { caseId } = await created.json() as { caseId: string };
+    const before = repository.getWorld(caseId)!;
+    const preview = await post("/api/analysis/preview", "analysis-preview", {
+      caseId,
+      request: {
+        contractVersion: "1.0",
+        kernel: "finite_state_viability",
+        mode: "robust_nondeterministic",
+        horizonSteps: 3,
+        initialStateId: "safe",
+        states: [{ id: "safe", label: "Inside guardrails" }, { id: "failed", label: "Outside guardrails" }],
+        safeStateIds: ["safe"],
+        controls: [{ id: "hold", label: "Hold" }],
+        transitions: [{ fromStateId: "safe", controlId: "hold", toStateId: "safe" }]
+      }
+    });
+    expect(await preview.json()).toMatchObject({
+      caseId,
+      committed: false,
+      worldVersionId: before.planVersions.at(-1)?.id,
+      result: { kernel: "finite_state_viability", status: "completed", initialStateViable: true }
+    });
+    expect(repository.getWorld(caseId)).toEqual(before);
+    expect(repository.listVersions(caseId)).toHaveLength(before.planVersions.length);
+
+    const invalid = await post("/api/analysis/preview", "analysis-invalid", {
+      caseId,
+      request: {
+        contractVersion: "1.0", kernel: "finite_state_viability", mode: "chance_constrained", horizonSteps: 1,
+        initialStateId: "safe", states: [{ id: "safe", label: "Safe" }], safeStateIds: ["safe"],
+        controls: [{ id: "hold", label: "Hold" }], transitions: [{ fromStateId: "safe", controlId: "hold", toStateId: "safe", probability: 1 }]
+      }
+    });
+    expect(invalid.status).toBe(422);
+    expect(await invalid.json()).toMatchObject({ error: { code: "analysis_contract_invalid", message: expect.stringContaining("user-confirmed threshold") } });
+  });
+
   it("versions task transitions and refuses evidence-free completion", async () => {
     const created = await post("/api/cases", "task-case", { goal: "Complete a bounded validation task" });
     const { caseId } = (await created.json()) as { caseId: string };
