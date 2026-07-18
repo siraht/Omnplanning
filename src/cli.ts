@@ -27,6 +27,7 @@ import {
   installedVersion,
   robotGuide
 } from "./cliDiscovery.js";
+import { caseStatus, diagnoseInstallation, listWorkspaceCases, showCase, triageWorkspace } from "./cliWorkspace.js";
 
 const program = new Command();
 
@@ -61,6 +62,73 @@ program
   .description("Print static command completion for bash, zsh, or fish.")
   .action((shell: string) => {
     process.stdout.write(completionScript(shell));
+  });
+
+program
+  .command("doctor")
+  .description("Run read-only runtime, SQLite, and local computation-engine diagnostics.")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .option("--skip-engine", "skip the local Python engine diagnostic")
+  .action(async (options: { db: string; skipEngine?: boolean }) => {
+    const result = await diagnoseInstallation({ dbPath: options.db, skipEngine: options.skipEngine });
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+    if (!result.ok) process.exitCode = 1;
+  });
+
+program
+  .command("list")
+  .description("List persisted planning cases in deterministic JSON order.")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(listWorkspaceCases(repo), null, 2) + "\n");
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("show")
+  .description("Show a bounded case summary, or the full validated PlanningWorld.")
+  .requiredOption("--case <id>", "case id")
+  .option("--full", "include the complete PlanningWorld")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { case: string; full?: boolean; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(showCase(repo, options.case, options.full), null, 2) + "\n");
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("status")
+  .description("Show one case's alerts, blockers, review queues, actions, routes, and boundaries.")
+  .requiredOption("--case <id>", "case id")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { case: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(caseStatus(repo, options.case), null, 2) + "\n");
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("triage")
+  .description("Rank workspace cases by urgent alerts, review needs, and next action.")
+  .option("--case <id>", "restrict triage to one case")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { case?: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(triageWorkspace(repo, options.case), null, 2) + "\n");
+    } finally {
+      repo.close();
+    }
   });
 
 program.command("smoke").description("Validate the sample PlanningWorld and ping the Python engine.").action(async () => {
