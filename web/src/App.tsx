@@ -1,10 +1,10 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, post } from "./api";
+import { ForecastWorkspace } from "./ForecastWorkspace";
 import type {
   CompilePreview,
   EvidenceIngestionPreview,
   EvidenceProposal,
-  ForecastEnvelope,
   InterviewState,
   PlanningWorld,
   Question,
@@ -864,44 +864,6 @@ function EvidenceCardSummary({ item, routeLabel }: { item: EvidenceProposal; rou
   return <><div className="evidence-card__meta"><span>{item.reliability} reliability</span><span>{item.freshness}</span>{item.proposedUpdateRule && <span>update rule</span>}</div><h3>{item.observation}</h3><p>Source: {item.sourceRecordId} · {item.sourceType.replaceAll("_", " ")}</p>{item.affectedRoutes.length > 0 && <p>Routes: {item.affectedRoutes.map(routeLabel).join(", ")}</p>}<details><summary>Provenance and dependence</summary><ul>{item.provenance.map((value) => <li key={value}>{value}</li>)}</ul><p>Dependent links: {item.dependencyLinks.length ? item.dependencyLinks.join(", ") : "none"}</p><p>Duplicate links: {item.duplicateEvidenceLinks.length ? item.duplicateEvidenceLinks.join(", ") : "none"}</p></details>{item.proposedUpdateRule && <div className="rule-summary"><b>{item.proposedUpdateRule.description}</b><span>{item.proposedUpdateRule.target.entityType.replace("_", " ")} · {item.proposedUpdateRule.target.field} · append unique</span><strong>{item.proposedUpdateRule.value}</strong></div>}</>;
 }
 
-function ForecastView({ world }: { world: PlanningWorld }) {
-  const [openingCash, setOpeningCash] = useState(10000);
-  const [monthlyExpenses, setMonthlyExpenses] = useState(5000);
-  const [referenceIncome, setReferenceIncome] = useState(2500);
-  const [routeIncome, setRouteIncome] = useState<Record<string, number>>(() => Object.fromEntries(world.routes.map((route) => [route.id, 6000])));
-  const [result, setResult] = useState<ForecastEnvelope>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const start = world.case.horizon.startsAt?.slice(0, 10);
-  const end = world.case.horizon.endsAt?.slice(0, 10);
-  const periodCount = start && end ? Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) : 0;
-  const perDay = (monthly: number) => Math.round((monthly / 30.4375) * 100) / 100;
-  const policy = (income: number, suffix: string) => ({ recurringCashFlows: [
-    { id: `income-${suffix}`, label: "Average daily receipts", direction: "inflow", amountPerPeriod: { kind: "fixed", value: perDay(income), provenance: ["user-entered monthly average converted using 30.4375 days"] } },
-    { id: `expenses-${suffix}`, label: "Average daily expenses", direction: "outflow", amountPerPeriod: { kind: "fixed", value: perDay(monthlyExpenses), provenance: ["user-entered monthly average converted using 30.4375 days"] } }
-  ], oneTimeCashFlows: [], taxRate: 0, dependenceAssumption: "independent" });
-
-  async function run(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError(""); setResult(undefined);
-    try {
-      if (periodCount < 1) throw new Error("The approved plan needs a valid future horizon before forecasting.");
-      const policies: Record<string, ReturnType<typeof policy>> = { [`reference:${world.case.id}`]: policy(referenceIncome, "reference") };
-      world.routes.forEach((route, index) => { policies[route.id] = policy(routeIncome[route.id] ?? 0, `route-${index + 1}`); });
-      setResult(await post<ForecastEnvelope>("/api/simulate", { caseId: world.case.id, seed: 17, samples: 2000, financialRunway: {
-        currency: "USD", openingCash, shortfallThreshold: 0, periodCount, step: "daily",
-        assumptions: ["Monthly averages are converted to a daily fixed flow for the exact approved horizon.", "No outside financing is added during the horizon."], policies
-      }}));
-    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
-  }
-
-  const policyLabel = (id: string) => id.startsWith("reference:") ? "Continue current operations" : world.routes.find((route) => route.id === id)?.interventionPolicy ?? id;
-  return (
-    <div className="forecast-layout"><section className="panel forecast-form"><div className="panel__label">Omndiction contract v1</div><h2>Financial runway</h2><p>Compare separate policy-conditioned estimates over the exact approved horizon. Inputs remain assumptions until linked to accepted evidence.</p>
-      <form onSubmit={run}><div className="number-grid"><label>Opening cash<input type="number" min="0" value={openingCash} onChange={(e) => setOpeningCash(Number(e.target.value))} /></label><label>Monthly expenses<input type="number" min="0" value={monthlyExpenses} onChange={(e) => setMonthlyExpenses(Number(e.target.value))} /></label></div><label>Current-policy monthly income<input type="number" min="0" value={referenceIncome} onChange={(e) => setReferenceIncome(Number(e.target.value))} /></label>{world.routes.map((route) => <label key={route.id}>{route.interventionPolicy} · monthly income<input type="number" min="0" value={routeIncome[route.id] ?? 0} onChange={(e) => setRouteIncome({ ...routeIncome, [route.id]: Number(e.target.value) })} /></label>)}<p className="field-hint">Model: {periodCount} daily steps · fixed independent flows · seed 17 · 2,000 samples</p>{error && <p className="inline-error" role="alert">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Running 2,000 samples…" : "Run policy forecasts"}</button></form>
-    </section><section className="forecast-results" aria-live="polite">{!result ? <div className="empty-state empty-state--tall"><b>No forecast run yet.</b><span>Enter bounded assumptions to compare cash-shortfall risk. Results are persisted in Omndiction’s append-only ledger.</span></div> : <><p className="semantic-note">{result.semantics}</p>{result.results.map(({ run }) => { const output = run.domain_output; return <article className="forecast-card" key={run.policy_id}><div className="forecast-card__top"><span>{policyLabel(run.policy_id)}</span><em>{run.sample_count.toLocaleString()} samples</em></div><div className="risk-number"><strong>{Math.round(output.shortfallProbability * 100)}%</strong><span>cash-shortfall probability</span></div><div className="quantiles"><div><span>10th percentile</span><b>${Math.round(output.endingBalanceQuantiles["0.1"] ?? 0).toLocaleString()}</b></div><div><span>Median ending cash</span><b>${Math.round(output.endingBalanceQuantiles["0.5"] ?? 0).toLocaleString()}</b></div><div><span>90th percentile</span><b>${Math.round(output.endingBalanceQuantiles["0.9"] ?? 0).toLocaleString()}</b></div></div><p>Dependence: {output.dependenceAssumption}. This is an insufficient-history scenario estimate, not a calibrated promise.</p></article>; })}</>}</section></div>
-  );
-}
-
 function DecisionView({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
   const options = world.routes.map((route) => route.interventionPolicy);
   const [decisionPoint, setDecisionPoint] = useState("Which route should start the next reversible test?");
@@ -938,8 +900,8 @@ function History({ world, onRestored }: { world: PlanningWorld; onRestored: () =
 
 function Workspace({ world, proposals, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void>; onNew: () => void }) {
   const [tab, setTab] = useState("overview");
-  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Runway"], ["history", "History"]];
-  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <Execution world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastView world={world} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
+  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Forecasts"], ["history", "History"]];
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <Execution world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
 }
 
 export function App() {
