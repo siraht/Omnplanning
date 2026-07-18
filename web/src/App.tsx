@@ -440,7 +440,7 @@ export function RoutePlanner({ world, refresh }: { world: PlanningWorld; refresh
   const previousRequest = previous?.requestSnapshot;
   const previousResource = previousRequest?.resources.find((resource) => resource.id === "focus-hours") ?? previousRequest?.resources[0];
   const previousWeight = (id: string, fallback: number) =>
-    (previousRequest?.preferences.terms.find((term) => term.id === id)?.weight ?? fallback / 100) * 100;
+    Number(((previousRequest?.preferences.terms.find((term) => term.id === id)?.weight ?? fallback / 100) * 100).toFixed(2));
   const horizonDays = world.case.horizon.startsAt && world.case.horizon.endsAt
     ? Math.ceil((new Date(world.case.horizon.endsAt).getTime() - new Date(world.case.horizon.startsAt).getTime()) / 86_400_000)
     : 42;
