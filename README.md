@@ -50,6 +50,14 @@ npm run cli -- export --case <case-id> --format operating-graph
 
 The browser supports adaptive or 24-question deep interviews with preserved mode switching and answer revision; compilation preview and approval; outcome/current-reality inspection; distinct route policies; constraint-first backwards route planning with capacity calendars and explicit decision rules; evidence-gated task transitions; approved route/task dependency inspection; editable linked tripwires and stop-losses; overdue/triggered/cleared monitoring states; exact user-controlled reinterview answers and dismissal history; approved decision records; bounded manual/file evidence intake; dependence and duplicate disclosure; accepted-no-change/rejection review; declared append-only update rules; exact replan preview and approval; real Omndiction financial-runway and priority/deadline service-capacity forecasts; immutable run provenance; accepted-evidence-backed binary/continuous resolution; proper-score history; and non-mutating robust-loss, finite-state-viability, and evidence-selection previews.
 
+The Methods workspace and `methods-analyze` CLI expose seven additional planning structures over one versioned, non-mutating contract: minimum-cost backward goal regression, declared HTN decomposition, minimum-cost AND/OR prerequisites, PERT/critical path and slack, partial-order causal-link threat checks, exact simple-temporal-network propagation, and finite-state minimum-cost reachability. Methods keep separate guarantees and report exactly what each adds; costs, durations, slack, and reachability are never relabeled as probabilities. Start with the labeled illustrative example:
+
+```bash
+npm run cli -- methods-analyze --input examples/planning-methods.json
+```
+
+See [`docs/PLANNING_METHODS.md`](docs/PLANNING_METHODS.md) for contracts, algorithms, assumptions, complexity, and refusal behavior.
+
 The debt-payoff planning lens and workspace address the original “pay off my debt” failure directly. A user enters statement-derived balances, APRs, minimums, account status, a genuinely available monthly debt budget, and buffer requirements. The deterministic pack compares avalanche, snowball, and optional buffer-first routes month by month; reports modeled payoff time, interest, the budget required to hit the chosen horizon, and infeasibility; and produces a specific evidence-gated action sequence, re-run tripwires, and professional-review gates. It never treats a payment order as a probability or generic financial directive.
 
 ```bash
