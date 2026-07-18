@@ -22,6 +22,12 @@ const promptInputSchema = z.object({
   answerType: z.enum(["text", "list", "date"]).default("text")
 });
 
+const notificationPreferencesSchema = z.object({
+  onLaunchDigest: z.boolean(),
+  osNotifications: z.boolean(),
+  highUrgencyOnly: z.boolean()
+}).strict();
+
 export type ReinterviewResponsePreview = {
   contractVersion: "1.0";
   promptId: string;
@@ -66,6 +72,28 @@ function syncLegacyCondition(
 
 function effectiveInitialStatus(dueAt: string | undefined, now: Date): MonitoringCheck["status"] {
   return dueAt && Date.parse(dueAt) <= now.valueOf() ? "overdue" : "watching";
+}
+
+export function updateNotificationPreferences(
+  world: PlanningWorld,
+  rawPreferences: unknown,
+  actorSource: ActorSource,
+  now = new Date()
+): PlanningWorld {
+  const notificationPreferences = notificationPreferencesSchema.parse(rawPreferences);
+  const timestamp = nowIso(now);
+  return planningWorldSchema.parse({
+    ...world,
+    updatedAt: timestamp,
+    actorSource,
+    monitoring: {
+      ...world.monitoring,
+      updatedAt: timestamp,
+      actorSource,
+      provenance: [...world.monitoring.provenance, "user-updated notification preferences"],
+      notificationPreferences
+    }
+  });
 }
 
 export function createMonitoringCheck(

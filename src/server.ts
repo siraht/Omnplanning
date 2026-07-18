@@ -62,7 +62,8 @@ import {
   evaluateMonitoringChecks,
   previewReinterviewResponse,
   transitionMonitoringCheck,
-  updateMonitoringCheck
+  updateMonitoringCheck,
+  updateNotificationPreferences
 } from "./monitoring/workflow.js";
 import { notificationCandidates } from "./notifications/outbox.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
@@ -1843,6 +1844,34 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
       const notifications = repository.syncNotifications(world.case.id, notificationCandidates(world), actorSource);
       return { status: 200, body: { caseId: world.case.id, notifications } };
+    });
+  });
+
+  app.post("/api/cases/:id/notification-preferences", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/:id/notification-preferences", (actorSource) => {
+      const world = repository.getWorld(request.params.id);
+      if (!world || String(request.body.caseId ?? "") !== request.params.id) {
+        return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      }
+      try {
+        const proposed = updateNotificationPreferences(world, request.body.preferences, actorSource);
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          "Updated per-case notification preferences."
+        );
+        return {
+          status: 200,
+          body: {
+            caseId: world.case.id,
+            preferences: committed.monitoring.notificationPreferences,
+            versionId: committed.planVersions.at(-1)?.id
+          }
+        };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "notification_preferences_invalid", message: error instanceof Error ? error.message : "notification preferences invalid" } } };
+      }
     });
   });
 

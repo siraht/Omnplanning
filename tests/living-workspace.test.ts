@@ -9,12 +9,24 @@ import {
   evaluateMonitoringChecks,
   previewReinterviewResponse,
   transitionMonitoringCheck,
-  updateMonitoringCheck
+  updateMonitoringCheck,
+  updateNotificationPreferences
 } from "../src/monitoring/workflow.js";
 
 const actor = { actorId: "test-user", actorType: "user" as const, source: "test" };
 
 describe("living workspace contracts", () => {
+  it("updates all per-case notification preferences as a validated world change", () => {
+    const world = updateNotificationPreferences(buildSampleWorld(), {
+      onLaunchDigest: false,
+      osNotifications: true,
+      highUrgencyOnly: false
+    }, actor, new Date("2026-07-17T12:00:00.000Z"));
+    expect(world.monitoring.notificationPreferences).toEqual({ onLaunchDigest: false, osNotifications: true, highUrgencyOnly: false });
+    expect(world.monitoring.provenance).toContain("user-updated notification preferences");
+    expect(() => updateNotificationPreferences(world, { onLaunchDigest: true, osNotifications: "yes", highUrgencyOnly: true }, actor)).toThrow();
+  });
+
   it("creates, edits, evaluates, transitions, and deletes linked monitoring checks", () => {
     let world = buildSampleWorld();
     const routeId = world.routes[0].id;

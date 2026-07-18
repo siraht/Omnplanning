@@ -1233,6 +1233,16 @@ describe("API mutation integrity", () => {
     expect(await acknowledged.json()).toMatchObject({ notification: { status: "delivered", acknowledgedAt: expect.any(String) } });
     const listed = await fetch(`${baseUrl}/api/cases/${caseId}/notifications`);
     expect(await listed.json()).toMatchObject({ notifications: [{ id: notification.id, status: "delivered" }] });
+
+    const preferences = await post(`/api/cases/${caseId}/notification-preferences`, "notification-preferences", {
+      caseId,
+      preferences: { onLaunchDigest: false, osNotifications: true, highUrgencyOnly: false }
+    });
+    expect(await preferences.json()).toMatchObject({
+      preferences: { onLaunchDigest: false, osNotifications: true, highUrgencyOnly: false },
+      versionId: expect.any(String)
+    });
+    expect(repository.getWorld(caseId)?.monitoring.notificationPreferences).toEqual({ onLaunchDigest: false, osNotifications: true, highUrgencyOnly: false });
   });
 
   it("previews, persists, and exactly applies a bounded local assistant question", async () => {
