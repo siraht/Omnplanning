@@ -13,6 +13,12 @@ import {
 import { hashJson, validatePlanningWorld } from "../domain/validation.js";
 import { parseInterviewSession, type InterviewSession } from "../interview/workflow.js";
 import { evidenceProposalSchema, type EvidenceProposal } from "../evidence/review.js";
+import {
+  newNotification,
+  notificationSchema,
+  type NotificationCandidate,
+  type NotificationRecord
+} from "../notifications/outbox.js";
 
 const CURRENT_EVENT_VERSION = 1;
 const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
@@ -29,7 +35,10 @@ export type LedgerEventType =
   | "interview_answered"
   | "interview_compiled"
   | "evidence_proposed"
-  | "evidence_reviewed";
+  | "evidence_reviewed"
+  | "notification_queued"
+  | "notification_delivery_attempted"
+  | "notification_acknowledged";
 
 export type LedgerEntry = {
   id: string;
@@ -428,6 +437,124 @@ export class PlanningRepository {
           .prepare("SELECT proposal_json FROM evidence_proposals WHERE case_id = ? ORDER BY created_at ASC")
           .all(caseId) as Array<{ proposal_json: string }>);
     return rows.map((row) => evidenceProposalSchema.parse(JSON.parse(row.proposal_json)));
+  }
+
+  syncNotifications(caseId: string, candidates: NotificationCandidate[], actorSource: Record<string, unknown>, now = new Date()): NotificationRecord[] {
+    if (!this.getWorld(caseId)) throw new Error(`case not found: ${caseId}`);
+    const activeKeys = new Set(candidates.map((candidate) => `${candidate.kind}:${candidate.sourceType}:${candidate.sourceId}`));
+    this.db.transaction(() => {
+      for (const candidate of candidates) {
+        const notification = newNotification(caseId, candidate, now);
+        const inserted = this.db.prepare(
+          `INSERT OR IGNORE INTO notification_outbox(
+             id, case_id, kind, urgency, title, body, source_type, source_id, status, attempt_count,
+             available_at, created_at, updated_at, acknowledged_at, last_error
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`
+        ).run(
+          notification.id, caseId, notification.kind, notification.urgency, notification.title, notification.body,
+          notification.sourceType, notification.sourceId, notification.status, notification.attemptCount,
+          notification.availableAt, notification.createdAt, notification.updatedAt
+        );
+        if (inserted.changes === 1) {
+          this.appendLedger({
+            id: randomUUID(), caseId, eventType: "notification_queued", actorSource,
+            payload: { notificationId: notification.id, kind: notification.kind, sourceType: notification.sourceType, sourceId: notification.sourceId },
+            createdAt: notification.createdAt
+          });
+        }
+      }
+      const open = this.db.prepare(
+        `SELECT id, kind, source_type, source_id FROM notification_outbox
+         WHERE case_id = ? AND status IN ('pending', 'delivery_attempted')`
+      ).all(caseId) as Array<{ id: string; kind: string; source_type: string; source_id: string }>;
+      for (const record of open) {
+        const key = `${record.kind}:${record.source_type}:${record.source_id}`;
+        if (activeKeys.has(key)) continue;
+        this.db.prepare(
+          `UPDATE notification_outbox SET status = 'dismissed', acknowledged_at = ?, updated_at = ? WHERE id = ?`
+        ).run(now.toISOString(), now.toISOString(), record.id);
+        this.appendLedger({
+          id: randomUUID(), caseId, eventType: "notification_acknowledged", actorSource,
+          payload: { notificationId: record.id, status: "dismissed", rationale: "source condition is no longer active" },
+          createdAt: now.toISOString()
+        });
+      }
+    })();
+    return this.listNotifications(caseId);
+  }
+
+  listNotifications(caseId: string): NotificationRecord[] {
+    const rows = this.db.prepare(
+      `SELECT id, case_id, kind, urgency, title, body, source_type, source_id, status, attempt_count,
+              available_at, created_at, updated_at, acknowledged_at, last_error
+       FROM notification_outbox WHERE case_id = ? ORDER BY created_at DESC, id ASC`
+    ).all(caseId) as Array<Record<string, string | number | null>>;
+    return rows.map((row) => notificationSchema.parse({
+      id: row.id,
+      caseId: row.case_id,
+      kind: row.kind,
+      urgency: row.urgency,
+      title: row.title,
+      body: row.body,
+      sourceType: row.source_type,
+      sourceId: row.source_id,
+      status: row.status,
+      attemptCount: row.attempt_count,
+      availableAt: row.available_at,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      acknowledgedAt: row.acknowledged_at ?? undefined,
+      lastError: row.last_error ?? undefined
+    }));
+  }
+
+  beginNotificationDelivery(caseId: string, notificationId: string, actorSource: Record<string, unknown>, now = new Date()): NotificationRecord {
+    const current = this.listNotifications(caseId).find((item) => item.id === notificationId);
+    if (!current) throw new Error(`notification not found: ${notificationId}`);
+    if (current.status !== "pending" && current.status !== "failed") throw new Error(`notification ${notificationId} cannot begin delivery from ${current.status}`);
+    this.db.transaction(() => {
+      this.db.prepare(
+        `UPDATE notification_outbox SET status = 'delivery_attempted', attempt_count = attempt_count + 1,
+         updated_at = ?, acknowledged_at = NULL, last_error = NULL WHERE id = ? AND case_id = ?`
+      ).run(now.toISOString(), notificationId, caseId);
+      this.appendLedger({
+        id: randomUUID(), caseId, eventType: "notification_delivery_attempted", actorSource,
+        payload: { notificationId, attemptedStatus: "delivery_attempted" }, createdAt: now.toISOString()
+      });
+    })();
+    return this.listNotifications(caseId).find((item) => item.id === notificationId)!;
+  }
+
+  acknowledgeNotification(
+    caseId: string,
+    notificationId: string,
+    status: "delivered" | "failed" | "dismissed",
+    rationale: string,
+    actorSource: Record<string, unknown>,
+    now = new Date()
+  ): NotificationRecord {
+    const current = this.listNotifications(caseId).find((item) => item.id === notificationId);
+    if (!current) throw new Error(`notification not found: ${notificationId}`);
+    if (!rationale.trim()) throw new Error("notification acknowledgment requires a rationale");
+    if (status === "delivered" && current.status !== "delivery_attempted") {
+      throw new Error("delivery cannot be acknowledged before an explicit delivery attempt");
+    }
+    if (status === "failed" && current.status !== "delivery_attempted") {
+      throw new Error("failure cannot be acknowledged before an explicit delivery attempt");
+    }
+    if (status === "dismissed" && current.status === "delivered") throw new Error("delivered notifications cannot be dismissed");
+    const timestamp = now.toISOString();
+    this.db.transaction(() => {
+      this.db.prepare(
+        `UPDATE notification_outbox SET status = ?, updated_at = ?, acknowledged_at = ?, last_error = ?
+         WHERE id = ? AND case_id = ?`
+      ).run(status, timestamp, status === "delivered" || status === "dismissed" ? timestamp : null, status === "failed" ? rationale.trim() : null, notificationId, caseId);
+      this.appendLedger({
+        id: randomUUID(), caseId, eventType: "notification_acknowledged", actorSource,
+        payload: { notificationId, status, rationale: rationale.trim() }, createdAt: timestamp
+      });
+    })();
+    return this.listNotifications(caseId).find((item) => item.id === notificationId)!;
   }
 
   saveEvidenceReview(proposal: EvidenceProposal): void {
