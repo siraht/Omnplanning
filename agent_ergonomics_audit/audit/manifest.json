@@ -1,30 +1,31 @@
 {
   "schema_version": "1.1.0",
-  "tool_name": "Omnplanning_wplanbranch",
+  "tool_name": "omnplan-v2",
   "tool_repo": "/home/travis/Projects/Omnplanning_wplanbranch",
   "audit_workspace": "/home/travis/Projects/Omnplanning_wplanbranch/agent_ergonomics_audit",
-  "rubric_version": "<git SHA of references/rubric/SCORING-RUBRIC.md when scoring ran>",
+  "rubric_version": "44e7c00b3dee6be38118f1f40719d814278cb129f9aad34572e0936104b135a4",
   "passes": [
     {
       "pass": 1,
       "started_at": "2026-07-18T06:22:52Z",
-      "completed_at": null,
+      "completed_at": "2026-07-18T08:20:00Z",
       "mode": "full",
-      "target_sha": "4e341db743b4f1a09bdd2c65ad665ca0295c6cc4",
+      "target_sha": "c8e021e",
       "target_branch": "master",
       "feature_branch": null,
       "summary": {
-        "surfaces_inventoried": 0,
-        "surfaces_scored": 0,
-        "recommendations_total": 0,
-        "recommendations_applied": 0,
-        "substantive_commits": 0,
-        "dimensions_touched": 0,
-        "ambition_bar_met": false,
-        "ambition_bar_self_prompt_run": false,
-        "median_uplift_pts": 0,
+        "surfaces_inventoried": 22,
+        "surfaces_scored": 22,
+        "recommendations_total": 14,
+        "recommendations_applied": 14,
+        "median_uplift_pts": 395,
         "regressions_count": 0,
-        "fresh_eyes_rounds": 0
+        "fresh_eyes_rounds": 2,
+        "subagents_spawned": 0,
+        "substantive_commits": 4,
+        "substantive_improvements": 14,
+        "ambition_bar_met": true,
+        "ambition_bar_self_prompt_run": true
       },
       "artifacts": {
         "surface_inventory": "audit/surface_inventory.jsonl",
@@ -34,17 +35,17 @@
         "playbook": "audit/playbook.md",
         "applied_changes": "audit/applied_changes.jsonl",
         "ambition_bar_check": "audit/ambition_bar_check.md",
-        "scorecard": "audit/scorecard_pass_N.md",
+        "scorecard": "audit/scorecard_pass_1.md",
         "heatmap": "audit/heatmap.svg",
         "uplift_diff": "audit/uplift_diff.md",
         "regression_alerts": "audit/regression_alerts.md",
         "handoff": "audit/HANDOFF.md",
-        "simulations_pre": "audit/agent_simulations/pre_pass_N/",
-        "simulations_post": "audit/agent_simulations/post_pass_N/"
+        "simulations_pre": "audit/agent_simulations/pre_pass_1/",
+        "simulations_post": "audit/agent_simulations/post_pass_1/"
       }
     }
   ],
   "current_pass": 1,
-  "pass_N+1_ready": false,
-  "next_pass_focus": null
+  "pass_N+1_ready": true,
+  "next_pass_focus": "Re-score after real user telemetry or a materially expanded public CLI contract."
 }
