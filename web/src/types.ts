@@ -171,6 +171,24 @@ export type ReinterviewResponsePreview = {
   previewHash: string;
 };
 
+export type NotificationRecord = {
+  id: string;
+  caseId: string;
+  kind: "tripwire" | "stop_loss" | "reinterview";
+  urgency: "low" | "medium" | "high";
+  title: string;
+  body: string;
+  sourceType: "monitoring_check" | "reinterview_prompt";
+  sourceId: string;
+  status: "pending" | "delivery_attempted" | "delivered" | "failed" | "dismissed";
+  attemptCount: number;
+  availableAt: string;
+  createdAt: string;
+  updatedAt: string;
+  acknowledgedAt?: string;
+  lastError?: string;
+};
+
 export type EvidenceProposal = {
   id: string;
   caseId: string;
@@ -288,7 +306,13 @@ export type PlanningWorld = {
     approvalState: "draft" | "approved" | "rejected";
   }>;
   reinterviewQueue: ReinterviewPrompt[];
-  monitoring: { tripwires: string[]; stopLosses: string[]; reinterviewCadence: string; checks?: MonitoringCheck[] };
+  monitoring: {
+    tripwires: string[];
+    stopLosses: string[];
+    reinterviewCadence: string;
+    checks?: MonitoringCheck[];
+    notificationPreferences?: { onLaunchDigest: boolean; osNotifications: boolean; highUrgencyOnly: boolean };
+  };
   planVersions: PlanVersion[];
   computationRuns?: ComputationRun[];
 };

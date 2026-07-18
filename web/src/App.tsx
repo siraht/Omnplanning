@@ -2,11 +2,13 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, post } from "./api";
 import { ForecastWorkspace } from "./ForecastWorkspace";
 import { LivingWorkspace } from "./LivingWorkspace";
+import { NotificationDigest } from "./NotificationDigest";
 import type {
   CompilePreview,
   EvidenceIngestionPreview,
   EvidenceProposal,
   InterviewState,
+  NotificationRecord,
   PlanningWorld,
   Question,
   RecentCase,
@@ -862,10 +864,10 @@ function History({ world, onRestored }: { world: PlanningWorld; onRestored: () =
   return <section className="history-view"><header><div><p className="eyebrow">Immutable history</p><h2>{world.planVersions.length} plan version{world.planVersions.length === 1 ? "" : "s"}</h2></div><a className="button button--quiet" href={`/api/cases/${world.case.id}/dossier`} target="_blank" rel="noreferrer">Export dossier ↗</a></header>{error && <p className="inline-error" role="alert">{error}</p>}<ol className="version-list">{[...world.planVersions].reverse().map((version, index) => <li key={version.id}><span className="version-dot" /><div><p>{index === 0 ? "CURRENT" : version.trigger.replaceAll("_", " ")}</p><h3>{version.changeSummary}</h3><span>{formatDate(version.createdAt)} · {version.tags.join(" · ")}</span></div>{index !== 0 && <button className="text-button" onClick={() => restore(version.id)} disabled={busy === version.id}>{busy === version.id ? "Restoring…" : "Restore as new version"}</button>}</li>)}</ol></section>;
 }
 
-function Workspace({ world, proposals, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void>; onNew: () => void }) {
+function Workspace({ world, proposals, notifications, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; notifications: NotificationRecord[]; refresh: () => Promise<void>; onNew: () => void }) {
   const [tab, setTab] = useState("overview");
   const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Forecasts"], ["history", "History"]];
-  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><NotificationDigest world={world} notifications={notifications} refresh={refresh} /><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
 }
 
 export function App() {
@@ -875,6 +877,7 @@ export function App() {
   const [preview, setPreview] = useState<CompilePreview>();
   const [world, setWorld] = useState<PlanningWorld>();
   const [proposals, setProposals] = useState<EvidenceProposal[]>([]);
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const initialized = useRef(false);
@@ -886,7 +889,13 @@ export function App() {
       api<{ world: PlanningWorld }>(`/api/cases/${caseId}`),
       api<{ proposals: EvidenceProposal[] }>(`/api/cases/${caseId}/evidence-proposals`)
     ]);
-    setWorld(caseData.world); setProposals(evidenceData.proposals); setView("workspace");
+    let notificationData: { notifications: NotificationRecord[] };
+    try {
+      notificationData = await post<{ notifications: NotificationRecord[] }>(`/api/cases/${caseId}/notifications/sync`, {});
+    } catch {
+      notificationData = await api<{ notifications: NotificationRecord[] }>(`/api/cases/${caseId}/notifications`);
+    }
+    setWorld(caseData.world); setProposals(evidenceData.proposals); setNotifications(notificationData.notifications); setView("workspace");
   }, []);
 
   async function prepareReview(interviewId: string) {
@@ -954,8 +963,8 @@ export function App() {
 
   function newPlan() {
     localStorage.removeItem("omnplanning.caseId"); localStorage.removeItem("omnplanning.interviewId");
-    setInterview(undefined); setPreview(undefined); setWorld(undefined); setProposals([]); setError(""); setView("create");
+    setInterview(undefined); setPreview(undefined); setWorld(undefined); setProposals([]); setNotifications([]); setError(""); setView("create");
   }
 
-  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} refresh={refresh} onNew={newPlan} />}</div>;
+  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</div>;
 }
