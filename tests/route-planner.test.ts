@@ -203,6 +203,12 @@ describe("backwards route planning and decision comparison", () => {
       requestSnapshot: { periods: 6, preferences: { decisionRule: "max_net_utility" } }
     });
     expect(applied.routes.every((route) => route.utility.terms.every((term) => !term.defaulted))).toBe(true);
+    expect(applied.monitoring.checks.every((check) =>
+      check.taskIds.every((taskId) => applied.tasks.some((task) => task.id === taskId))
+    )).toBe(true);
+    expect(applied.monitoring.checks.filter((check) => check.taskIds.length > 0).every((check) =>
+      check.taskIds.length === 3 && check.taskIds.every((taskId) => taskId.includes("-a-"))
+    )).toBe(true);
     for (const route of applied.routes) {
       expect(hashJson(route.outcomeProbabilityAssessment)).toBe(result.comparison.preservedProbabilityAssessmentHashes[route.id]);
     }

@@ -711,6 +711,45 @@ export function applyRoutePlanningResult(
       robustness: plan.robustness
     };
   });
+  const routeNodeIds = new Map(
+    world.graph.nodes
+      .filter((node) => node.type === "route" && node.payloadRef)
+      .map((node) => [node.id, node.payloadRef!])
+  );
+  const oldTaskRoutes = new Map<string, Set<string>>();
+  for (const edge of world.graph.edges) {
+    const routeId = routeNodeIds.get(edge.toNodeId);
+    if (!routeId || !world.tasks.some((task) => task.id === edge.fromNodeId)) continue;
+    const routes = oldTaskRoutes.get(edge.fromNodeId) ?? new Set<string>();
+    routes.add(routeId);
+    oldTaskRoutes.set(edge.fromNodeId, routes);
+  }
+  const plannedTaskIdsByRoute = new Map(
+    result.plans.map((plan) => [
+      plan.routeId,
+      plan.nodes.filter((node) => graphNodeType(node.kind).type === "task").map((node) => node.id)
+    ])
+  );
+  const checks = world.monitoring.checks.map((check) => {
+    if (check.taskIds.length === 0) return check;
+    const scopedRoutes = new Set(check.routeIds);
+    if (scopedRoutes.size === 0) {
+      for (const taskId of check.taskIds) {
+        for (const routeId of oldTaskRoutes.get(taskId) ?? []) scopedRoutes.add(routeId);
+      }
+    }
+    if (scopedRoutes.size === 0) {
+      throw new Error(`monitoring check ${check.id} has task links that cannot be reconciled to a route`);
+    }
+    const taskIds = [...scopedRoutes].flatMap((routeId) => plannedTaskIdsByRoute.get(routeId) ?? []);
+    return {
+      ...check,
+      updatedAt: now,
+      actorSource,
+      provenance: [...new Set([...check.provenance, `route-plan-task-reconciliation:${result.requestHash}`])],
+      taskIds: [...new Set(taskIds)]
+    };
+  });
   const computationRun = {
     id: randomUUID(),
     schemaVersion: CURRENT_SCHEMA_VERSION as 1,
@@ -735,6 +774,7 @@ export function applyRoutePlanningResult(
     actorSource,
     routes: updatedRoutes,
     tasks,
+    monitoring: { ...world.monitoring, updatedAt: now, actorSource, checks },
     graph: { nodes: [...retainedNodes, ...generatedNodes], edges: [...retainedEdges, ...generatedEdges] },
     computationRuns: [...world.computationRuns, computationRun]
   };

@@ -140,6 +140,17 @@ export function validatePlanningWorld(value: unknown): ValidationResult {
       errors.push(`evidence ${evidence.id} cannot be applied without an explicit update rule`);
     }
   }
+  const routeIds = new Set(world.routes.map((route) => route.id));
+  const taskIds = new Set(world.tasks.map((task) => task.id));
+  const evidenceIds = new Set(world.evidence.map((evidence) => evidence.id));
+  for (const check of world.monitoring.checks) {
+    const unknownRoutes = check.routeIds.filter((id) => !routeIds.has(id));
+    const unknownTasks = check.taskIds.filter((id) => !taskIds.has(id));
+    const unknownEvidence = check.evidenceIds.filter((id) => !evidenceIds.has(id));
+    if (unknownRoutes.length) errors.push(`monitoring check ${check.id} references unknown routes: ${unknownRoutes.join(", ")}`);
+    if (unknownTasks.length) errors.push(`monitoring check ${check.id} references unknown tasks: ${unknownTasks.join(", ")}`);
+    if (unknownEvidence.length) errors.push(`monitoring check ${check.id} references unknown evidence: ${unknownEvidence.join(", ")}`);
+  }
   if (world.evidence.length === 0) warnings.push("plan has no evidence records yet; recommendations must remain provisional");
   return { ok: errors.length === 0, errors, warnings };
 }
