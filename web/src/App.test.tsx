@@ -290,6 +290,11 @@ describe("Omnplanning browser workspace", () => {
     expect(screen.getByText("Forecast unchanged")).toBeInTheDocument();
     expect(screen.getByText(/Reviewed evidence history/)).toBeInTheDocument();
 
+    const sourceIdInput = screen.getByLabelText("Unique source record ID") as HTMLInputElement;
+    expect(sourceIdInput).toHaveAttribute("pattern", String.raw`[A-Za-z0-9][A-Za-z0-9_.:\-]*`);
+    fireEvent.change(sourceIdInput, { target: { value: "invalid source id" } });
+    expect(sourceIdInput.checkValidity()).toBe(false);
+
     fireEvent.change(screen.getByLabelText("What did you observe?"), { target: { value: "A third prospect requested the workshop" } });
     fireEvent.change(screen.getByLabelText("Unique source record ID"), { target: { value: "calls-3" } });
     fireEvent.click(screen.getByLabelText(/Declare a bounded descriptive update rule/i));
