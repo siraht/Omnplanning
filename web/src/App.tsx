@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, post } from "./api";
 import { ForecastWorkspace } from "./ForecastWorkspace";
+import { DataOperations, RestoreData } from "./DataOperations";
 import { LivingWorkspace } from "./LivingWorkspace";
 import { NotificationDigest } from "./NotificationDigest";
 import type {
@@ -70,10 +71,17 @@ function CreatePlan({ onCreated, onResume }: { onCreated: (state: InterviewState
   const [error, setError] = useState("");
   const [recentCases, setRecentCases] = useState<RecentCase[]>([]);
 
+  async function reloadRecentCases() {
+    try {
+      const result = await api<{ cases: RecentCase[] }>("/api/cases");
+      setRecentCases(result.cases ?? []);
+    } catch {
+      setRecentCases([]);
+    }
+  }
+
   useEffect(() => {
-    api<{ cases: RecentCase[] }>("/api/cases")
-      .then((result) => setRecentCases(result.cases ?? []))
-      .catch(() => setRecentCases([]));
+    void reloadRecentCases();
   }, []);
 
   async function submit(event: FormEvent) {
@@ -155,6 +163,7 @@ function CreatePlan({ onCreated, onResume }: { onCreated: (state: InterviewState
           </div>
         </section>
       )}
+      <RestoreData onRestored={reloadRecentCases} />
       </div>
     </main>
   );
@@ -866,8 +875,8 @@ function History({ world, onRestored }: { world: PlanningWorld; onRestored: () =
 
 function Workspace({ world, proposals, notifications, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; notifications: NotificationRecord[]; refresh: () => Promise<void>; onNew: () => void }) {
   const [tab, setTab] = useState("overview");
-  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Forecasts"], ["history", "History"]];
-  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><NotificationDigest world={world} notifications={notifications} refresh={refresh} /><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
+  const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Forecasts"], ["history", "History"], ["data", "Data"]];
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><NotificationDigest world={world} notifications={notifications} refresh={refresh} /><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}{tab === "data" && <DataOperations world={world} onDeleted={onNew} />}</div></main>;
 }
 
 export function App() {
