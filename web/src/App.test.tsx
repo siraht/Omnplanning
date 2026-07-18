@@ -53,7 +53,13 @@ describe("Omnplanning browser workspace", () => {
                 progress: { answered: 0, required: 24, total: 24 },
                 question: { id: "safety_domains", prompt: "Does this plan involve any sensitive domains?", why: "Set boundaries.", affectedFields: ["domainSafetyProfile"], answerType: "safety_flags", requiredForCompile: true, examples: ["financial"] }
               }
-            : { cases: [] };
+            : url === "/api/interview/interview-deep/mode"
+              ? {
+                  interviewId: "interview-deep", caseId: "case-deep", mode: "adaptive", status: "active",
+                  progress: { answered: 0, required: 9, total: 24 },
+                  question: { id: "safety_domains", prompt: "Does this plan involve any sensitive domains?", why: "Set boundaries.", affectedFields: ["domainSafetyProfile"], answerType: "safety_flags", requiredForCompile: true, examples: ["financial"] }
+                }
+              : { cases: [] };
       return new Response(JSON.stringify(responseBody), { status: url === "/api/cases" && init?.method === "POST" ? 201 : 200, headers: { "content-type": "application/json" } });
     }));
     render(<App />);
@@ -61,7 +67,32 @@ describe("Omnplanning browser workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /begin planning/i }));
     expect(await screen.findByText("Deep planning fieldwork")).toBeInTheDocument();
     expect(screen.getByText("/24")).toBeInTheDocument();
+    expect(screen.getByLabelText("Interview mode")).toHaveValue("deep");
+    fireEvent.change(screen.getByLabelText("Interview mode"), { target: { value: "adaptive" } });
+    await waitFor(() => expect(screen.getByLabelText("Interview mode")).toHaveValue("adaptive"));
     expect(bodies).toEqual(expect.arrayContaining([{ goal: "Build a deeply specified plan", template: "business_launch" }, { caseId: "case-deep", mode: "deep" }]));
+    expect(bodies).toEqual(expect.arrayContaining([{ caseId: "case-deep", mode: "adaptive" }]));
+  });
+
+  it("revises a recorded answer in place without restarting the interview", async () => {
+    localStorage.setItem("omnplanning.caseId", "case-revision");
+    localStorage.setItem("omnplanning.interviewId", "interview-revision");
+    const bodies: Array<Record<string, unknown>> = [];
+    const safetyQuestion = { id: "safety_domains", prompt: "Does this plan involve any sensitive domains?", why: "Set boundaries.", affectedFields: ["domainSafetyProfile"], answerType: "safety_flags", requiredForCompile: true, examples: ["financial"] };
+    const nextQuestion = { id: "success_criteria", prompt: "What observable facts would prove the outcome was achieved?", why: "Make success observable.", affectedFields: ["outcome.successCriteria"], answerType: "list", requiredForCompile: true, examples: ["One result"] };
+    const state = { interviewId: "interview-revision", caseId: "case-revision", mode: "deep", status: "active", progress: { answered: 1, required: 24, total: 24 }, answers: { safety_domains: ["financial"] }, answeredQuestions: [safetyQuestion], question: nextQuestion };
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.body) bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      const body = url === "/api/health" ? { api: "ok", omndiction: { capabilities: [] } } : state;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: `Revise ${safetyQuestion.prompt}` }));
+    expect(screen.getByRole("checkbox", { name: "financial" })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "employment" }));
+    fireEvent.click(screen.getByRole("button", { name: /Save answer revision/ }));
+    await waitFor(() => expect(bodies).toEqual(expect.arrayContaining([{ interviewId: "interview-revision", questionId: "safety_domains", answer: ["financial", "employment"] }])));
   });
 
   it("does not claim that a workspace exists when no local case is saved", () => {

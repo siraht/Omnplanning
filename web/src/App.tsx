@@ -178,9 +178,9 @@ function CreatePlan({ onCreated, onResume }: { onCreated: (state: InterviewState
   );
 }
 
-function AnswerField({ question, onSubmit, busy }: { question: Question; onSubmit: (answer: string | string[]) => void; busy: boolean }) {
-  const [text, setText] = useState("");
-  const [flags, setFlags] = useState<string[]>([]);
+function AnswerField({ question, onSubmit, busy, initialAnswer, submitLabel = "Record and continue" }: { question: Question; onSubmit: (answer: string | string[]) => void; busy: boolean; initialAnswer?: string | string[]; submitLabel?: string }) {
+  const [text, setText] = useState(typeof initialAnswer === "string" ? initialAnswer : Array.isArray(initialAnswer) && question.answerType === "list" ? initialAnswer.join("\n") : "");
+  const [flags, setFlags] = useState<string[]>(Array.isArray(initialAnswer) && question.answerType === "safety_flags" ? initialAnswer : []);
   const options = ["financial", "employment", "legal", "medical", "safety", "mental_health", "other"];
 
   function submit(event: FormEvent) {
@@ -240,17 +240,22 @@ function AnswerField({ question, onSubmit, busy }: { question: Question; onSubmi
       {question.answerType === "list" && <p className="field-hint">One item per line. Keep hard limits separate from preferences.</p>}
       {question.answerType === "safety_flags" && <p className="field-hint">Leave all unselected when none apply.</p>}
       <button className="button button--primary" disabled={busy || !valid}>
-        {busy ? "Recording…" : "Record and continue"}<span aria-hidden="true">→</span>
+        {busy ? "Recording…" : submitLabel}<span aria-hidden="true">→</span>
       </button>
     </form>
   );
 }
 
-function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAnswered: (state: InterviewState) => void; onReady: () => void }) {
+function Interview({ state, onAnswered, onReady, onCancelled }: { state: InterviewState; onAnswered: (state: InterviewState) => void; onReady: () => void; onCancelled: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [modeBusy, setModeBusy] = useState(false);
   const [error, setError] = useState("");
-  const question = state.question ?? (state.status === "ready" ? state.optionalQuestions?.[0] : undefined);
-  const optional = Boolean(question && !question.requiredForCompile && !(state.mode === "deep" && question.requiredInDeep));
+  const [editingQuestionId, setEditingQuestionId] = useState("");
+  const normalQuestion = state.question ?? (state.status === "ready" ? state.optionalQuestions?.[0] : undefined);
+  const editingQuestion = state.answeredQuestions?.find((item) => item.id === editingQuestionId);
+  const question = editingQuestion ?? normalQuestion;
+  const revising = Boolean(editingQuestion);
+  const optional = Boolean(!revising && question && !question.requiredForCompile && !(state.mode === "deep" && question.requiredInDeep));
   const totalRequired = state.progress?.required ?? requiredQuestionIds.length;
   const answeredRequired = state.progress?.answered ?? (optional ? totalRequired : question ? Math.max(0, requiredQuestionIds.indexOf(question.id)) : totalRequired);
   const index = optional ? totalRequired : answeredRequired;
@@ -266,8 +271,9 @@ function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAn
         questionId: question.id,
         answer: value
       });
+      setEditingQuestionId("");
       onAnswered(updated);
-      if (updated.status === "ready" && (updated.optionalQuestions?.length ?? 0) === 0) onReady();
+      if (!revising && updated.status === "ready" && (updated.optionalQuestions?.length ?? 0) === 0) onReady();
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -275,6 +281,36 @@ function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAn
     }
   }
 
+  async function changeMode(mode: "adaptive" | "deep") {
+    setModeBusy(true);
+    setError("");
+    try {
+      const updated = await post<InterviewState>(`/api/interview/${state.interviewId}/mode`, { caseId: state.caseId, mode });
+      setEditingQuestionId("");
+      onAnswered(updated);
+      if (updated.status === "ready" && (updated.optionalQuestions?.length ?? 0) === 0) onReady();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setModeBusy(false);
+    }
+  }
+
+  async function cancel() {
+    if (!window.confirm("Cancel this interview? Its recorded answers remain in local history.")) return;
+    setModeBusy(true);
+    setError("");
+    try {
+      await post<InterviewState>(`/api/interview/${state.interviewId}/cancel`, { caseId: state.caseId });
+      onCancelled();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setModeBusy(false);
+    }
+  }
+
+  if (state.status === "cancelled") return <main id="main-content" className="center-state"><h1>Interview cancelled.</h1><button className="button button--primary" onClick={onCancelled}>Return to cases</button></main>;
   if (!question) return <main id="main-content" className="center-state"><div className="spinner" /><p>Preparing your review…</p></main>;
   return (
     <main id="main-content" className="interview-shell">
@@ -287,13 +323,17 @@ function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAn
           <div><dt>Touches</dt><dd>{question.affectedFields.join(", ")}</dd></div>
           <div><dt>Mode</dt><dd>{state.mode === "deep" ? "Deep" : "Focused"} · deterministic · local</dd></div>
         </dl>
+        <label className="interview-mode-control">Interview mode<select aria-label="Interview mode" value={state.mode} onChange={(event) => void changeMode(event.target.value as "adaptive" | "deep")} disabled={busy || modeBusy}><option value="adaptive">Adaptive minimum</option><option value="deep">Deep alignment</option></select><small>Switching preserves every recorded answer and recalculates what remains required.</small></label>
+        {(state.answeredQuestions?.length ?? 0) > 0 && <details className="interview-answer-history" open={Boolean(editingQuestionId)}><summary>Recorded answers ({state.answeredQuestions?.length})</summary><nav aria-label="Recorded interview answers">{state.answeredQuestions?.map((answered, answerIndex) => <button key={answered.id} aria-pressed={editingQuestionId === answered.id} aria-label={`Revise ${answered.prompt}`} onClick={() => setEditingQuestionId(answered.id)}><b>{String(answerIndex + 1).padStart(2, "0")}</b><span>{answered.prompt}</span></button>)}</nav></details>}
+        <button className="text-button interview-cancel" onClick={() => void cancel()} disabled={busy || modeBusy}>Cancel interview</button>
       </aside>
       <section className="question-card" aria-labelledby="question-title">
-        <p className="question-card__type">{optional ? "Optional refinement" : "Required field"} · {question.answerType.replace("_", " ")}</p>
+        <p className="question-card__type">{revising ? "Answer revision" : optional ? "Optional refinement" : "Required field"} · {question.answerType.replace("_", " ")}</p>
         <h1 id="question-title">{question.prompt}</h1>
         <div className="why-note"><span>WHY THIS MATTERS</span><p>{question.why}</p></div>
         {error && <p className="inline-error" role="alert">{error}</p>}
-        <AnswerField key={question.id} question={question} onSubmit={answer} busy={busy} />
+        <AnswerField key={`${question.id}:${revising ? "revision" : "current"}`} question={question} onSubmit={answer} busy={busy} initialAnswer={revising ? state.answers?.[question.id] : undefined} submitLabel={revising ? "Save answer revision" : undefined} />
+        {revising && <button className="text-button optional-skip" onClick={() => setEditingQuestionId("")}>Return to current question</button>}
         {optional && <button className="text-button optional-skip" onClick={onReady}>Review without optional details</button>}
       </section>
     </main>
@@ -988,5 +1028,5 @@ export function App() {
     setInterview(undefined); setPreview(undefined); setWorld(undefined); setProposals([]); setNotifications([]); setError(""); setView("create");
   }
 
-  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</div>;
+  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} onCancelled={newPlan} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</div>;
 }

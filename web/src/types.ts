@@ -13,9 +13,10 @@ export type InterviewState = {
   interviewId: string;
   caseId: string;
   mode: "adaptive" | "deep";
-  status: "active" | "ready" | "compiled";
+  status: "active" | "ready" | "compiled" | "cancelled";
   progress?: { answered: number; required: number; total: number };
   answers?: Record<string, string | string[]>;
+  answeredQuestions?: Question[];
   question?: Question;
   optionalQuestions?: Question[];
 };

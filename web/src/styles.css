@@ -124,6 +124,16 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .interview-rail dl div { padding: 1rem 0; border-bottom: 1px solid var(--rule); }
 .interview-rail dt { text-transform: uppercase; font-size: .62rem; font-weight: 800; letter-spacing: .11em; margin-bottom: .35rem; }
 .interview-rail dd { margin: 0; color: var(--ink-soft); font-size: .78rem; line-height: 1.45; }
+.interview-mode-control { margin-top: 1.5rem; }
+.interview-mode-control small { display: block; margin-top: .45rem; color: var(--ink-soft); font: 400 .69rem/1.45 var(--sans); text-transform: none; letter-spacing: 0; }
+.interview-answer-history { margin-top: 1.5rem; border-top: 1px solid var(--rule); padding-top: 1rem; }
+.interview-answer-history summary { cursor: pointer; font: 700 .64rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.interview-answer-history nav { display: grid; gap: .35rem; max-height: 18rem; overflow: auto; margin-top: .7rem; }
+.interview-answer-history button { display: grid; grid-template-columns: 1.8rem 1fr; gap: .5rem; align-items: start; border: 1px solid transparent; background: transparent; color: inherit; padding: .5rem; text-align: left; cursor: pointer; }
+.interview-answer-history button:hover, .interview-answer-history button[aria-pressed="true"] { border-color: var(--ink); background: var(--paper-light); }
+.interview-answer-history button b { color: var(--signal); font: 800 .65rem/1.4 var(--sans); }
+.interview-answer-history button span { display: -webkit-box; overflow: hidden; font-size: .72rem; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.interview-cancel { margin-top: 1.5rem; }
 .question-card { padding: clamp(3rem, 8vw, 8rem) clamp(2rem, 10vw, 10rem); max-width: 1050px; }
 .question-card__type { color: var(--signal-dark); text-transform: uppercase; font-size: .68rem; letter-spacing: .13em; font-weight: 800; }
 .question-card h1 { font-family: var(--display); font-weight: 500; letter-spacing: -.045em; line-height: 1.06; font-size: clamp(2.7rem, 5.5vw, 5.7rem); margin: 1rem 0 2rem; }
