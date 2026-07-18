@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { hashJson } from "../domain/validation.js";
+import { executionResourceSchema, solveExecutionProblem, type ExecutionSolution } from "./solver.js";
 
 const identifier = z.string().trim().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/);
 const nonEmpty = z.string().trim().min(1);
@@ -27,6 +28,14 @@ const taskCadenceSchema = z.object({
   }
 });
 
+const projectTaskScheduleSchema = z.object({
+  resourceRequirements: z.record(identifier, z.number().positive()).describe("Per-period units required from each named project resource."),
+  durationPeriods: z.number().int().min(1).max(520).describe("Contiguous periods occupied by this task; declared separately from focused hours."),
+  earliestPeriod: z.number().int().min(1).default(1),
+  deadlinePeriod: z.number().int().min(1).optional(),
+  procurementLeadPeriods: z.number().int().min(0).max(520).default(0).describe("Periods that must elapse before work may start; not active resource use.")
+});
+
 const projectTaskSchema = z.object({
   id: identifier.describe("Stable task identifier."),
   parentId: identifier.optional().describe("Summary task containing this task."),
@@ -44,6 +53,8 @@ const projectTaskSchema = z.object({
   completionEvidence: z.array(nonEmpty).max(20).default([]).describe("Evidence that proves an atomic task is complete."),
   singleOutcome: z.boolean().optional().describe("Human confirmation that an atomic task produces one outcome."),
   independentlyCompletable: z.boolean().optional().describe("Human confirmation that the task can be completed and verified independently."),
+  taskExpense: z.number().nonnegative().max(1_000_000_000).default(0).describe("Declared route cost caused by executing this task, separate from option fixed cost."),
+  schedule: projectTaskScheduleSchema.optional().describe("Explicit hard-schedule inputs used only when the project declares an execution model."),
   accessRequirementIds: z.array(identifier).max(50).default([]).describe("Access records required before execution."),
   lifeConditionIds: z.array(identifier).max(50).default([]).describe("Long-horizon life conditions this task advances or protects."),
   identityTraitIds: z.array(identifier).max(50).default([]).describe("Declared character traits for which this task can produce behavioral evidence."),
@@ -58,10 +69,17 @@ const projectTaskSchema = z.object({
     if (task.independentlyCompletable !== true) context.addIssue({ code: "custom", path: ["independentlyCompletable"], message: "atomic tasks require an explicit independentlyCompletable confirmation" });
     if (task.executionPattern === "recurring" && !task.cadence) context.addIssue({ code: "custom", path: ["cadence"], message: "recurring tasks require a cadence" });
     if (task.executionPattern !== "recurring" && task.cadence) context.addIssue({ code: "custom", path: ["cadence"], message: "only recurring tasks may declare a cadence" });
-  } else if (task.estimatedHours !== undefined || task.deliverable || task.completionEvidence.length || task.singleOutcome !== undefined || task.independentlyCompletable !== undefined) {
+  } else if (task.estimatedHours !== undefined || task.deliverable || task.completionEvidence.length || task.singleOutcome !== undefined || task.independentlyCompletable !== undefined || task.taskExpense !== 0 || task.schedule) {
     context.addIssue({ code: "custom", message: "summary tasks organize child tasks and cannot masquerade as executable leaves" });
   }
 });
+
+const projectExecutionModelSchema = z.object({
+  periods: z.number().int().min(1).max(520),
+  periodLabel: nonEmpty.default("week"),
+  schedulingDirection: z.enum(["forward", "backward"]).default("forward"),
+  resources: z.array(executionResourceSchema).min(1).max(200)
+}).describe("Named hard-capacity calendars used to prove whether each declared route can actually be scheduled.");
 
 const accessRequirementSchema = z.object({
   id: identifier,
@@ -192,6 +210,7 @@ export const decomposedProjectSchema = z.object({
   nonGoals: z.array(nonEmpty).max(100).default([]),
   assumptions: z.array(nonEmpty).max(100).default([]),
   sourceArtifacts: z.array(nonEmpty).max(100).default([]).describe("User-owned artifacts or elicitation statements that informed the model."),
+  executionModel: projectExecutionModelSchema.optional(),
   lifeGoalProfile: lifeGoalProfileSchema.optional().describe("Optional longitudinal ontology for a one-to-twenty-year life direction."),
   scenarios: z.array(scenarioSchema).min(1).max(10),
   decisions: z.array(decisionSchema).min(1).max(8),
@@ -209,11 +228,13 @@ export const decomposedProjectSchema = z.object({
   unique("decision", project.decisions.map((item) => item.id), ["decisions"]);
   unique("task", project.tasks.map((item) => item.id), ["tasks"]);
   unique("access requirement", project.accessRequirements.map((item) => item.id), ["accessRequirements"]);
+  if (project.executionModel) unique("execution resource", project.executionModel.resources.map((item) => item.id), ["executionModel", "resources"]);
   if (project.scenarios.every((item) => item.weight === 0)) context.addIssue({ code: "custom", path: ["scenarios"], message: "at least one scenario weight must be positive" });
 
   const taskById = new Map(project.tasks.map((task) => [task.id, task]));
   const decisionById = new Map(project.decisions.map((decision) => [decision.id, decision]));
   const accessIds = new Set(project.accessRequirements.map((item) => item.id));
+  const executionResourceIds = new Set(project.executionModel?.resources.map((item) => item.id) ?? []);
   for (const [decisionIndex, decision] of project.decisions.entries()) {
     unique(`option in decision ${decision.id}`, decision.options.map((option) => option.id), ["decisions", decisionIndex, "options"]);
     const scenarioIds = new Set(project.scenarios.map((scenario) => scenario.id));
@@ -229,6 +250,13 @@ export const decomposedProjectSchema = z.object({
     }
   }
   for (const [taskIndex, task] of project.tasks.entries()) {
+    if (task.kind === "atomic" && project.executionModel && !task.schedule) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule"], message: "every atomic task requires explicit schedule inputs when an execution model is declared" });
+    if (!project.executionModel && task.schedule) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule"], message: "task schedule inputs require a project execution model" });
+    if (task.schedule) {
+      for (const resourceId of Object.keys(task.schedule.resourceRequirements)) if (!executionResourceIds.has(resourceId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "resourceRequirements"], message: `unknown execution resource ${resourceId}` });
+      if (task.schedule.deadlinePeriod !== undefined && task.schedule.deadlinePeriod > (project.executionModel?.periods ?? 0)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "deadlinePeriod"], message: "task deadline exceeds the execution horizon" });
+      if (task.schedule.earliestPeriod + task.schedule.procurementLeadPeriods > (project.executionModel?.periods ?? 0)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "procurementLeadPeriods"], message: "task earliest period plus procurement lead exceeds the execution horizon" });
+    }
     if (task.parentId && !taskById.has(task.parentId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "parentId"], message: `unknown parent task ${task.parentId}` });
     for (const dependency of task.dependencies) {
       const target = taskById.get(dependency);
@@ -265,6 +293,12 @@ export const decomposedProjectSchema = z.object({
   for (const [index, requirement] of project.accessRequirements.entries()) {
     if (requirement.acquisitionTaskId && taskById.get(requirement.acquisitionTaskId)?.kind !== "atomic") {
       context.addIssue({ code: "custom", path: ["accessRequirements", index, "acquisitionTaskId"], message: "access acquisition must reference an atomic task" });
+    }
+  }
+  if (project.executionModel) for (const [resourceIndex, resource] of project.executionModel.resources.entries()) {
+    for (const periodKey of Object.keys(resource.capacityByPeriod)) {
+      const period = Number(periodKey);
+      if (!Number.isInteger(period) || period < 1 || period > project.executionModel.periods) context.addIssue({ code: "custom", path: ["executionModel", "resources", resourceIndex, "capacityByPeriod", periodKey], message: "resource calendar period is outside the execution horizon" });
     }
   }
   const profile = project.lifeGoalProfile;
@@ -362,6 +396,8 @@ export type ProjectRouteAnalysis = {
   criticalPathHours: number;
   criticalPathTaskIds: string[];
   totalCost: number;
+  optionFixedCost: number;
+  taskExpense: number;
   routeRisk: number;
   evidenceStrength: number;
   reversibility: number;
@@ -370,6 +406,7 @@ export type ProjectRouteAnalysis = {
   expectedUtility: number;
   worstStateUtility: number;
   maximumRegret: number;
+  executionSchedule?: ExecutionSolution;
   lifeGoalCoverage?: LifeGoalCoverage;
 };
 
@@ -515,6 +552,8 @@ function workBreakdown(project: DecomposedProject): Array<Record<string, unknown
       dependencies: task.dependencies,
       dependencyGroups: task.dependencyGroups,
       accessRequirementIds: task.accessRequirementIds,
+      taskExpense: task.taskExpense,
+      ...(task.schedule ? { schedule: task.schedule } : {}),
       ...(task.lifeConditionIds.length ? { lifeConditionIds: task.lifeConditionIds } : {}),
       ...(task.identityTraitIds.length ? { identityTraitIds: task.identityTraitIds } : {}),
       ...(task.supportingConditionIds.length ? { supportingConditionIds: task.supportingConditionIds } : {}),
@@ -604,7 +643,9 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
   }
   const path = criticalPath(project.tasks, activeIds);
   if (path.cycle.length) reasons.push(`Active task dependency cycle: ${path.cycle.join(", ")}.`);
-  const totalCost = selectedOptions.reduce((sum, option) => sum + option.fixedCost, 0);
+  const optionFixedCost = selectedOptions.reduce((sum, option) => sum + option.fixedCost, 0);
+  const taskExpense = active.reduce((sum, task) => sum + task.taskExpense, 0);
+  const totalCost = optionFixedCost + taskExpense;
   const routeRisk = Math.max(...selectedOptions.map((option) => option.risk));
   const evidenceStrength = Math.min(...selectedOptions.map((option) => option.evidenceStrength));
   const reversibility = Math.min(...selectedOptions.map((option) => option.reversibility));
@@ -613,6 +654,24 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
   if (project.decisionRule.maxCriticalPathHours !== undefined && path.duration > project.decisionRule.maxCriticalPathHours) reasons.push(`Critical path ${path.duration}h exceeds the hard cap ${project.decisionRule.maxCriticalPathHours}h.`);
   if (project.decisionRule.maxAnnualRecurringHours !== undefined && effort.peakAnnualRecurringHours > project.decisionRule.maxAnnualRecurringHours) reasons.push(`Peak annual recurring effort ${effort.peakAnnualRecurringHours}h exceeds the hard cap ${project.decisionRule.maxAnnualRecurringHours}h.`);
   if (project.decisionRule.maxRouteRisk !== undefined && routeRisk > project.decisionRule.maxRouteRisk) reasons.push(`Route risk ${routeRisk} exceeds the hard cap ${project.decisionRule.maxRouteRisk}.`);
+
+  const currentRouteId = routeId(selections);
+  const executionSchedule = project.executionModel && active.length ? solveExecutionProblem({
+    ...project.executionModel,
+    tasks: active.map((task) => ({
+      id: task.id,
+      routeId: currentRouteId,
+      label: task.label,
+      dependencies: activeDependencies(task, activeIds).filter((dependency) => activeIds.has(dependency)),
+      resourceRequirements: task.schedule!.resourceRequirements,
+      durationPeriods: task.schedule!.durationPeriods,
+      earliestPeriod: task.schedule!.earliestPeriod + task.schedule!.procurementLeadPeriods,
+      deadlinePeriod: task.schedule!.deadlinePeriod
+    }))
+  }, [currentRouteId]) : undefined;
+  if (executionSchedule?.status === "infeasible") for (const unscheduled of executionSchedule.unscheduledTasks) {
+    reasons.push(`Schedule cannot place ${unscheduled.taskId}: ${unscheduled.reason}.`);
+  }
 
   const accessById = new Map(project.accessRequirements.map((item) => [item.id, item]));
   const gates: ProjectRouteAnalysis["gates"] = [];
@@ -641,7 +700,7 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
   const scenarioWeightTotal = project.scenarios.reduce((sum, scenario) => sum + scenario.weight, 0);
   const expectedUtility = project.scenarios.reduce((sum, scenario) => sum + scenarioUtilities[scenario.id] * scenario.weight / scenarioWeightTotal, 0);
   return {
-    routeId: routeId(selections),
+    routeId: currentRouteId,
     selections,
     feasible: reasons.length === 0,
     infeasibilityReasons: [...new Set(reasons)].sort(),
@@ -652,6 +711,8 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     criticalPathHours: round(path.duration),
     criticalPathTaskIds: path.path,
     totalCost: round(totalCost),
+    optionFixedCost: round(optionFixedCost),
+    taskExpense: round(taskExpense),
     routeRisk: round(routeRisk),
     evidenceStrength: round(evidenceStrength),
     reversibility: round(reversibility),
@@ -660,6 +721,7 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     expectedUtility: round(expectedUtility),
     worstStateUtility: round(Math.min(...Object.values(scenarioUtilities))),
     maximumRegret: 0,
+    executionSchedule,
     lifeGoalCoverage: coverage
   };
 }
@@ -723,6 +785,7 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
           `Analyzed all ${combinationCount} declared route combinations; ${feasibleCount} satisfy every hard constraint.`,
           `Selected ${selected.routeId} using ${project.decisionRule.mode}.`,
           `${selected.atomicTaskCount} atomic tasks remain after route conditions; ${selected.gates.length} access or approval gates are explicit.`,
+          ...(selected.executionSchedule ? [`The selected route is hard-scheduled across ${selected.executionSchedule.scheduledTasks.length} tasks and ${project.executionModel!.resources.length} declared resources.`] : []),
           ...(project.lifeGoalProfile ? [`Longitudinal effort is ${selected.lifecycleTaskHours}h across ${project.lifeGoalProfile.horizonYears} years with a peak recurring load of ${selected.peakAnnualRecurringHours}h/year.`] : [])
         ]
       : [`None of ${combinationCount} declared route combinations satisfy every hard constraint. Inspect each route's infeasibility reasons.`],

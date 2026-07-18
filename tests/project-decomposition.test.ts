@@ -92,6 +92,26 @@ function projectFixture() {
   };
 }
 
+function scheduledProjectFixture(periods = 20) {
+  const fixture = projectFixture() as any;
+  fixture.executionModel = {
+    periods,
+    periodLabel: "week",
+    schedulingDirection: "forward",
+    resources: [{ id: "project-owner", label: "Project owner capacity", capacityPerPeriod: 1, capacityByPeriod: periods >= 4 ? { "4": 0 } : {} }]
+  };
+  for (const task of fixture.tasks) if (task.kind === "atomic") {
+    task.taskExpense = 25;
+    task.schedule = {
+      resourceRequirements: { "project-owner": 1 },
+      durationPeriods: 1,
+      earliestPeriod: 1,
+      procurementLeadPeriods: task.id === "prototype" ? 1 : 0
+    };
+  }
+  return fixture;
+}
+
 describe("deep project decomposition", () => {
   it("enumerates every decision combination and ranks feasible routes with explicit gates", () => {
     const fixture = projectFixture();
@@ -144,6 +164,33 @@ describe("deep project decomposition", () => {
     expect(left.requestHash).toBe(right.requestHash);
     expect(left.summary).toMatchObject({ projects: 2, completed: 2, routeCombinations: 8 });
     expect(left.projects.map((project) => project.projectId)).toEqual(["physical-upgrade", "second-project"]);
+  });
+
+  it("composes each route with hard resource calendars, lead times, task expenses, and dependencies", () => {
+    const result = analyzeDecomposedProject(scheduledProjectFixture());
+    expect(result.status).toBe("completed");
+    expect(result.selectedRoute?.executionSchedule).toMatchObject({
+      status: "feasible",
+      semantics: "hard-constraint schedule; not a probability or utility score"
+    });
+    expect(result.selectedRoute!.executionSchedule!.scheduledTasks).toHaveLength(result.selectedRoute!.atomicTaskCount);
+    expect(result.selectedRoute!.executionSchedule!.scheduledTasks.every((task) => task.startPeriod !== 4)).toBe(true);
+    expect(result.selectedRoute!.taskExpense).toBe(result.selectedRoute!.atomicTaskCount * 25);
+    expect(result.selectedRoute!.totalCost).toBe(result.selectedRoute!.optionFixedCost + result.selectedRoute!.taskExpense);
+    expect(result.diagnostics.join(" ")).toContain("hard-scheduled");
+  });
+
+  it("rejects a route when declared work cannot fit inside shared capacity", () => {
+    const result = analyzeDecomposedProject(scheduledProjectFixture(3));
+    expect(result.status).toBe("infeasible");
+    expect(result.routes.every((route) => route.executionSchedule?.status === "infeasible")).toBe(true);
+    expect(result.routes.every((route) => route.infeasibilityReasons.some((reason) => reason.includes("Schedule cannot place")))).toBe(true);
+  });
+
+  it("rejects schedule references to undeclared resource pools", () => {
+    const fixture = scheduledProjectFixture();
+    fixture.tasks.find((task: any) => task.kind === "atomic").schedule.resourceRequirements = { missing: 1 };
+    expect(() => decomposedProjectSchema.parse(fixture)).toThrow(/unknown execution resource missing/);
   });
 
   it("models long-horizon life conditions, character practices, supports, tensions, and sustainable effort", () => {

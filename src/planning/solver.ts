@@ -3,34 +3,30 @@ import type { PlanningWorld } from "../domain/schema.js";
 
 const nonEmpty = z.string().trim().min(1);
 
+export const executionResourceSchema = z.object({
+  id: nonEmpty,
+  label: nonEmpty,
+  capacityPerPeriod: z.number().positive(),
+  capacityByPeriod: z.record(z.string(), z.number().nonnegative()).default({})
+});
+
+export const executionTaskSchema = z.object({
+  id: nonEmpty,
+  routeId: nonEmpty,
+  label: nonEmpty,
+  dependencies: z.array(nonEmpty).default([]),
+  resourceRequirements: z.record(nonEmpty, z.number().positive()),
+  durationPeriods: z.number().int().min(1).max(520).default(1),
+  earliestPeriod: z.number().int().min(1).default(1),
+  deadlinePeriod: z.number().int().min(1).optional()
+});
+
 export const executionProblemSchema = z.object({
   periods: z.number().int().min(1).max(520),
   periodLabel: nonEmpty.default("week"),
   schedulingDirection: z.enum(["forward", "backward"]).default("forward"),
-  resources: z
-    .array(
-      z.object({
-        id: nonEmpty,
-        label: nonEmpty,
-        capacityPerPeriod: z.number().positive(),
-        capacityByPeriod: z.record(z.string(), z.number().nonnegative()).default({})
-      })
-    )
-    .min(1),
-  tasks: z
-    .array(
-      z.object({
-        id: nonEmpty,
-        routeId: nonEmpty,
-        label: nonEmpty,
-        dependencies: z.array(nonEmpty).default([]),
-        resourceRequirements: z.record(nonEmpty, z.number().positive()),
-        durationPeriods: z.number().int().min(1).max(520).default(1),
-        earliestPeriod: z.number().int().min(1).default(1),
-        deadlinePeriod: z.number().int().min(1).optional()
-      })
-    )
-    .min(1)
+  resources: z.array(executionResourceSchema).min(1),
+  tasks: z.array(executionTaskSchema).min(1)
 });
 
 export type ExecutionProblem = z.infer<typeof executionProblemSchema>;
