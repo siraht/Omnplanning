@@ -29,6 +29,8 @@
     "build": "npm run build:server && npm run build:web",
     "contracts:generate": "tsx scripts/generate-contracts.ts",
     "contracts:check": "tsx scripts/generate-contracts.ts --check",
+    "dogfood:projects:generate": "node scripts/generate-project-dogfood-corpus.mjs",
+    "dogfood:projects:analyze": "npm run --silent cli -- project-analyze --input examples/project-dogfood-corpus.json",
     "prepack": "npm run build",
     "verify:production": "node scripts/production-smoke.mjs",
     "verify:clean-install": "node scripts/clean-install-smoke.mjs",

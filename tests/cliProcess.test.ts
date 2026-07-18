@@ -36,4 +36,23 @@ describe("CLI process contract", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ committed: true, operation: "new", caseId: expect.any(String) });
     expect(existsSync(database)).toBe(true);
   });
+
+  it("analyzes the complete twenty-project dogfood corpus as machine-readable JSON", () => {
+    const result = run(["project-analyze", "--input", resolve("examples/project-dogfood-corpus.json")]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      corpusId: "twenty-real-projects-2026-07-18",
+      committed: false,
+      summary: {
+        projects: 20,
+        completed: 20,
+        infeasible: 0,
+        budgetExhausted: 0,
+        declaredAtomicTasks: 541,
+        routeCombinations: 82,
+        feasibleRoutes: 72
+      }
+    });
+  });
 });
