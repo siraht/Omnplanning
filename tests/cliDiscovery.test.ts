@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { capabilityDocument, completionScript, contractJsonSchema, contractNames, robotGuide } from "../src/cliDiscovery.js";
+
+describe("CLI discovery", () => {
+  it("publishes deterministic commands, contracts, exits, and safety boundaries", () => {
+    const document = capabilityDocument("0.1.0") as {
+      commands: Array<{ name: string }>;
+      contracts: Array<{ name: string }>;
+      exitCodes: unknown[];
+      boundaries: string[];
+    };
+    expect(document.commands.map((command) => command.name)).toContain("triage");
+    expect(document.contracts.map((contract) => contract.name)).toEqual(contractNames());
+    expect(document.exitCodes).toHaveLength(3);
+    expect(document.boundaries.join(" ")).toContain("conditional");
+  });
+
+  it("emits live JSON Schemas and rejects unknown contracts pedagogically", () => {
+    expect(contractJsonSchema("debt-payoff")).toMatchObject({
+      $id: "https://omnplanning.local/contracts/debt-payoff.schema.json",
+      type: "object"
+    });
+    expect(() => contractJsonSchema("imaginary")).toThrow(/choose one of/);
+  });
+
+  it("generates paste-ready guidance and completions for supported shells", () => {
+    expect(robotGuide("0.1.0")).toContain("Safe operating loop");
+    expect(completionScript("bash")).toContain("complete -F");
+    expect(completionScript("zsh")).toContain("#compdef");
+    expect(completionScript("fish")).toContain("complete -c omnplan-v2");
+    expect(() => completionScript("powershell")).toThrow(/bash, zsh, or fish/);
+  });
+});

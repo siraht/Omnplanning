@@ -1,0 +1,173 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { z, type ZodType } from "zod";
+import { kernelRequestSchema } from "./computation/kernels.js";
+import { planningWorldSchema } from "./domain/schema.js";
+import { debtPayoffInputSchema } from "./domainPacks/debtPayoff.js";
+import { planningMethodRequestSchema } from "./planning/methodEngine.js";
+import { findPackageRoot } from "./runtimePaths.js";
+import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
+
+export const CLI_CONTRACT_VERSION = "1.0.0";
+
+const contractSchemas = {
+  "analysis-request": kernelRequestSchema,
+  "case-archive": caseArchiveSchema,
+  "debt-payoff": debtPayoffInputSchema,
+  "planning-methods": planningMethodRequestSchema,
+  "planning-world": planningWorldSchema,
+  "workspace-backup": workspaceBackupSchema
+} satisfies Record<string, ZodType>;
+
+export type CliContractName = keyof typeof contractSchemas;
+
+/** Returns the installed package version instead of duplicating it in the CLI. */
+export function installedVersion(moduleUrl = import.meta.url): string {
+  const packageRoot = findPackageRoot(moduleUrl);
+  const manifest = JSON.parse(readFileSync(resolve(packageRoot, "package.json"), "utf8")) as { version?: unknown };
+  return typeof manifest.version === "string" ? manifest.version : "unknown";
+}
+
+/** Lists live, versioned input contracts accepted by the CLI. */
+export function contractNames(): CliContractName[] {
+  return Object.keys(contractSchemas).sort() as CliContractName[];
+}
+
+/** Converts the runtime validator for a public contract to JSON Schema. */
+export function contractJsonSchema(name: string): Record<string, unknown> {
+  if (!(name in contractSchemas)) {
+    throw new Error(`unknown contract: ${name}; choose one of: ${contractNames().join(", ")}`);
+  }
+  const schema = z.toJSONSchema(contractSchemas[name as CliContractName], {
+    target: "draft-2020-12",
+    io: "input",
+    reused: "ref"
+  }) as Record<string, unknown>;
+  return {
+    $id: `https://omnplanning.local/contracts/${name}.schema.json`,
+    title: `Omnplanning ${name} input contract`,
+    ...schema
+  };
+}
+
+/** Describes the executable surface in a stable machine-readable document. */
+export function capabilityDocument(version = installedVersion()): Record<string, unknown> {
+  return {
+    contractVersion: CLI_CONTRACT_VERSION,
+    tool: {
+      name: "omnplan-v2",
+      version,
+      purpose: "Compile, compare, execute, monitor, and revise explicit plans without silently inventing evidence."
+    },
+    locality: {
+      default: "local-only",
+      database: "SQLite at --db (default .omnplanning/omnplanning-v2.db)",
+      networkRequired: false,
+      telemetry: false
+    },
+    commands: [
+      { name: "capabilities", kind: "discovery", mutates: false, output: "json" },
+      { name: "robot-docs", kind: "discovery", mutates: false, output: "markdown" },
+      { name: "schema", kind: "discovery", mutates: false, output: "json" },
+      { name: "completion", kind: "discovery", mutates: false, output: "shell" },
+      { name: "doctor", kind: "diagnostic", mutates: false, output: "json" },
+      { name: "list", kind: "read", mutates: false, output: "json" },
+      { name: "show", kind: "read", mutates: false, output: "json" },
+      { name: "status", kind: "read", mutates: false, output: "json" },
+      { name: "triage", kind: "read", mutates: false, output: "json" },
+      { name: "smoke", kind: "diagnostic", mutates: false, output: "json" },
+      { name: "validate-sample", kind: "diagnostic", mutates: false, output: "json" },
+      { name: "init-sample", kind: "write", mutates: true, dryRun: true, output: "json" },
+      { name: "new", kind: "write", mutates: true, dryRun: true, output: "json" },
+      { name: "export", kind: "read", mutates: false, output: "selected format" },
+      { name: "import-case", kind: "write", mutates: true, previewDefault: true, output: "json" },
+      { name: "delete-case", kind: "destructive", mutates: true, exactConfirmation: true, output: "json" },
+      { name: "backup", kind: "write-file", mutates: true, output: "json" },
+      { name: "restore-backup", kind: "write", mutates: true, previewDefault: true, output: "json" },
+      { name: "restore", kind: "write", mutates: true, output: "json" },
+      { name: "analysis-preview", kind: "compute", mutates: false, output: "json" },
+      { name: "debt-plan", kind: "compute", mutates: false, output: "json" },
+      { name: "methods-analyze", kind: "compute", mutates: false, output: "json" }
+    ],
+    contracts: contractNames().map((name) => ({ name, command: `omnplan-v2 schema ${name}` })),
+    output: {
+      structuredCommands: "UTF-8 JSON on stdout with a trailing newline",
+      diagnostics: "stderr only",
+      exceptions: ["help and robot-docs are text", "completion is shell source", "export emits the selected artifact format"],
+      deterministicOrdering: true
+    },
+    exitCodes: [
+      { code: 0, meaning: "completed successfully, including an explicit preview" },
+      { code: 1, meaning: "runtime, validation, unavailable dependency, or failed diagnostic" },
+      { code: 2, meaning: "invalid command or arguments" }
+    ],
+    environment: [
+      { name: "OMNPLANNING_ENGINE_PYTHON", purpose: "Python executable used by the local computation engine" },
+      { name: "NO_COLOR", purpose: "accepted by the surrounding terminal ecosystem; CLI output contains no ANSI color by default" }
+    ],
+    boundaries: [
+      "Model outputs are conditional on their declared inputs, assumptions, estimands, and information cutoffs.",
+      "Uncalibrated probabilities and illustrative examples are labeled; the tool does not create evidence.",
+      "Medical, legal, financial, employment, and safety plans require domain-qualified review before consequential action.",
+      "No command represents an optimization result as proof that the modeled world is complete or correct."
+    ]
+  };
+}
+
+/** Builds a compact paste-ready guide for tool-using agents and shell users. */
+export function robotGuide(version = installedVersion()): string {
+  return `# omnplan-v2 robot guide
+
+Version: ${version}  
+CLI contract: ${CLI_CONTRACT_VERSION}
+
+## Discovery
+
+\`omnplan-v2 capabilities\` returns the machine-readable command and safety contract.  
+\`omnplan-v2 schema\` lists accepted contracts; \`omnplan-v2 schema <name>\` prints live JSON Schema.  
+\`omnplan-v2 doctor --db <path>\` verifies the runtime, database, and local computation engine.
+
+## Safe operating loop
+
+1. Inspect with \`list\`, then \`triage\` or \`status --case <id>\`.
+2. Preview creation with \`new --goal ... --template ... --dry-run\`.
+3. Execute the same command without \`--dry-run\`, capture \`caseId\`, and inspect it with \`show --case <id>\`.
+4. Use \`analysis-preview\`, \`debt-plan\`, or \`methods-analyze\` for non-mutating typed computation.
+5. Export a dossier or operating guide only after assumptions, evidence gaps, and approvals are visible.
+6. Back up before destructive or restorative work. Imports and workspace restores preview by default and require their exact validated hash.
+
+## Parse contract
+
+Structured commands write one JSON document plus a newline to stdout. Diagnostics go to stderr. Help, this guide, completion scripts, and selected export artifacts are intentionally textual. Exit 0 means success or an explicit non-committing preview; exit 1 means validation/runtime failure; exit 2 means command/argument misuse.
+
+## Minimal examples
+
+\`omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff --dry-run\`  
+\`omnplan-v2 debt-plan --input examples/debt-payoff.json\`  
+\`omnplan-v2 methods-analyze --input examples/planning-methods.json\`  
+\`omnplan-v2 triage --db .omnplanning/omnplanning-v2.db\`
+
+Treat every forecast and optimized plan as conditional. Preserve provenance, distinguish observed facts from assumptions, and require qualified human review for consequential domain decisions.
+`;
+}
+
+const completionCommands = [
+  "analysis-preview", "backup", "capabilities", "completion", "debt-plan", "delete-case", "doctor", "export",
+  "import-case", "init-sample", "list", "methods-analyze", "new", "restore", "restore-backup", "robot-docs",
+  "schema", "show", "smoke", "status", "triage", "validate-sample"
+];
+
+/** Generates dependency-free static shell completions for the public command names. */
+export function completionScript(shell: string): string {
+  const commands = completionCommands.join(" ");
+  if (shell === "bash") {
+    return `_omnplan_v2_complete() { COMPREPLY=( $(compgen -W '${commands}' -- "${'$'}{COMP_WORDS[1]}") ); }\ncomplete -F _omnplan_v2_complete omnplan-v2\n`;
+  }
+  if (shell === "zsh") {
+    return `#compdef omnplan-v2\n_arguments '1:command:(${commands})' '*::argument:->args'\n`;
+  }
+  if (shell === "fish") {
+    return completionCommands.map((command) => `complete -c omnplan-v2 -f -n '__fish_use_subcommand' -a '${command}'`).join("\n") + "\n";
+  }
+  throw new Error("unsupported shell: choose bash, zsh, or fish");
+}

@@ -19,13 +19,49 @@ import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 import { runKernelPreview } from "./computation/kernels.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
+import {
+  capabilityDocument,
+  completionScript,
+  contractJsonSchema,
+  contractNames,
+  installedVersion,
+  robotGuide
+} from "./cliDiscovery.js";
 
 const program = new Command();
 
 program
   .name("omnplan-v2")
-  .description("Omnplanning v2 local-first planning foundation")
-  .version("0.1.0");
+  .description("Compile, compare, execute, monitor, and revise explicit local-first plans.")
+  .version(installedVersion())
+  .showSuggestionAfterError()
+  .showHelpAfterError("Run 'omnplan-v2 --help' for the complete command surface.")
+  .addHelpText(
+    "after",
+    `\nAgent discovery:\n  omnplan-v2 capabilities        Machine-readable command and safety contract\n  omnplan-v2 robot-docs          Paste-ready safe operating guide\n  omnplan-v2 schema              List live input contracts\n\nExamples:\n  omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff --dry-run\n  omnplan-v2 methods-analyze --input examples/planning-methods.json\n  omnplan-v2 triage --db .omnplanning/omnplanning-v2.db\n`
+  );
+
+program.command("capabilities").description("Print the stable machine-readable CLI and safety contract.").action(() => {
+  process.stdout.write(JSON.stringify(capabilityDocument(), null, 2) + "\n");
+});
+
+program.command("robot-docs").description("Print a paste-ready guide for agents and shell automation.").action(() => {
+  process.stdout.write(robotGuide());
+});
+
+program
+  .command("schema [contract]")
+  .description("List accepted input contracts or print one live JSON Schema.")
+  .action((contract?: string) => {
+    process.stdout.write(JSON.stringify(contract ? contractJsonSchema(contract) : { contracts: contractNames() }, null, 2) + "\n");
+  });
+
+program
+  .command("completion <shell>")
+  .description("Print static command completion for bash, zsh, or fish.")
+  .action((shell: string) => {
+    process.stdout.write(completionScript(shell));
+  });
 
 program.command("smoke").description("Validate the sample PlanningWorld and ping the Python engine.").action(async () => {
   const world = buildSampleWorld();
@@ -280,4 +316,5 @@ program
     process.stdout.write(JSON.stringify({ committed: false, result: analyzePlanningMethods(request) }, null, 2) + "\n");
   });
 
-program.parseAsync();
+if (process.argv.length === 2) program.outputHelp();
+else void program.parseAsync();
