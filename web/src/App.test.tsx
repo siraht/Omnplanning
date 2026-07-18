@@ -138,6 +138,72 @@ describe("Omnplanning browser workspace", () => {
     expect(screen.getByRole("button", { name: /review without optional details/i })).toBeInTheDocument();
   });
 
+  it("returns from compilation review to revise recorded answers before approval", async () => {
+    localStorage.setItem("omnplanning.caseId", "case-review-revision");
+    localStorage.setItem("omnplanning.interviewId", "interview-review-revision");
+    const question = {
+      id: "success_criteria",
+      prompt: "What observable facts would prove the outcome was achieved?",
+      why: "Make success observable.",
+      affectedFields: ["outcome.successCriteria"],
+      answerType: "list",
+      requiredForCompile: true,
+      examples: ["All balances are zero"]
+    };
+    const state = {
+      interviewId: "interview-review-revision",
+      caseId: "case-review-revision",
+      mode: "adaptive",
+      status: "ready",
+      progress: { answered: 9, required: 9, total: 11 },
+      answers: { success_criteria: ["All balances are zero", "Cash buffer is preserved"] },
+      answeredQuestions: [question],
+      optionalQuestions: []
+    };
+    const preview = {
+      preview: { outcome: { targetOutcome: "Pay off debt safely" } },
+      proposedChanges: {
+        minimumAcceptableResult: "Pay off high-interest debt",
+        successCriteria: state.answers.success_criteria,
+        horizon: { endsAt: "2027-07-18T00:00:00.000Z" },
+        constraints: ["Preserve the cash buffer"],
+        resources: ["Monthly debt budget"],
+        routePolicies: ["Highest-APR avalanche", "Smallest-balance snowball"],
+        remainingQuestions: []
+      }
+    };
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined;
+      if (body) bodies.push(body);
+      const responseBody = url === "/api/health"
+        ? { api: "ok", omndiction: { capabilities: [] } }
+        : url.includes("/api/interviews/")
+          ? state
+          : url === "/api/interview/answer"
+            ? { ...state, answers: { success_criteria: body?.answer } }
+            : url === "/api/compile"
+              ? preview
+              : {};
+      return new Response(JSON.stringify(responseBody), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+
+    render(<App />);
+    expect(await screen.findByRole("button", { name: /revise recorded answers/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /revise recorded answers/i }));
+    const answer = await screen.findByRole("textbox", { name: question.prompt });
+    expect(answer).toHaveValue("All balances are zero\nCash buffer is preserved");
+    fireEvent.change(answer, { target: { value: "All balances are zero\nCash buffer remains above $2,000" } });
+    fireEvent.click(screen.getByRole("button", { name: /save answer revision/i }));
+    await waitFor(() => expect(bodies).toEqual(expect.arrayContaining([{
+      interviewId: "interview-review-revision",
+      questionId: "success_criteria",
+      answer: ["All balances are zero", "Cash buffer remains above $2,000"]
+    }])));
+    expect(await screen.findByRole("button", { name: /revise recorded answers/i })).toBeInTheDocument();
+  });
+
   it("previews and explicitly approves the exact route worksheet", async () => {
     const world = {
       case: {

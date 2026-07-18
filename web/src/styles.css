@@ -175,6 +175,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .approval-bar { background: var(--paper-light); border: 1px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); padding: 1.2rem; margin: 2.5rem 0 1rem; display: flex; align-items: center; justify-content: space-between; gap: 2rem; }
 .approval-bar div { display: flex; flex-direction: column; gap: .25rem; }
 .approval-bar span { color: var(--ink-soft); font-size: .75rem; }
+.approval-bar .approval-bar__actions { flex-direction: row; gap: .75rem; }
 
 .workspace { padding-top: 3rem; }
 .workspace-heading { display: flex; justify-content: space-between; gap: 2rem; align-items: flex-start; }
@@ -812,6 +813,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .review-shell, .workspace { padding: 2rem 1rem 4rem; }
   .review-heading h1 { font-size: 2.8rem; }
   .approval-bar { align-items: stretch; flex-direction: column; bottom: .5rem; }
+  .approval-bar .approval-bar__actions { align-items: stretch; flex-direction: column; }
   .workspace-heading { flex-direction: column; }
   .workspace-heading h1 { font-size: 2.55rem; }
   .notification-digest > header, .notification-digest__item { grid-template-columns: 1fr; align-items: stretch; }

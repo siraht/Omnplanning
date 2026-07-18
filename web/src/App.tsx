@@ -253,7 +253,9 @@ function Interview({ state, onAnswered, onReady, onCancelled }: { state: Intervi
   const [busy, setBusy] = useState(false);
   const [modeBusy, setModeBusy] = useState(false);
   const [error, setError] = useState("");
-  const [editingQuestionId, setEditingQuestionId] = useState("");
+  const [editingQuestionId, setEditingQuestionId] = useState(
+    state.question || (state.optionalQuestions?.length ?? 0) > 0 ? "" : state.answeredQuestions?.[0]?.id ?? ""
+  );
   const normalQuestion = state.question ?? (state.status === "ready" ? state.optionalQuestions?.[0] : undefined);
   const editingQuestion = state.answeredQuestions?.find((item) => item.id === editingQuestionId);
   const question = editingQuestion ?? normalQuestion;
@@ -276,7 +278,7 @@ function Interview({ state, onAnswered, onReady, onCancelled }: { state: Intervi
       });
       setEditingQuestionId("");
       onAnswered(updated);
-      if (!revising && updated.status === "ready" && (updated.optionalQuestions?.length ?? 0) === 0) onReady();
+      if (updated.status === "ready" && (updated.optionalQuestions?.length ?? 0) === 0) onReady();
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -343,7 +345,7 @@ function Interview({ state, onAnswered, onReady, onCancelled }: { state: Intervi
   );
 }
 
-function Review({ preview, onApprove, busy, error }: { preview: CompilePreview; onApprove: () => void; busy: boolean; error: string }) {
+function Review({ preview, onApprove, onRevise, busy, error }: { preview: CompilePreview; onApprove: () => void; onRevise: () => void; busy: boolean; error: string }) {
   const changes = preview.proposedChanges;
   return (
     <main id="main-content" className="review-shell">
@@ -381,7 +383,10 @@ function Review({ preview, onApprove, busy, error }: { preview: CompilePreview; 
       {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="approval-bar">
         <div><b>Approval creates an immutable plan version.</b><span>You can inspect and restore prior versions later.</span></div>
-        <button className="button button--primary" onClick={onApprove} disabled={busy}>{busy ? "Committing…" : "Approve this plan"}<span aria-hidden="true">✓</span></button>
+        <div className="approval-bar__actions">
+          <button className="button button--quiet" onClick={onRevise} disabled={busy}>Revise recorded answers</button>
+          <button className="button button--primary" onClick={onApprove} disabled={busy}>{busy ? "Committing…" : "Approve this plan"}<span aria-hidden="true">✓</span></button>
+        </div>
       </div>
     </main>
   );
@@ -1031,5 +1036,5 @@ export function App() {
     setInterview(undefined); setPreview(undefined); setWorld(undefined); setProposals([]); setNotifications([]); setError(""); setView("create");
   }
 
-  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} onCancelled={newPlan} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</div>;
+  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} onCancelled={newPlan} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} onRevise={() => setView("interview")} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</div>;
 }
