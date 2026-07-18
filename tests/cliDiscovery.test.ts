@@ -10,6 +10,7 @@ describe("CLI discovery", () => {
       boundaries: string[];
     };
     expect(document.commands.map((command) => command.name)).toContain("triage");
+    expect(document.commands.map((command) => command.name)).toContain("project-analyze");
     expect(document.contracts.map((contract) => contract.name)).toEqual(contractNames());
     expect(document.exitCodes).toHaveLength(3);
     expect(document.boundaries.join(" ")).toContain("conditional");
@@ -18,6 +19,10 @@ describe("CLI discovery", () => {
   it("emits live JSON Schemas and rejects unknown contracts pedagogically", () => {
     expect(contractJsonSchema("debt-payoff")).toMatchObject({
       $id: "https://omnplanning.local/contracts/debt-payoff.schema.json",
+      type: "object"
+    });
+    expect(contractJsonSchema("project-corpus")).toMatchObject({
+      $id: "https://omnplanning.local/contracts/project-corpus.schema.json",
       type: "object"
     });
     expect(() => contractJsonSchema("imaginary")).toThrow(/choose one of/);

@@ -1490,6 +1490,61 @@ describe("API mutation integrity", () => {
     });
   });
 
+  it("analyzes a complete hierarchical project route tree without persistence", async () => {
+    const atomicTasks = Array.from({ length: 10 }, (_, index) => ({
+      id: `step-${index + 1}`,
+      parentId: "delivery",
+      label: `Complete step ${index + 1}`,
+      kind: "atomic",
+      workstream: "delivery",
+      owner: "operator",
+      dependencies: index ? [`step-${index}`] : [],
+      activeWhen: [],
+      estimatedHours: 1,
+      deliverable: `artifact ${index + 1}`,
+      completionEvidence: [`accepted artifact ${index + 1}`],
+      singleOutcome: true,
+      independentlyCompletable: true,
+      accessRequirementIds: []
+    }));
+    const request = {
+      contractVersion: "1.0",
+      corpusId: "server-project-corpus",
+      projects: [{
+        contractVersion: "1.0",
+        projectId: "server-project",
+        title: "Server project",
+        outcome: "A ten-step project is accepted.",
+        currentState: "No step is complete.",
+        successCriteria: ["Every artifact is accepted."],
+        nonGoals: [], assumptions: [], sourceArtifacts: ["server test fixture"],
+        scenarios: [{ id: "base", label: "Base case", weight: 1 }],
+        decisions: [{
+          id: "route", question: "Which route?", options: [
+            { id: "careful", label: "Careful", fixedCost: 10, outcomeByScenario: { base: 90 }, risk: 10, evidenceStrength: 90, reversibility: 80 },
+            { id: "rush", label: "Rush", fixedCost: 5, outcomeByScenario: { base: 60 }, risk: 50, evidenceStrength: 40, reversibility: 40 }
+          ]
+        }],
+        accessRequirements: [],
+        tasks: [{ id: "delivery", label: "Delivery", kind: "summary", workstream: "delivery", owner: "operator", dependencies: [], activeWhen: [], completionEvidence: [], accessRequirementIds: [] }, ...atomicTasks],
+        decisionRule: { mode: "max_expected_utility", weights: { outcome: 60, cost: 10, time: 10, risk: 10, evidence: 5, reversibility: 5 }, costScale: 100, timeScaleHours: 20 },
+        atomicHourLimit: 2, minimumAtomicTasks: 10, maxRouteCombinations: 10
+      }]
+    };
+    const preview = await post("/api/projects/analyze", "project-corpus-preview", { request });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({
+      committed: false,
+      corpusId: "server-project-corpus",
+      summary: { projects: 1, completed: 1, routeCombinations: 2 },
+      projects: [{ projectId: "server-project", selectedRouteId: "route=careful", declaredAtomicTaskCount: 10 }]
+    });
+
+    const invalid = await post("/api/projects/analyze", "project-corpus-invalid", { request: {} });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: "project_corpus_contract_invalid" } });
+  });
+
   it("previews the debt payoff pack without mutating the case", async () => {
     const created = await post("/api/cases", "debt-pack-case", { goal: "Pay off my debt in a year" });
     const { caseId } = await created.json() as { caseId: string };

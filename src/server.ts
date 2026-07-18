@@ -77,6 +77,7 @@ import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } fr
 import { findPackageRoot } from "./runtimePaths.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
+import { analyzeProjectCorpus } from "./planning/projectDecomposition.js";
 import { applyOutcomeContractRevision, previewOutcomeContractRevision } from "./planning/outcomeRevision.js";
 
 type ActorSource = {
@@ -2091,6 +2092,27 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "planning_method_contract_invalid",
               message: validationErrorMessage(error, "planning method contract invalid")
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/projects/analyze", (request, response) => {
+    void executeMutation(request, response, "POST:/api/projects/analyze", () => {
+      try {
+        return {
+          status: 200,
+          body: analyzeProjectCorpus(request.body.request)
+        };
+      } catch (error) {
+        return {
+          status: 400,
+          body: {
+            error: {
+              code: "project_corpus_contract_invalid",
+              message: validationErrorMessage(error, "project corpus contract invalid")
             }
           }
         };

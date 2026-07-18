@@ -19,6 +19,7 @@ import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 import { runKernelPreview } from "./computation/kernels.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
+import { analyzeProjectCorpus } from "./planning/projectDecomposition.js";
 import {
   capabilityDocument,
   completionScript,
@@ -420,6 +421,15 @@ program
   .action((options: { input: string }) => {
     const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
     process.stdout.write(JSON.stringify({ committed: false, result: analyzePlanningMethods(request) }, null, 2) + "\n");
+  });
+
+program
+  .command("project-analyze")
+  .description("Exhaustively analyze a typed corpus of hierarchical projects and route combinations without mutating cases.")
+  .requiredOption("--input <path>", "deep project corpus JSON path")
+  .action((options: { input: string }) => {
+    const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+    process.stdout.write(JSON.stringify(analyzeProjectCorpus(request), null, 2) + "\n");
   });
 
 async function run(): Promise<void> {
