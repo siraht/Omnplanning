@@ -69,6 +69,7 @@ function StatusLine({ state }: { state: "checking" | "ready" | "reduced" }) {
 function CreatePlan({ onCreated, onResume }: { onCreated: (state: InterviewState) => void; onResume: (record: RecentCase) => void }) {
   const [goal, setGoal] = useState("");
   const [template, setTemplate] = useState("business_launch");
+  const [interviewMode, setInterviewMode] = useState<"adaptive" | "deep">("deep");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [recentCases, setRecentCases] = useState<RecentCase[]>([]);
@@ -94,7 +95,7 @@ function CreatePlan({ onCreated, onResume }: { onCreated: (state: InterviewState
     try {
       const created = await post<{ caseId: string }>("/api/cases", { goal, template });
       localStorage.setItem("omnplanning.caseId", created.caseId);
-      const interview = await post<InterviewState>("/api/interview/start", { caseId: created.caseId });
+      const interview = await post<InterviewState>("/api/interview/start", { caseId: created.caseId, mode: interviewMode });
       localStorage.setItem("omnplanning.interviewId", interview.interviewId);
       onCreated(interview);
     } catch (caught) {
@@ -143,6 +144,12 @@ function CreatePlan({ onCreated, onResume }: { onCreated: (state: InterviewState
             <option value="skill_acquisition">Skill acquisition</option>
             <option value="decision_evaluation">Decision evaluation</option>
           </select>
+          <label htmlFor="interview-mode">Interview depth</label>
+          <select id="interview-mode" value={interviewMode} onChange={(event) => setInterviewMode(event.target.value as "adaptive" | "deep")}>
+            <option value="deep">Deep fieldwork · full ontology</option>
+            <option value="adaptive">Focused minimum · refine later</option>
+          </select>
+          <p className="field-hint">Deep fieldwork covers outcome boundaries, stakeholders, route mechanisms, reversible tests, evidence provenance, risks, and monitoring before compilation.</p>
           {error && <p className="inline-error" role="alert">{error}</p>}
           <button className="button button--primary button--wide" disabled={busy || !goal.trim()}>
             {busy ? "Opening the fieldbook…" : "Begin planning"}
@@ -243,9 +250,11 @@ function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAn
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const question = state.question ?? (state.status === "ready" ? state.optionalQuestions?.[0] : undefined);
-  const optional = Boolean(question && !question.requiredForCompile);
-  const index = optional ? requiredQuestionIds.length : question ? requiredQuestionIds.indexOf(question.id) : requiredQuestionIds.length;
-  const progress = Math.max(0, ((index + (question ? 0 : 1)) / requiredQuestionIds.length) * 100);
+  const optional = Boolean(question && !question.requiredForCompile && !(state.mode === "deep" && question.requiredInDeep));
+  const totalRequired = state.progress?.required ?? requiredQuestionIds.length;
+  const answeredRequired = state.progress?.answered ?? (optional ? totalRequired : question ? Math.max(0, requiredQuestionIds.indexOf(question.id)) : totalRequired);
+  const index = optional ? totalRequired : answeredRequired;
+  const progress = Math.max(0, (answeredRequired / totalRequired) * 100);
 
   async function answer(value: string | string[]) {
     if (!question) return;
@@ -270,13 +279,13 @@ function Interview({ state, onAnswered, onReady }: { state: InterviewState; onAn
   return (
     <main id="main-content" className="interview-shell">
       <aside className="interview-rail" aria-label="Interview progress">
-        <p className="eyebrow">Minimum planning interview</p>
-        <div className="progress-number">{optional ? "✓" : String(index + 1).padStart(2, "0")}<span>/{requiredQuestionIds.length}</span></div>
+        <p className="eyebrow">{state.mode === "deep" ? "Deep planning fieldwork" : "Focused planning interview"}</p>
+        <div className="progress-number">{optional ? "✓" : String(Math.min(index + 1, totalRequired)).padStart(2, "0")}<span>/{totalRequired}</span></div>
         <div className="progress-track" aria-hidden="true"><i style={{ width: `${progress}%` }} /></div>
         <p>Each answer changes a named part of the plan. You’ll review the full compilation before anything is committed.</p>
         <dl>
           <div><dt>Touches</dt><dd>{question.affectedFields.join(", ")}</dd></div>
-          <div><dt>Mode</dt><dd>Deterministic · local</dd></div>
+          <div><dt>Mode</dt><dd>{state.mode === "deep" ? "Deep" : "Focused"} · deterministic · local</dd></div>
         </dl>
       </aside>
       <section className="question-card" aria-labelledby="question-title">

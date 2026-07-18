@@ -5,14 +5,16 @@ export type Question = {
   affectedFields: string[];
   answerType: "text" | "list" | "date" | "safety_flags";
   requiredForCompile: boolean;
+  requiredInDeep?: boolean;
   examples: string[];
 };
 
 export type InterviewState = {
   interviewId: string;
   caseId: string;
-  mode: "adaptive";
+  mode: "adaptive" | "deep";
   status: "active" | "ready" | "compiled";
+  progress?: { answered: number; required: number; total: number };
   answers?: Record<string, string | string[]>;
   question?: Question;
   optionalQuestions?: Question[];

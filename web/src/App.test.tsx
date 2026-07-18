@@ -33,7 +33,35 @@ describe("Omnplanning browser workspace", () => {
     expect(screen.getByRole("heading", { name: /turn a consequential goal/i })).toBeInTheDocument();
     expect(screen.getByLabelText("Your goal")).toBeRequired();
     expect(screen.getByLabelText("Planning lens")).toHaveValue("business_launch");
+    expect(screen.getByLabelText("Interview depth")).toHaveValue("deep");
     await waitFor(() => expect(screen.getByText("Local runtime ready")).toBeInTheDocument());
+  });
+
+  it("starts deep fieldwork explicitly and renders its full progress contract", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined;
+      if (body) bodies.push(body);
+      const responseBody = url === "/api/health"
+        ? { api: "ok", omndiction: { capabilities: [] } }
+        : url === "/api/cases" && init?.method === "POST"
+          ? { caseId: "case-deep" }
+          : url === "/api/interview/start"
+            ? {
+                interviewId: "interview-deep", caseId: "case-deep", mode: "deep", status: "active",
+                progress: { answered: 0, required: 24, total: 24 },
+                question: { id: "safety_domains", prompt: "Does this plan involve any sensitive domains?", why: "Set boundaries.", affectedFields: ["domainSafetyProfile"], answerType: "safety_flags", requiredForCompile: true, examples: ["financial"] }
+              }
+            : { cases: [] };
+      return new Response(JSON.stringify(responseBody), { status: url === "/api/cases" && init?.method === "POST" ? 201 : 200, headers: { "content-type": "application/json" } });
+    }));
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Your goal"), { target: { value: "Build a deeply specified plan" } });
+    fireEvent.click(screen.getByRole("button", { name: /begin planning/i }));
+    expect(await screen.findByText("Deep planning fieldwork")).toBeInTheDocument();
+    expect(screen.getByText("/24")).toBeInTheDocument();
+    expect(bodies).toEqual(expect.arrayContaining([{ goal: "Build a deeply specified plan", template: "business_launch" }, { caseId: "case-deep", mode: "deep" }]));
   });
 
   it("does not claim that a workspace exists when no local case is saved", () => {
