@@ -37,6 +37,15 @@ describe("Omnplanning browser workspace", () => {
     await waitFor(() => expect(screen.getByText("Local runtime ready")).toBeInTheDocument());
   });
 
+  it("opens and closes the project route atlas from one unambiguous global control", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Project route lab" }));
+    expect(screen.getByRole("heading", { name: /Inspect the work/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Return to planner" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Return to planner" }));
+    expect(screen.getByRole("heading", { name: /Turn a consequential goal/ })).toBeInTheDocument();
+  });
+
   it("starts deep fieldwork explicitly and renders its full progress contract", async () => {
     const bodies: Array<Record<string, unknown>> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {

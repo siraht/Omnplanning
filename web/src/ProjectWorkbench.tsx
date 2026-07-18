@@ -126,7 +126,7 @@ function TaskTree({ items, activeIds }: { items: WorkItem[]; activeIds: Set<stri
 }
 
 /** Read-only workbench for validating a complete project corpus and every bounded route combination. */
-export function ProjectWorkbench({ onClose }: { onClose: () => void }) {
+export function ProjectWorkbench() {
   const [requestText, setRequestText] = useState("");
   const [loaded, setLoaded] = useState<ProjectCorpusInput>();
   const [result, setResult] = useState<CorpusAnalysis>();
@@ -144,6 +144,13 @@ export function ProjectWorkbench({ onClose }: { onClose: () => void }) {
     return (result?.projects ?? []).filter((project) => `${project.title} ${project.projectId}`.toLowerCase().includes(normalized));
   }, [query, result]);
 
+  function filterProjects(value: string) {
+    setQuery(value);
+    const normalized = value.trim().toLowerCase();
+    const firstMatch = result?.projects.find((project) => !normalized || `${project.title} ${project.projectId}`.toLowerCase().includes(normalized));
+    if (firstMatch) setSelectedProjectId(firstMatch.projectId);
+  }
+
   async function loadExample() {
     setBusy("load");
     setError("");
@@ -153,6 +160,7 @@ export function ProjectWorkbench({ onClose }: { onClose: () => void }) {
       setRequestText(JSON.stringify(corpus, null, 2));
       setResult(undefined);
       setSelectedProjectId("");
+      setQuery("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The example corpus could not be loaded.");
     } finally {
@@ -171,6 +179,7 @@ export function ProjectWorkbench({ onClose }: { onClose: () => void }) {
       setLoaded(corpus);
       setResult(undefined);
       setSelectedProjectId("");
+      setQuery("");
     } catch {
       setError("That file is not valid project-corpus JSON.");
     } finally {
@@ -187,6 +196,7 @@ export function ProjectWorkbench({ onClose }: { onClose: () => void }) {
       setLoaded(corpus);
       setResult(analysis);
       setSelectedProjectId(analysis.projects[0]?.projectId ?? "");
+      setQuery("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The corpus could not be analyzed.");
     } finally {
@@ -214,7 +224,6 @@ export function ProjectWorkbench({ onClose }: { onClose: () => void }) {
             every route without inventing probabilities or silently truncating the possibility tree.
           </p>
         </div>
-        <button className="text-button" onClick={onClose}>Return to planner</button>
       </header>
 
       <section className="project-lab__intake" aria-labelledby="project-input-title">
@@ -285,15 +294,15 @@ export function ProjectWorkbench({ onClose }: { onClose: () => void }) {
           <div className="project-atlas">
             <aside className="project-atlas__index" aria-label="Analyzed projects">
               <label htmlFor="project-filter">Filter projects</label>
-              <input id="project-filter" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Website, taxes, music…" />
+              <input id="project-filter" type="search" value={query} onChange={(event) => filterProjects(event.target.value)} placeholder="Website, taxes, music…" />
               <div className="project-atlas__list">
-                {visibleProjects.map((project, index) => (
+                {visibleProjects.map((project) => (
                   <button
                     key={project.projectId}
                     aria-current={selected?.projectId === project.projectId ? "true" : undefined}
                     onClick={() => setSelectedProjectId(project.projectId)}
                   >
-                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <span>{String((result?.projects.indexOf(project) ?? 0) + 1).padStart(2, "0")}</span>
                     <strong>{project.title}</strong>
                     <small>{project.declaredAtomicTaskCount} leaves · {project.feasibleRouteCount}/{project.routeCombinationCount} routes</small>
                   </button>

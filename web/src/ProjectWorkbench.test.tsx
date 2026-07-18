@@ -77,7 +77,7 @@ describe("project route atlas", () => {
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     }));
 
-    render(<ProjectWorkbench onClose={() => undefined} />);
+    render(<ProjectWorkbench />);
     fireEvent.click(screen.getByRole("button", { name: "Load 20-project field test" }));
     expect(await screen.findByText("browser-project-corpus")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));

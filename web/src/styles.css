@@ -363,7 +363,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .topbar__project-link { border: 0; border-bottom: 1px solid currentColor; padding: .2rem 0; background: transparent; color: var(--ink); cursor: pointer; font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
 .topbar__project-link:hover { color: var(--signal-dark); }
 .project-lab { width: min(1580px,100%); margin: 0 auto; padding: clamp(2rem,5vw,5rem) clamp(1.25rem,4vw,4.5rem) 7rem; }
-.project-lab__hero { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3rem; align-items: start; padding-bottom: clamp(2.5rem,6vw,5.5rem); }
+.project-lab__hero { padding-bottom: clamp(2.5rem,6vw,5.5rem); }
 .project-lab__hero h1 { max-width: 1000px; margin: 0; font-family: var(--display); font-size: clamp(3rem,6.5vw,6.8rem); font-weight: 500; line-height: .91; letter-spacing: -.058em; }
 .project-lab__hero h1::first-letter { color: var(--signal); }
 .project-lab__hero p:not(.eyebrow) { max-width: 770px; margin: 1.6rem 0 0; color: var(--ink-soft); font-family: var(--display); font-size: clamp(1rem,1.5vw,1.35rem); line-height: 1.55; }
@@ -469,8 +469,6 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 @media (max-width: 680px) {
   .topbar { height: auto; min-height: 72px; align-items: flex-start; gap: .8rem; padding-top: .85rem; padding-bottom: .85rem; }
   .topbar__actions { align-items: flex-end; flex-direction: column-reverse; gap: .6rem; }
-  .project-lab__hero { grid-template-columns: 1fr; gap: 1.2rem; }
-  .project-lab__hero .text-button { justify-self: start; }
   .project-results__header, .critical-chain li > div { align-items: flex-start; flex-direction: column; }
   .project-results__metrics, .project-atlas__list, .selection-ledger, .gate-ledger { grid-template-columns: 1fr; }
   .project-atlas__sheet > header { grid-template-columns: 1fr; }
