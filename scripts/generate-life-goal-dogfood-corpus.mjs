@@ -14,6 +14,27 @@ const optionProfiles = {
   expansive: { outcome: [94, 66, 70, 96], risk: 40, evidenceStrength: 60, reversibility: 52, costRatio: 0.25, occurrencesPerYear: 52 }
 };
 
+const strategyProfiles = {
+  steady: {
+    mode: "minimax_regret",
+    weights: { outcome: 35, cost: 8, time: 5, risk: 12, evidence: 8, reversibility: 12, sustainability: 20 },
+    scenarioWeights: [3, 3, 2, 2], costCapRatio: .72, annualHoursCap: 500, riskCap: 45,
+    explanation: "a steady orientation that emphasizes reversibility, evidence, protected capacity, and downside resistance"
+  },
+  adaptive: {
+    mode: "minimax_regret",
+    weights: { outcome: 70, cost: 3, time: 2, risk: 4, evidence: 3, reversibility: 5, sustainability: 13 },
+    scenarioWeights: [3, 3, 2, 2], costCapRatio: .9, annualHoursCap: 500, riskCap: 45,
+    explanation: "an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity"
+  },
+  exploratory: {
+    mode: "max_expected_utility",
+    weights: { outcome: 85, cost: 2, time: 1, risk: 2, evidence: 2, reversibility: 3, sustainability: 5 },
+    scenarioWeights: [1, .5, .5, 8], costCapRatio: 1.5, annualHoursCap: 520, riskCap: 60,
+    explanation: "an opportunity-seeking benchmark orientation with wider declared capacity; protected conditions and consent gates still override expansion"
+  }
+};
+
 const item = (id, label, profile) => ({ id, label, profile });
 const decision = (id, question, options) => ({ id, question, options });
 
@@ -64,6 +85,7 @@ function summary(id, parentId, label) {
 }
 
 function makeProject(spec) {
+  const strategy = strategyProfiles[spec.strategy];
   const root = "life-work";
   const streams = {
     Foundation: "ws-foundation",
@@ -228,7 +250,7 @@ function makeProject(spec) {
     currentState: "Illustrative benchmark state: the direction is valued but its outcome boundaries, routes, supporting conditions, and review system have not yet been jointly specified.",
     successCriteria: desiredConditions.map((condition) => condition.desiredEvidence[0]),
     nonGoals: ["Maximize every life domain simultaneously", "Treat a trait label as a fixed essence", "Assume the chosen route should remain unchanged for the full horizon"],
-    assumptions: ["This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.", "Scenario weights and option scores are declared decision values, not probabilities.", "The route must be re-approved as evidence, consent, roles, health, and opportunities change."],
+    assumptions: ["This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.", "Scenario weights and option scores are declared decision values, not probabilities.", `This example declares ${strategy.explanation}; it is a test orientation, not advice or an inferred preference.`, "The route must be re-approved as evidence, consent, roles, health, and opportunities change."],
     sourceArtifacts: ["User request on 2026-07-18 for ambitious one-to-twenty-year life-goal planning", `Illustrative benchmark specification for ${spec.title}`],
     lifeGoalProfile: {
       horizonYears: spec.horizon,
@@ -245,20 +267,20 @@ function makeProject(spec) {
         replanTriggers: ["A protected floor fails twice", "A major role, relationship, location, income, or health condition changes", "A selected route assumption is disproven", "An alternative becomes materially better", "An affected person withdraws consent"]
       }
     },
-    scenarios,
+    scenarios: scenarios.map((scenario, index) => ({ ...scenario, weight: strategy.scenarioWeights[index] })),
     decisions,
     accessRequirements: [],
     tasks,
     decisionRule: {
-      mode: "minimax_regret",
-      weights: { outcome: 35, cost: 8, time: 5, risk: 12, evidence: 8, reversibility: 12, sustainability: 20 },
+      mode: strategy.mode,
+      weights: strategy.weights,
       costScale: spec.budget,
       timeScaleHours: 160,
       recurringTimeScaleHours: 520,
-      maxTotalCost: Math.round(spec.budget * .72),
+      maxTotalCost: Math.round(spec.budget * strategy.costCapRatio),
       maxCriticalPathHours: 120,
-      maxAnnualRecurringHours: 500,
-      maxRouteRisk: 45
+      maxAnnualRecurringHours: strategy.annualHoursCap,
+      maxRouteRisk: strategy.riskCap
     },
     atomicHourLimit: 8,
     minimumAtomicTasks: 35,
@@ -590,7 +612,19 @@ const specs = [
 ];
 
 if (specs.length !== 20) throw new Error(`expected 20 life-goal specifications, found ${specs.length}`);
-const projects = specs.map(makeProject);
+const strategyByProject = {
+  "financial-independence-and-time-sovereignty": "steady",
+  "resilient-lifelong-health-and-energy": "steady",
+  "adaptable-home-base": "steady",
+  "emotional-resilience-and-self-knowledge": "steady",
+  "intergenerational-care-resilience": "steady",
+  "intergenerational-legacy-and-archive": "steady",
+  "electronic-music-artistry": "exploratory",
+  "world-class-agent-systems-builder": "exploratory",
+  "adventure-rich-integrated-life": "exploratory",
+  "sustainable-multi-decade-creative-practice": "exploratory"
+};
+const projects = specs.map((spec) => makeProject({ ...spec, strategy: strategyByProject[spec.id] ?? "adaptive" }));
 const corpus = { contractVersion: "1.0", corpusId: "twenty-long-horizon-life-goals-2026-07-18", projects };
 const output = resolve("examples/life-goal-dogfood-corpus.json");
 writeFileSync(output, `${JSON.stringify(corpus, null, 2)}\n`, "utf8");
