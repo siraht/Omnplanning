@@ -1086,6 +1086,43 @@ describe("API mutation integrity", () => {
     expect(await response.json()).toMatchObject({ error: { code: "approved_route_plan_required" } });
   });
 
+  it("queues launch notifications and requires explicit delivery acknowledgment", async () => {
+    const created = await post("/api/cases", "notification-case", { goal: "Watch a consequential launch condition" });
+    const { caseId } = await created.json() as { caseId: string };
+    const world = repository.getWorld(caseId)!;
+    repository.commitWorld({
+      ...world,
+      monitoring: {
+        ...world.monitoring,
+        checks: world.monitoring.checks.map((check) => check.kind === "stop_loss" ? {
+          ...check,
+          status: "triggered",
+          statusReason: "Observed twice",
+          triggeredAt: new Date().toISOString()
+        } : check)
+      }
+    }, { actorId: "test-user", actorType: "user", source: "notification fixture" }, "manual_edit", "Triggered the notification fixture.");
+
+    const synced = await post(`/api/cases/${caseId}/notifications/sync`, "notification-sync", {});
+    expect(synced.status).toBe(200);
+    const notification = (await synced.json() as { notifications: Array<{ id: string; kind: string; status: string }> }).notifications.find((item) => item.kind === "stop_loss")!;
+    expect(notification.status).toBe("pending");
+
+    const premature = await post(`/api/notifications/${notification.id}/acknowledge`, "notification-premature", {
+      caseId, status: "delivered", rationale: "Claimed without an adapter acknowledgment"
+    });
+    expect(premature.status).toBe(409);
+
+    const attempted = await post(`/api/notifications/${notification.id}/attempt`, "notification-attempt", { caseId });
+    expect(await attempted.json()).toMatchObject({ notification: { status: "delivery_attempted", attemptCount: 1 } });
+    const acknowledged = await post(`/api/notifications/${notification.id}/acknowledge`, "notification-ack", {
+      caseId, status: "delivered", rationale: "Local OS adapter acknowledged receipt"
+    });
+    expect(await acknowledged.json()).toMatchObject({ notification: { status: "delivered", acknowledgedAt: expect.any(String) } });
+    const listed = await fetch(`${baseUrl}/api/cases/${caseId}/notifications`);
+    expect(await listed.json()).toMatchObject({ notifications: [{ id: notification.id, status: "delivered" }] });
+  });
+
   it("versions task transitions and refuses evidence-free completion", async () => {
     const created = await post("/api/cases", "task-case", { goal: "Complete a bounded validation task" });
     const { caseId } = (await created.json()) as { caseId: string };

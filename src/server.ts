@@ -60,6 +60,7 @@ import {
   transitionMonitoringCheck,
   updateMonitoringCheck
 } from "./monitoring/workflow.js";
+import { notificationCandidates } from "./notifications/outbox.js";
 
 type ActorSource = {
   actorId: string;
@@ -1719,6 +1720,61 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         };
       } catch (error) {
         return { status: 409, body: { error: { code: "reinterview_dismissal_conflict", message: error instanceof Error ? error.message : "reinterview dismissal conflict" } } };
+      }
+    });
+  });
+
+  app.post("/api/cases/:id/notifications/sync", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/:id/notifications/sync", (actorSource) => {
+      const world = repository.getWorld(request.params.id);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      const notifications = repository.syncNotifications(world.case.id, notificationCandidates(world), actorSource);
+      return { status: 200, body: { caseId: world.case.id, notifications } };
+    });
+  });
+
+  app.get("/api/cases/:id/notifications", (request, response) => {
+    if (!repository.getWorld(request.params.id)) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    response.json({ caseId: request.params.id, notifications: repository.listNotifications(request.params.id) });
+  });
+
+  app.post("/api/notifications/:notificationId/attempt", (request, response) => {
+    void executeMutation(request, response, "POST:/api/notifications/:notificationId/attempt", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      try {
+        return { status: 200, body: { caseId, notification: repository.beginNotificationDelivery(caseId, request.params.notificationId, actorSource) } };
+      } catch (error) {
+        return { status: 409, body: { error: { code: "notification_delivery_conflict", message: error instanceof Error ? error.message : "notification delivery conflict" } } };
+      }
+    });
+  });
+
+  app.post("/api/notifications/:notificationId/acknowledge", (request, response) => {
+    void executeMutation(request, response, "POST:/api/notifications/:notificationId/acknowledge", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const status = String(request.body.status ?? "");
+      if (status !== "delivered" && status !== "failed" && status !== "dismissed") {
+        return { status: 422, body: { error: { code: "notification_status_invalid", message: "status must be delivered, failed, or dismissed" } } };
+      }
+      try {
+        return {
+          status: 200,
+          body: {
+            caseId,
+            notification: repository.acknowledgeNotification(
+              caseId,
+              request.params.notificationId,
+              status,
+              String(request.body.rationale ?? ""),
+              actorSource
+            )
+          }
+        };
+      } catch (error) {
+        return { status: 409, body: { error: { code: "notification_acknowledgment_conflict", message: error instanceof Error ? error.message : "notification acknowledgment conflict" } } };
       }
     });
   });
