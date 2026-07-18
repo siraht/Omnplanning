@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, post } from "./api";
 import { ForecastWorkspace } from "./ForecastWorkspace";
+import { LivingWorkspace } from "./LivingWorkspace";
 import type {
   CompilePreview,
   EvidenceIngestionPreview,
@@ -624,43 +625,6 @@ export function RoutePlanner({ world, refresh }: { world: PlanningWorld; refresh
   );
 }
 
-function Execution({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
-  const [rationales, setRationales] = useState<Record<string, string>>({});
-  const [evidenceIds, setEvidenceIds] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-  async function transition(taskId: string, status: "in_progress" | "blocked" | "completed" | "cancelled") {
-    const rationale = rationales[taskId]?.trim();
-    if (!rationale) { setError("Add a short rationale before changing task state."); return; }
-    if (status === "cancelled" && !window.confirm("Cancel this task as a new plan version?")) return;
-    const evidenceId = evidenceIds[taskId];
-    setBusy(taskId); setError("");
-    try {
-      await post(`/api/tasks/${taskId}/status`, {
-        caseId: world.case.id,
-        status,
-        rationale,
-        completionEvidenceIds: status === "completed" && evidenceId ? [evidenceId] : []
-      });
-      setRationales({ ...rationales, [taskId]: "" });
-      await refresh();
-    } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(""); }
-  }
-  const acceptedEvidence = world.evidence.filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change");
-  return (
-    <section className="execution-view">
-      <header><div><p className="eyebrow">Operational graph</p><h2>Work that currently follows from the plan</h2></div><span className="state-pill">{world.tasks.length} task{world.tasks.length === 1 ? "" : "s"}</span></header>
-      {error && <p className="inline-error" role="alert">{error}</p>}
-      <div className="task-lane">{world.tasks.map((task, index) => {
-        const status = task.execution?.status ?? "queued";
-        const terminal = status === "completed" || status === "cancelled";
-        return <article key={task.id} className={`task-card task-card--${status}`}><div className="task-card__number"><span>{String(index + 1).padStart(2, "0")}</span><em>{status.replace("_", " ")}</em></div><div><h3>{task.label}</h3>{task.execution && <p>{task.execution.rationale}</p>}</div>{!terminal && <div className="task-actions"><label htmlFor={`task-rationale-${task.id}`}>Transition rationale</label><input id={`task-rationale-${task.id}`} value={rationales[task.id] ?? ""} onChange={(event) => setRationales({ ...rationales, [task.id]: event.target.value })} placeholder="What changed, and why?" />{status === "in_progress" && <><label htmlFor={`task-evidence-${task.id}`}>Completion evidence</label><select id={`task-evidence-${task.id}`} value={evidenceIds[task.id] ?? ""} onChange={(event) => setEvidenceIds({ ...evidenceIds, [task.id]: event.target.value })}><option value="">Select accepted evidence</option>{acceptedEvidence.map((item) => <option key={item.id} value={item.id}>{item.observation}</option>)}</select></>}<div className="button-row">{status === "queued" && <button className="button button--primary" onClick={() => transition(task.id, "in_progress")} disabled={busy === task.id}>Start task</button>}{status === "blocked" && <button className="button button--primary" onClick={() => transition(task.id, "in_progress")} disabled={busy === task.id}>Resume task</button>}{status === "in_progress" && <><button className="button button--quiet" onClick={() => transition(task.id, "blocked")} disabled={busy === task.id}>Mark blocked</button><button className="button button--primary" onClick={() => transition(task.id, "completed")} disabled={busy === task.id || !evidenceIds[task.id]}>Complete with evidence</button></>}<button className="text-button" onClick={() => transition(task.id, "cancelled")} disabled={busy === task.id}>Cancel</button></div></div>}</article>;
-      })}</div>
-      <p className="semantic-note">Every transition records a rationale and creates a restorable plan version. Completion additionally requires an accepted evidence record.</p>
-    </section>
-  );
-}
-
 export function EvidenceView({ world, proposals, refresh }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void> }) {
   const [captureMode, setCaptureMode] = useState<"manual" | "file">("manual");
   const [observation, setObservation] = useState("");
@@ -901,7 +865,7 @@ function History({ world, onRestored }: { world: PlanningWorld; onRestored: () =
 function Workspace({ world, proposals, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; refresh: () => Promise<void>; onNew: () => void }) {
   const [tab, setTab] = useState("overview");
   const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Forecasts"], ["history", "History"]];
-  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <Execution world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}</div></main>;
 }
 
 export function App() {

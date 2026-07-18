@@ -1,0 +1,89 @@
+import { useState } from "react";
+import { post } from "./api";
+import { DependencyInspector } from "./DependencyInspector";
+import { MonitoringBoard } from "./MonitoringBoard";
+import { ReinterviewBoard } from "./ReinterviewBoard";
+import type { PlanningWorld } from "./types";
+
+type LivingTab = "tasks" | "dependencies" | "monitoring" | "reinterview";
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "The task transition could not be saved.";
+}
+
+function TaskBoard({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
+  const [rationales, setRationales] = useState<Record<string, string>>({});
+  const [evidenceIds, setEvidenceIds] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  async function transition(taskId: string, status: "in_progress" | "blocked" | "completed" | "cancelled") {
+    const rationale = rationales[taskId]?.trim();
+    if (!rationale) {
+      setError("Add a short rationale before changing task state.");
+      return;
+    }
+    if (status === "cancelled" && !window.confirm("Cancel this task as a new plan version?")) return;
+    const evidenceId = evidenceIds[taskId];
+    setBusy(taskId);
+    setError("");
+    try {
+      await post(`/api/tasks/${taskId}/status`, {
+        caseId: world.case.id,
+        status,
+        rationale,
+        completionEvidenceIds: status === "completed" && evidenceId ? [evidenceId] : []
+      });
+      setRationales({ ...rationales, [taskId]: "" });
+      await refresh();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const acceptedEvidence = world.evidence.filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change");
+  return (
+    <section className="execution-view" aria-labelledby="task-board-title">
+      <header><div><p className="eyebrow">Operational graph</p><h2 id="task-board-title">Work that currently follows from the plan</h2></div><span className="state-pill">{world.tasks.length} task{world.tasks.length === 1 ? "" : "s"}</span></header>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      {world.tasks.length === 0 ? <div className="empty-state empty-state--tall"><b>No executable tasks yet.</b><span>Approve a route plan to produce linked, versioned work.</span></div> : <div className="task-lane">{world.tasks.map((task, index) => {
+        const status = task.execution?.status ?? "queued";
+        const terminal = status === "completed" || status === "cancelled";
+        return <article key={task.id} className={`task-card task-card--${status}`}><div className="task-card__number"><span>{String(index + 1).padStart(2, "0")}</span><em>{status.replace("_", " ")}</em></div><div><h3>{task.label}</h3>{task.execution && <p>{task.execution.rationale}</p>}</div>{!terminal && <div className="task-actions"><label htmlFor={`task-rationale-${task.id}`}>Transition rationale</label><input id={`task-rationale-${task.id}`} value={rationales[task.id] ?? ""} onChange={(event) => setRationales({ ...rationales, [task.id]: event.target.value })} placeholder="What changed, and why?" />{status === "in_progress" && <><label htmlFor={`task-evidence-${task.id}`}>Completion evidence</label><select id={`task-evidence-${task.id}`} value={evidenceIds[task.id] ?? ""} onChange={(event) => setEvidenceIds({ ...evidenceIds, [task.id]: event.target.value })}><option value="">Select accepted evidence</option>{acceptedEvidence.map((item) => <option key={item.id} value={item.id}>{item.observation}</option>)}</select></>}<div className="button-row">{status === "queued" && <button className="button button--primary" onClick={() => transition(task.id, "in_progress")} disabled={busy === task.id}>Start task</button>}{status === "blocked" && <button className="button button--primary" onClick={() => transition(task.id, "in_progress")} disabled={busy === task.id}>Resume task</button>}{status === "in_progress" && <><button className="button button--quiet" onClick={() => transition(task.id, "blocked")} disabled={busy === task.id}>Mark blocked</button><button className="button button--primary" onClick={() => transition(task.id, "completed")} disabled={busy === task.id || !evidenceIds[task.id]}>Complete with evidence</button></>}<button className="text-button" onClick={() => transition(task.id, "cancelled")} disabled={busy === task.id}>Cancel</button></div></div>}</article>;
+      })}</div>}
+      <p className="semantic-note">Every transition records a rationale and creates a restorable plan version. Completion additionally requires an accepted evidence record.</p>
+    </section>
+  );
+}
+
+export function LivingWorkspace({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
+  const [tab, setTab] = useState<LivingTab>("tasks");
+  const checks = world.monitoring.checks ?? [];
+  const urgentChecks = checks.filter((check) => check.status === "overdue" || check.status === "triggered").length;
+  const pendingQuestions = world.reinterviewQueue.filter((prompt) => (prompt.status ?? "pending") === "pending").length;
+  const tabs: Array<{ id: LivingTab; label: string; detail: string }> = [
+    { id: "tasks", label: "Tasks", detail: String(world.tasks.length) },
+    { id: "dependencies", label: "Dependencies", detail: "Graph" },
+    { id: "monitoring", label: "Monitoring", detail: urgentChecks ? `${urgentChecks} alert${urgentChecks === 1 ? "" : "s"}` : String(checks.length) },
+    { id: "reinterview", label: "Reinterview", detail: pendingQuestions ? `${pendingQuestions} pending` : "Clear" }
+  ];
+  return (
+    <div className="living-workspace">
+      <header className="living-workspace__heading">
+        <div><p className="eyebrow">Living plan loop</p><h2>Act, observe, and revise without losing the chain of evidence</h2><p>Tasks change execution state; monitoring detects drift; reinterview updates known reality through explicit approval.</p></div>
+        <div className="living-workspace__pulse" aria-label={`${urgentChecks + pendingQuestions} open review signals`}><b>{urgentChecks + pendingQuestions}</b><span>open review signals</span></div>
+      </header>
+      <nav className="living-tabs" role="tablist" aria-label="Execution workspace">
+        {tabs.map((item) => <button key={item.id} id={`living-tab-${item.id}`} role="tab" aria-selected={tab === item.id} aria-controls={`living-panel-${item.id}`} onClick={() => setTab(item.id)}><span>{item.label}</span><em>{item.detail}</em></button>)}
+      </nav>
+      <div className="living-panel" id={`living-panel-${tab}`} role="tabpanel" aria-labelledby={`living-tab-${tab}`}>
+        {tab === "tasks" && <TaskBoard world={world} refresh={refresh} />}
+        {tab === "dependencies" && <DependencyInspector world={world} />}
+        {tab === "monitoring" && <MonitoringBoard world={world} refresh={refresh} />}
+        {tab === "reinterview" && <ReinterviewBoard world={world} refresh={refresh} />}
+      </div>
+    </div>
+  );
+}
