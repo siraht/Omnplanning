@@ -40,6 +40,19 @@ describe("plan templates", () => {
     expect(decision.routes[0].pathNarrative).toContain("options");
   });
 
+  it("starts debt payoff from verification and safety rather than generic business work", () => {
+    const debt = seedWorldFromTemplate("debt_payoff", "Pay off my debt in a year");
+    expect(validatePlanningWorld(debt).ok).toBe(true);
+    expect(debt.case.domainTags).toEqual(["debt_payoff"]);
+    expect(debt.currentReality.unknowns).toEqual(expect.arrayContaining([
+      "Need details on balances",
+      "Need details on APRs",
+      "Need details on emergency buffer"
+    ]));
+    expect(debt.routes[0].pathNarrative).toContain("contractual balance");
+    expect(debt.routes[0].interventionPolicy).toContain("essential obligations");
+  });
+
   it("keeps all generated numbers explicitly non-probabilistic or unquantified", () => {
     const world = seedWorldFromTemplate("business_launch", "Launch a service business");
     const route = world.routes[0];

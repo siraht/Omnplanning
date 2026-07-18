@@ -83,7 +83,7 @@ program
   .command("new")
   .description("Seed a sparse plan from a template.")
   .requiredOption("--goal <goal>", "desired outcome")
-  .option("--template <id>", "business_launch | skill_acquisition | decision_evaluation", "business_launch")
+  .option("--template <id>", "business_launch | skill_acquisition | decision_evaluation | debt_payoff", "business_launch")
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
   .action((options: { goal: string; template: TemplateId; db: string }) => {
     const repo = new PlanningRepository(options.db);

@@ -144,6 +144,7 @@ function CreatePlan({ onCreated, onResume }: { onCreated: (state: InterviewState
             <option value="business_launch">Business launch</option>
             <option value="skill_acquisition">Skill acquisition</option>
             <option value="decision_evaluation">Decision evaluation</option>
+            <option value="debt_payoff">Debt payoff and recovery</option>
           </select>
           <label htmlFor="interview-mode">Interview depth</label>
           <select id="interview-mode" value={interviewMode} onChange={(event) => setInterviewMode(event.target.value as "adaptive" | "deep")}>

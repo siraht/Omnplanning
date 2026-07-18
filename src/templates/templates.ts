@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CURRENT_SCHEMA_VERSION, type PlanningWorld } from "../domain/schema.js";
 import { hashJson } from "../domain/validation.js";
 
-export type TemplateId = "business_launch" | "skill_acquisition" | "decision_evaluation";
+export type TemplateId = "business_launch" | "skill_acquisition" | "decision_evaluation" | "debt_payoff";
 type ActorSource = {
   actorId: string;
   actorType: "user" | "system" | "ai" | "import" | "engine";
@@ -36,6 +36,15 @@ export const templateCatalog = [
     routeNarrative: "Define the options and decision rule, gather decision-changing evidence, then choose or run a reversible test.",
     policy: "Prefer reversible tests until the decisive constraints and tradeoffs are confirmed.",
     indicators: ["options clarified", "tradeoffs confirmed", "decision-changing evidence"]
+  },
+  {
+    id: "debt_payoff",
+    name: "Debt payoff",
+    focusAreas: ["creditor statements", "balances", "APRs", "minimum payments", "essential obligations", "monthly debt budget", "emergency buffer", "account status"],
+    routeLabel: "Stabilize and compare payoff orders",
+    routeNarrative: "Verify every contractual balance and payment, protect essential obligations and required minimums, compare payoff orders, then reconcile and re-project monthly.",
+    policy: "Use only statement-verified inputs; protect essential obligations, minimums, and the confirmed buffer before discretionary extra payments.",
+    indicators: ["all accounts reconciled", "minimums current", "principal declining", "buffer protected"]
   }
 ] as const;
 
