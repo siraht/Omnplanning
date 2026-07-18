@@ -268,7 +268,10 @@ describe("Omnplanning browser workspace", () => {
       const requestedRoutes = routePlanning.routes as Array<{ routeId: string; workItems: Array<{ id: string; label: string }> }>;
       const result = {
         contractVersion: "1.0",
+        baseVersionId: "version-base",
+        baseSnapshotHash: "snapshot-hash-base",
         requestHash: "abcdef1234567890",
+        previewHash: "preview-hash-abcdef1234567890",
         requestSnapshot: routePlanning,
         semantics: "constraint-first route comparison; measures are utility/loss quantities, never probabilities",
         preferenceContract: { confirmed: true, terms: [], riskAversion: 0.2 },
@@ -317,7 +320,11 @@ describe("Omnplanning browser workspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /approve route plan/i }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(calls[1]).toMatchObject({ approve: true, routePlanning: calls[0].routePlanning });
+    expect(calls[1]).toMatchObject({
+      approve: true,
+      previewHash: "preview-hash-abcdef1234567890",
+      routePlanning: calls[0].routePlanning
+    });
 
     cleanup();
     const persistedWorld = {

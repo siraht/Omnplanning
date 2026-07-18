@@ -151,6 +151,7 @@ export const routePlanningRequestSchema = z.object({
   if (softIds.length !== new Set(softIds).size) {
     context.addIssue({ code: "custom", path: ["softConstraints"], message: "soft constraint ids must be unique" });
   }
+  const plannedNodeOwners = new Map<string, string>();
   for (const [routeIndex, route] of request.routes.entries()) {
     const milestoneIds = route.milestones.map((milestone) => milestone.id);
     const itemIds = route.workItems.map((item) => item.id);
@@ -167,6 +168,18 @@ export const routePlanningRequestSchema = z.object({
     ] as const) {
       if (ids.length !== new Set(ids).size) {
         context.addIssue({ code: "custom", path: ["routes", routeIndex], message: `${label} ids must be unique within a route` });
+      }
+      for (const id of new Set(ids)) {
+        const owner = plannedNodeOwners.get(id);
+        if (owner) {
+          context.addIssue({
+            code: "custom",
+            path: ["routes", routeIndex],
+            message: `planned node id ${id} is already used by ${owner}; graph node ids must be unique across every route and kind`
+          });
+        } else {
+          plannedNodeOwners.set(id, `route ${routeIndex + 1} ${label}`);
+        }
       }
     }
     if (route.milestones.some((milestone) => milestone.duePeriod && milestone.duePeriod > request.periods)) {
@@ -263,8 +276,11 @@ export type RoutePlanAnalysis = {
 
 export type RoutePlanningResult = {
   contractVersion: "1.0";
+  baseVersionId: string;
+  baseSnapshotHash: string;
   requestHash: string;
   requestSnapshot: RoutePlanningRequest;
+  previewHash: string;
   semantics: "constraint-first route comparison; measures are utility/loss quantities, never probabilities";
   preferenceContract: {
     confirmed: true;
@@ -527,10 +543,23 @@ function sensitivitySettings(terms: RoutePlanningRequest["preferences"]["terms"]
 
 export function planRoutes(world: PlanningWorld, input: unknown): RoutePlanningResult {
   const request = routePlanningRequestSchema.parse(input);
+  const baseVersion = world.planVersions.at(-1);
+  if (!baseVersion) throw new Error("route planning requires a versioned planning world");
   const worldRouteIds = new Set(world.routes.map((route) => route.id));
   for (const route of request.routes) {
     if (!worldRouteIds.has(route.routeId)) throw new Error(`route planning input refers to unknown route ${route.routeId}`);
   }
+  const plannedNodeIds = new Set(request.routes.flatMap((route) => [
+    ...route.milestones.map((item) => item.id),
+    ...route.workItems.map((item) => item.id),
+    ...route.risks.map((item) => item.id),
+    ...route.evidenceNeeds.map((item) => item.id),
+    ...route.stopLosses.map((item) => item.id)
+  ]));
+  const collision = world.graph.nodes.find(
+    (node) => plannedNodeIds.has(node.id) && !node.payloadRef?.startsWith("route-plan:")
+  );
+  if (collision) throw new Error(`planned node id ${collision.id} collides with an existing non-plan graph node`);
   const weights = normalizedWeights(request.preferences.terms);
   const plans = analyzeWithWeights(world, request, weights);
   const recommendedRouteId = routeWinner(plans, request.preferences.decisionRule);
@@ -541,8 +570,10 @@ export function planRoutes(world: PlanningWorld, input: unknown): RoutePlanningR
     }))
     .filter((item): item is { weights: Record<string, number>; winner: string } => Boolean(item.winner));
   const sensitivityWinners = [...new Set(reversals.map((item) => item.winner))].sort();
-  return {
-    contractVersion: "1.0",
+  const preview = {
+    contractVersion: "1.0" as const,
+    baseVersionId: baseVersion.id,
+    baseSnapshotHash: baseVersion.snapshotHash,
     requestHash: hashJson(request),
     requestSnapshot: request,
     semantics: "constraint-first route comparison; measures are utility/loss quantities, never probabilities",
@@ -579,7 +610,8 @@ export function planRoutes(world: PlanningWorld, input: unknown): RoutePlanningR
       "Soft penalties, utility, downside, regret, and robustness retain separate semantic measures.",
       "Preference sensitivity never changes or normalizes route outcome forecasts."
     ]
-  };
+  } satisfies Omit<RoutePlanningResult, "previewHash">;
+  return { ...preview, previewHash: hashJson(preview) };
 }
 
 function graphNodeType(kind: PlannedNode["kind"]) {
@@ -593,8 +625,24 @@ function graphNodeType(kind: PlannedNode["kind"]) {
 export function applyRoutePlanningResult(
   world: PlanningWorld,
   result: RoutePlanningResult,
+  previewHash: string,
   actorSource: NonNullable<PlanningWorld["actorSource"]>
 ): PlanningWorld {
+  const { previewHash: storedPreviewHash, ...preview } = result;
+  if (previewHash !== storedPreviewHash || hashJson(preview) !== storedPreviewHash) {
+    throw new Error("route planning preview hash is stale or does not match the approved analysis");
+  }
+  const currentVersion = world.planVersions.at(-1);
+  if (
+    !currentVersion ||
+    currentVersion.id !== result.baseVersionId ||
+    currentVersion.snapshotHash !== result.baseSnapshotHash
+  ) {
+    throw new Error("route planning preview is stale; create a new preview against the current plan version");
+  }
+  if (hashJson(result.requestSnapshot) !== result.requestHash) {
+    throw new Error("route planning request snapshot does not match its frozen request hash");
+  }
   const now = new Date().toISOString();
   const generatedIds = new Set(result.plans.flatMap((plan) => plan.nodes.map((node) => node.id)));
   if (world.graph.nodes.some((node) => generatedIds.has(node.id) && !node.payloadRef?.startsWith("route-plan:"))) {

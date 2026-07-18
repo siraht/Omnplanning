@@ -646,6 +646,7 @@ export function RoutePlanner({ world, refresh }: { world: PlanningWorld; refresh
       const envelope = await post<RoutePlanningEnvelope>("/api/routes/plan", {
         caseId: world.case.id,
         routePlanning: previewPayload,
+        previewHash: result?.previewHash,
         approve: true
       });
       setResult(envelope.routePlanning);
@@ -698,7 +699,7 @@ export function RoutePlanner({ world, refresh }: { world: PlanningWorld; refresh
       <section className="planner-results" aria-live="polite">{!result ? <div className="empty-state empty-state--tall"><b>No route plan preview yet.</b><span>Confirm the worksheet to test calendars, dependencies, hard feasibility, soft tradeoffs, regret, and robustness.</span></div> : <>
         <article className="planner-verdict"><div><span>{result.comparison.recommendationStatus.replaceAll("_", " ")}</span><em>{result.comparison.decisionRule.replaceAll("_", " ")}</em></div><h2>{routeLabel(result.comparison.recommendedRouteId)}</h2><p>{result.semantics}</p>{result.comparison.recommendationStatus === "preference_sensitive" && <p className="semantic-note">The recommendation reverses inside the declared weight ranges. Inspect the alternatives before committing.</p>}</article>
         <div className="plan-comparison">{result.plans.map((plan) => <article key={plan.routeId} className={`plan-card plan-card--${plan.feasibility}`}><header><span>{plan.feasibility}</span><b>{routeLabel(plan.routeId)}</b></header><div className="measure-row"><div><span>Net utility</span><strong>{plan.measures.net_utility.value.toFixed(1)}</strong></div><div><span>Regret</span><strong>{plan.measures.regret.value.toFixed(1)}</strong></div><div><span>Worst state</span><strong>{plan.measures.robust_utility.value.toFixed(1)}</strong></div></div><ol className="schedule-list">{plan.schedule.scheduledTasks.map((task) => <li key={task.taskId}><span>W{task.startPeriod}{task.endPeriod !== task.startPeriod ? `–${task.endPeriod}` : ""}</span>{plan.nodes.find((node) => node.id === task.taskId)?.label ?? task.taskId}</li>)}</ol>{plan.hardConstraintFailures.length > 0 && <ul className="constraint-failures">{plan.hardConstraintFailures.map((failure) => <li key={failure}>{failure}</li>)}</ul>}<details><summary>Measure semantics</summary>{Object.values(plan.measures).map((item) => <p key={item.kind}><b>{item.kind.replaceAll("_", " ")}:</b> {item.value.toFixed(2)} {item.unit} · {item.direction}. {item.semantics}</p>)}</details></article>)}</div>
-        {previewPayload && <div className="approval-bar"><div><b>Preview only</b><span>Approve this exact request hash {result.requestHash.slice(0, 12)}… as a new restorable plan version.</span></div><button className="button button--primary" onClick={approve} disabled={busy !== ""}>{busy === "approve" ? "Committing…" : "Approve route plan"}</button></div>}
+        {previewPayload && <div className="approval-bar"><div><b>Preview only</b><span>Approve preview {result.previewHash.slice(0, 12)}… against plan version {result.baseVersionId.slice(0, 8)}…. Any intervening plan change requires a fresh preview.</span></div><button className="button button--primary" onClick={approve} disabled={busy !== ""}>{busy === "approve" ? "Committing…" : "Approve route plan"}</button></div>}
       </>}</section>
     </div>
   );

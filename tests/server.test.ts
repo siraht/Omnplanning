@@ -1256,17 +1256,34 @@ describe("API mutation integrity", () => {
     const versionsBeforePreview = repository.listVersions(caseId).length;
     const preview = await post("/api/routes/plan", "route-plan-preview", { caseId, routePlanning, approve: false });
     expect(preview.status).toBe(200);
-    expect(await preview.json()).toMatchObject({
+    const previewBody = await preview.json() as { routePlanning: { previewHash: string; baseVersionId: string } };
+    expect(previewBody).toMatchObject({
       committed: false,
       proposedChangesRequireApproval: true,
       routePlanning: {
+        previewHash: expect.any(String),
+        baseVersionId: expanded.planVersions.at(-1)?.id,
         semantics: "constraint-first route comparison; measures are utility/loss quantities, never probabilities",
         comparison: { recommendedRouteId: first.id, recommendationStatus: "stable" }
       }
     });
     expect(repository.listVersions(caseId)).toHaveLength(versionsBeforePreview);
 
-    const approved = await post("/api/routes/plan", "route-plan-approve", { caseId, routePlanning, approve: true });
+    const rejected = await post("/api/routes/plan", "route-plan-wrong-preview", {
+      caseId,
+      routePlanning,
+      previewHash: "wrong-preview-hash",
+      approve: true
+    });
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toMatchObject({ error: { code: "route_plan_preview_mismatch" } });
+
+    const approved = await post("/api/routes/plan", "route-plan-approve", {
+      caseId,
+      routePlanning,
+      previewHash: previewBody.routePlanning.previewHash,
+      approve: true
+    });
     expect(approved.status).toBe(200);
     const approvedBody = await approved.json() as { committed: boolean; versionId: string };
     expect(approvedBody.committed).toBe(true);

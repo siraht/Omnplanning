@@ -118,6 +118,10 @@ export function buildRoutePlanFixture(options: { infeasibleFirst?: boolean } = {
     ]
   });
   const result = planRoutes(baseWorld, request);
-  const world = applyRoutePlanningResult(baseWorld, result, { actorId: "fixture-user", actorType: "user", source: "route plan fixture" });
+  const world = applyRoutePlanningResult(baseWorld, result, result.previewHash, {
+    actorId: "fixture-user",
+    actorType: "user",
+    source: "route plan fixture"
+  });
   return { baseWorld, world, request, result };
 }

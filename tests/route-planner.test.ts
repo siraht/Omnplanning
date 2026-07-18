@@ -157,6 +157,10 @@ describe("backwards route planning and decision comparison", () => {
       const world = twoRouteWorld(template);
       const result = planRoutes(world, request(world));
       expect(hashJson(result.requestSnapshot)).toBe(result.requestHash);
+      const { previewHash, ...preview } = result;
+      expect(hashJson(preview)).toBe(previewHash);
+      expect(result.baseVersionId).toBe(world.planVersions.at(-1)?.id);
+      expect(result.baseSnapshotHash).toBe(world.planVersions.at(-1)?.snapshotHash);
       expect(result.plans.every((plan) => plan.feasibility === "feasible")).toBe(true);
       expect(result.plans[0].schedule.schedulingDirection).toBe("backward");
       expect(result.plans[0].nodes.map((node) => node.kind)).toEqual(expect.arrayContaining([
@@ -192,7 +196,7 @@ describe("backwards route planning and decision comparison", () => {
   it("applies an approved plan as valid traceable tasks and a computation record", () => {
     const world = twoRouteWorld("skill_acquisition");
     const result = planRoutes(world, request(world));
-    const applied = applyRoutePlanningResult(world, result, {
+    const applied = applyRoutePlanningResult(world, result, result.previewHash, {
       actorId: "test-user",
       actorType: "user",
       source: "route planner test"
@@ -223,17 +227,51 @@ describe("backwards route planning and decision comparison", () => {
     const world = twoRouteWorld("business_launch");
     const result = planRoutes(world, request(world));
     const actor = { actorId: "test-user", actorType: "user" as const, source: "route planner test" };
-    const first = applyRoutePlanningResult(world, result, actor);
+    const first = applyRoutePlanningResult(world, result, result.previewHash, actor);
     const taskId = first.tasks[0].id;
     const progressed = transitionTask(first, taskId, {
       status: "in_progress",
       rationale: "The reversible test started with the approved scope."
     });
-    const reapplied = applyRoutePlanningResult(progressed, result, actor);
+    const refreshedResult = planRoutes(progressed, request(progressed));
+    const reapplied = applyRoutePlanningResult(progressed, refreshedResult, refreshedResult.previewHash, actor);
     expect(reapplied.tasks.find((task) => task.id === taskId)?.execution).toMatchObject({
       status: "in_progress",
       rationale: "The reversible test started with the approved scope."
     });
+  });
+
+  it("rejects mismatched and stale route-planning approvals", () => {
+    const world = twoRouteWorld("business_launch");
+    const result = planRoutes(world, request(world));
+    const actor = { actorId: "test-user", actorType: "user" as const, source: "route planner test" };
+    expect(() => applyRoutePlanningResult(world, result, "wrong-preview", actor)).toThrow(/preview hash is stale/);
+
+    const currentVersion = world.planVersions.at(-1)!;
+    const staleWorld = {
+      ...world,
+      planVersions: [
+        ...world.planVersions.slice(0, -1),
+        { ...currentVersion, id: randomUUID(), snapshotHash: hashJson({ changed: true }) }
+      ]
+    };
+    expect(() => applyRoutePlanningResult(staleWorld, result, result.previewHash, actor)).toThrow(/current plan version/);
+  });
+
+  it("rejects graph node ids reused across routes or existing non-plan nodes", () => {
+    const world = twoRouteWorld("business_launch");
+    const duplicate = structuredClone(request(world));
+    duplicate.routes[1].workItems[0].id = duplicate.routes[0].workItems[0].id;
+    expect(() => routePlanningRequestSchema.parse(duplicate)).toThrow(/unique across every route and kind/);
+
+    const collision = structuredClone(request(world));
+    const existingNodeId = world.graph.nodes.find((node) => node.type === "outcome")!.id;
+    const priorRiskId = collision.routes[0].risks[0].id;
+    collision.routes[0].risks[0].id = existingNodeId;
+    for (const item of collision.routes[0].workItems) {
+      item.riskIds = item.riskIds.map((id) => id === priorRiskId ? existingNodeId : id);
+    }
+    expect(() => planRoutes(world, collision)).toThrow(/collides with an existing non-plan graph node/);
   });
 
   it("rejects task proposals without risk, evidence, maintenance, and stop-loss traceability", () => {

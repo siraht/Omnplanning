@@ -1377,7 +1377,18 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             }
           };
         }
-        const proposed = applyRoutePlanningResult(world, result, actorSource);
+        if (String(request.body.previewHash ?? "") !== result.previewHash) {
+          return {
+            status: 409,
+            body: {
+              error: {
+                code: "route_plan_preview_mismatch",
+                message: "Approval must name the exact route-planning preview hash produced for the current plan version."
+              }
+            }
+          };
+        }
+        const proposed = applyRoutePlanningResult(world, result, result.previewHash, actorSource);
         const committed = repository.commitWorld(
           proposed,
           actorSource,

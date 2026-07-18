@@ -470,7 +470,10 @@ export type ServiceCapacityOutput = {
 
 export type RoutePlanningResult = {
   contractVersion: "1.0";
+  baseVersionId: string;
+  baseSnapshotHash: string;
   requestHash: string;
+  previewHash: string;
   requestSnapshot?: RoutePlanningRequestSnapshot;
   semantics: string;
   preferenceContract: {
