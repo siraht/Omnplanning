@@ -1,4 +1,5 @@
 import type { AddressInfo } from "node:net";
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
 import { createApp, type EngineGateway } from "../src/server.js";
@@ -14,6 +15,7 @@ import type {
   ServiceCapacityScenarioSpec
 } from "../src/omndiction/contracts.js";
 import type { OmndictionGateway } from "../src/omndiction/client.js";
+import { hashJson } from "../src/domain/validation.js";
 
 class FakeEngine implements EngineGateway {
   async ping() {
@@ -712,6 +714,148 @@ describe("API mutation integrity", () => {
       semantics: "hard-constraint schedule; not a probability or utility score",
       scheduledTasks: [{ taskId: "validate-offer", period: 1 }]
     });
+  });
+
+  it("previews and explicitly commits a backwards route plan without changing forecasts", async () => {
+    const created = await post("/api/cases", "route-plan-case", {
+      goal: "Choose and schedule a bounded route",
+      template: "decision_evaluation"
+    });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const seeded = repository.getWorld(caseId)!;
+    const first = seeded.routes[0];
+    const secondRouteId = randomUUID();
+    const firstRoute = {
+      ...first,
+      routeChoiceWeight: { choiceSetId: `route-plan:${caseId}`, weight: 0.5, rationale: "Choice weight, not probability." }
+    };
+    const secondRoute = {
+      ...first,
+      id: secondRouteId,
+      interventionPolicy: "Run the alternative reversible test",
+      pathNarrative: "Use a separate bounded evidence path.",
+      routeChoiceWeight: { choiceSetId: `route-plan:${caseId}`, weight: 0.5, rationale: "Choice weight, not probability." },
+      outcomeProbabilityAssessment: {
+        ...first.outcomeProbabilityAssessment,
+        id: randomUUID(),
+        policyContext: "Run the alternative reversible test"
+      }
+    };
+    const outcomeNode = seeded.graph.nodes.find((node) => node.type === "outcome")!;
+    const secondRouteNode = {
+      id: randomUUID(),
+      layer: "strategic" as const,
+      type: "route" as const,
+      label: "Alternative reversible test",
+      status: "assumed" as const,
+      payloadRef: secondRouteId
+    };
+    const expanded = repository.commitWorld(
+      {
+        ...seeded,
+        routes: [firstRoute, secondRoute],
+        graph: {
+          nodes: [...seeded.graph.nodes, secondRouteNode],
+          edges: [
+            ...seeded.graph.edges,
+            {
+              id: randomUUID(),
+              fromNodeId: secondRouteNode.id,
+              toNodeId: outcomeNode.id,
+              type: "targets",
+              mechanismAssumptions: []
+            }
+          ]
+        }
+      },
+      { actorId: "test-user", actorType: "user", source: "api-test fixture" },
+      "manual_edit",
+      "Added second route for route-planning API test."
+    );
+    const beforeHashes = Object.fromEntries(
+      expanded.routes.map((route) => [route.id, hashJson(route.outcomeProbabilityAssessment)])
+    );
+    const routeInput = (routeId: string, suffix: string, score: number) => {
+      const taskId = `task-${suffix}`;
+      const maintenanceId = `maintenance-${suffix}`;
+      const riskId = `risk-${suffix}`;
+      const evidenceId = `evidence-${suffix}`;
+      const stopId = `stop-${suffix}`;
+      return {
+        routeId,
+        milestones: [{ id: `milestone-${suffix}`, label: `Resolve ${suffix}`, duePeriod: 3, successEvidence: "Accepted outcome evidence" }],
+        workItems: [
+          {
+            id: taskId,
+            kind: "task",
+            label: `Run ${suffix} test`,
+            milestoneId: `milestone-${suffix}`,
+            dependencies: [],
+            resourceRequirements: { hours: 6 },
+            riskIds: [riskId],
+            evidenceIds: [evidenceId],
+            maintenanceIds: [maintenanceId],
+            stopLossIds: [stopId]
+          },
+          {
+            id: maintenanceId,
+            kind: "maintenance",
+            label: `Maintain ${suffix} result`,
+            milestoneId: `milestone-${suffix}`,
+            dependencies: [taskId],
+            resourceRequirements: { hours: 4 }
+          }
+        ],
+        risks: [{ id: riskId, label: `${suffix} overload`, threatenedWorkItemIds: [taskId], mitigation: "Reduce scope" }],
+        evidenceNeeds: [{ id: evidenceId, label: `${suffix} proof`, supportedWorkItemIds: [taskId], resolutionRule: "Review accepted artifact" }],
+        stopLosses: [{ id: stopId, label: `Stop ${suffix}`, trigger: "Hard constraint breach", affectedWorkItemIds: [taskId] }],
+        utilityTermScores: { fit: score },
+        stateTermScores: { bounded: { fit: score } },
+        downsideExposure: 5,
+        reversibilityLoss: 1,
+        softConstraintValues: {}
+      };
+    };
+    const routePlanning = {
+      periods: 3,
+      periodLabel: "week",
+      resources: [{ id: "hours", label: "Available hours", capacityPerPeriod: 10 }],
+      preferences: {
+        confirmed: true,
+        decisionRule: "max_net_utility",
+        terms: [{ id: "fit", label: "Decision fit", weight: 1, weightRange: [1, 1], unit: "utility points", defaulted: false }],
+        riskAversion: 0.2,
+        robustnessThresholds: { moderate: 50, strong: 75 }
+      },
+      states: [{ id: "bounded", label: "Bounded state" }],
+      softConstraints: [],
+      routes: [routeInput(first.id, "primary", 80), routeInput(secondRouteId, "alternative", 70)]
+    };
+    const versionsBeforePreview = repository.listVersions(caseId).length;
+    const preview = await post("/api/routes/plan", "route-plan-preview", { caseId, routePlanning, approve: false });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({
+      committed: false,
+      proposedChangesRequireApproval: true,
+      routePlanning: {
+        semantics: "constraint-first route comparison; measures are utility/loss quantities, never probabilities",
+        comparison: { recommendedRouteId: first.id, recommendationStatus: "stable" }
+      }
+    });
+    expect(repository.listVersions(caseId)).toHaveLength(versionsBeforePreview);
+
+    const approved = await post("/api/routes/plan", "route-plan-approve", { caseId, routePlanning, approve: true });
+    expect(approved.status).toBe(200);
+    const approvedBody = await approved.json() as { committed: boolean; versionId: string };
+    expect(approvedBody.committed).toBe(true);
+    expect(approvedBody.versionId).toBeTruthy();
+    const committed = repository.getWorld(caseId)!;
+    expect(committed.tasks).toHaveLength(4);
+    expect(committed.computationRuns.at(-1)?.methodUsed).toBe("omnplanning:backwards_route_planner");
+    expect(repository.listVersions(caseId)).toHaveLength(versionsBeforePreview + 1);
+    for (const route of committed.routes) {
+      expect(hashJson(route.outcomeProbabilityAssessment)).toBe(beforeHashes[route.id]);
+    }
   });
 
   it("versions task transitions and refuses evidence-free completion", async () => {

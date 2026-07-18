@@ -27,6 +27,7 @@ import {
   reviewEvidenceProposal
 } from "./evidence/review.js";
 import { solveExecutionPlan } from "./planning/solver.js";
+import { applyRoutePlanningResult, planRoutes } from "./planning/routePlanner.js";
 import { transitionTask } from "./execution/tasks.js";
 import { recordApprovedDecision } from "./decisions/journal.js";
 import { OmndictionClient, OmndictionUnavailableError, type OmndictionGateway } from "./omndiction/client.js";
@@ -1046,6 +1047,66 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "invalid_execution_problem",
               message: error instanceof Error ? error.message : "invalid execution problem"
+            }
+          }
+        };
+      }
+    });
+  });
+  app.post("/api/routes/plan", (request, response) => {
+    void executeMutation(request, response, "POST:/api/routes/plan", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      if (!request.body.routePlanning) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "route_planning_contract_required",
+              message: "A structured routePlanning contract with confirmed preferences is required."
+            }
+          }
+        };
+      }
+      try {
+        const result = planRoutes(world, request.body.routePlanning);
+        if (request.body.approve !== true) {
+          return {
+            status: 200,
+            body: {
+              caseId,
+              committed: false,
+              proposedChangesRequireApproval: true,
+              routePlanning: result
+            }
+          };
+        }
+        const proposed = applyRoutePlanningResult(world, result, actorSource);
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "approved_replan",
+          `Approved backwards route plan using ${result.comparison.decisionRule}; recommendation status ${result.comparison.recommendationStatus}.`
+        );
+        return {
+          status: 200,
+          body: {
+            caseId,
+            committed: true,
+            proposedChangesRequireApproval: true,
+            versionId: committed.planVersions.at(-1)?.id,
+            routePlanning: result,
+            world: committed
+          }
+        };
+      } catch (error) {
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "route_planning_failed",
+              message: error instanceof Error ? error.message : "route planning failed"
             }
           }
         };
