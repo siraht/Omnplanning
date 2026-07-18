@@ -20,6 +20,7 @@ describe("read-only sharing exports", () => {
     expect(pdf.subarray(0, 5).toString("ascii")).toBe("%PDF-");
     expect(pdf.length).toBeGreaterThan(4_000);
     expect(pdf.toString("latin1")).toContain("/Type /Page");
+    expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? [])).toHaveLength(2);
   });
 
   it("maps approved week schedules to a portable UTC all-day calendar", () => {

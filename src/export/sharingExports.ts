@@ -112,8 +112,11 @@ export function dossierPdf(world: PlanningWorld): Promise<Buffer> {
     const range = doc.bufferedPageRange();
     for (let index = range.start; index < range.start + range.count; index += 1) {
       doc.switchToPage(index);
-      doc.font("Helvetica").fontSize(7).fillColor("#7b7d75").text(`Omnplanning - ${world.case.id}`, 54, 746, { width: 400 });
-      doc.text(`${index + 1} / ${range.count}`, 500, 746, { width: 58, align: "right" });
+      const bottomMargin = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
+      doc.font("Helvetica").fontSize(7).fillColor("#7b7d75").text("Omnplanning dossier", 54, 746, { width: 400, lineBreak: false });
+      doc.text(`${index + 1} / ${range.count}`, 500, 746, { width: 58, align: "right", lineBreak: false });
+      doc.page.margins.bottom = bottomMargin;
     }
     doc.end();
   });
