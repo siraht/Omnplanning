@@ -325,6 +325,45 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .legacy-conditions h3 { margin: 1rem 0 .3rem; color: var(--signal-dark); font-size: .58rem; text-transform: uppercase; letter-spacing: .08em; }
 .legacy-conditions li { color: var(--ink-soft); font-size: .7rem; line-height: 1.5; }
 
+.reinterview-layout { display: grid; grid-template-columns: minmax(330px,.72fr) minmax(0,1.28fr); gap: 1.5rem; align-items: start; }
+.reinterview-editor { position: sticky; top: 1rem; }
+.reinterview-editor > p { color: var(--ink-soft); }
+.reinterview-editor__grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 .7rem; }
+.reinterview-editor__grid label:last-child { grid-column: 1 / -1; }
+.reinterview-editor .button { width: 100%; margin-top: 1.2rem; }
+.reinterview-queue > header { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-end; padding-bottom: 1rem; border-bottom: 1px solid var(--ink); }
+.reinterview-queue h2 { margin: .35rem 0 0; font-family: var(--display); font-size: clamp(1.8rem,3vw,2.8rem); font-weight: 500; }
+.reinterview-queue > header .state-pill { max-width: 220px; line-height: 1.4; }
+.prompt-list { display: grid; gap: 1rem; }
+.prompt-card { border: 1px solid var(--ink); border-top: 5px solid var(--rule-dark); background: var(--paper-light); padding: 1.35rem; }
+.prompt-card--high { border-top-color: var(--signal-dark); }
+.prompt-card > header { display: flex; justify-content: space-between; gap: 1rem; }
+.prompt-card > header div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.prompt-card > header span, .prompt-card > header em { padding: .25rem .4rem; border: 1px solid var(--rule); font-style: normal; font-size: .56rem; text-transform: uppercase; letter-spacing: .07em; }
+.prompt-card h3 { margin: 1rem 0 .45rem; font-family: var(--display); font-size: 1.55rem; font-weight: 500; }
+.prompt-card > p { color: var(--ink-soft); line-height: 1.5; }
+.prompt-card > dl { display: grid; grid-template-columns: 150px 1fr; padding: .7rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: .68rem; }
+.prompt-card > dl dt { color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; }
+.prompt-card > dl dd { margin: 0; }
+.reinterview-preview { margin-top: 1.2rem; padding: 1.2rem; border: 2px solid var(--signal-dark); background: var(--signal-pale); }
+.reinterview-preview h4 { margin: 1rem 0; font-family: var(--display); font-size: 1.35rem; font-weight: 500; }
+.reinterview-preview__diff { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--rule-dark); background: var(--paper-light); }
+.reinterview-preview__diff > div { min-width: 0; padding: .8rem; }
+.reinterview-preview__diff > div + div { border-left: 1px solid var(--rule-dark); }
+.reinterview-preview__diff span { display: block; margin-bottom: .45rem; color: var(--ink-soft); font-size: .56rem; text-transform: uppercase; letter-spacing: .07em; }
+.reinterview-preview__diff strong { display: block; overflow-wrap: anywhere; font-family: var(--display); font-size: 1rem; font-weight: 500; line-height: 1.4; }
+.reinterview-preview > p:not(.hash-note) { display: grid; grid-template-columns: 90px 1fr; gap: .5rem; font-size: .7rem; line-height: 1.45; }
+.reinterview-preview > p b { font-size: .56rem; text-transform: uppercase; letter-spacing: .07em; }
+.reinterview-history { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--ink); }
+.reinterview-history > summary { cursor: pointer; font-size: .62rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.reinterview-history article { padding: 1rem 0; border-bottom: 1px solid var(--rule); }
+.reinterview-history article header { display: flex; justify-content: space-between; gap: 1rem; font-size: .58rem; text-transform: uppercase; letter-spacing: .07em; }
+.reinterview-history article header span { color: var(--signal-dark); font-weight: 800; }
+.reinterview-history article header em { color: var(--ink-soft); font-style: normal; }
+.reinterview-history h3 { margin: .6rem 0; font-family: var(--display); font-size: 1.25rem; font-weight: 500; }
+.reinterview-history p { display: grid; grid-template-columns: 130px 1fr; gap: .6rem; margin: .4rem 0; color: var(--ink-soft); font-size: .7rem; line-height: 1.45; }
+.reinterview-history p b { color: var(--ink); font-size: .56rem; text-transform: uppercase; letter-spacing: .07em; }
+
 .evidence-layout, .forecast-layout, .decision-layout { display: grid; grid-template-columns: minmax(330px,.75fr) minmax(0,1.25fr); gap: 1.5rem; align-items: start; }
 .evidence-form { position: sticky; top: 1rem; }
 .evidence-form .button, .forecast-form .button { margin-top: 1.4rem; }
@@ -485,8 +524,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .review-block { border-right: 0; }
   .review-block--routes { grid-column: auto; }
   .panel--outcome { grid-row: auto; }
-  .evidence-layout, .forecast-layout, .decision-layout, .planner-layout, .monitoring-layout { grid-template-columns: 1fr; }
-  .evidence-form, .forecast-form, .decision-form, .monitoring-editor { position: static; }
+  .evidence-layout, .forecast-layout, .decision-layout, .planner-layout, .monitoring-layout, .reinterview-layout { grid-template-columns: 1fr; }
+  .evidence-form, .forecast-form, .decision-form, .monitoring-editor, .reinterview-editor { position: static; }
   .run-details dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .dependency-view > header { display: grid; }
 }
@@ -540,6 +579,10 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .monitoring-register > header, .monitoring-register__actions { align-items: stretch; flex-direction: column; }
   .monitoring-card dl { grid-template-columns: 1fr; }
   .monitoring-card dl div { border-right: 0; border-bottom: 1px solid var(--rule); }
+  .reinterview-queue > header { align-items: stretch; flex-direction: column; }
+  .reinterview-editor__grid, .reinterview-preview__diff { grid-template-columns: 1fr; }
+  .reinterview-editor__grid label:last-child { grid-column: auto; }
+  .reinterview-preview__diff > div + div { border-left: 0; border-top: 1px solid var(--rule-dark); }
   .version-list li { grid-template-columns: 1fr; }
   .dependency-chain dl { grid-template-columns: 1fr; }
   .dependency-chain dl div { border-right: 0; }
