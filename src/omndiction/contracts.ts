@@ -129,6 +129,99 @@ export const financialRunwayRequestSchema = z.object({
 
 export type FinancialRunwayRequest = z.infer<typeof financialRunwayRequestSchema>;
 
+const serviceClassSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  priority: z.number().int().min(1),
+  demandShare: z.number().gt(0).max(1),
+  serviceHoursMultiplier: z.number().gt(0).max(100).default(1),
+  startingBacklogUnits: z.number().nonnegative().default(0),
+  backlogTripwireUnits: z.number().nonnegative().default(0),
+  deadlinePeriods: z.number().int().min(1).max(600)
+});
+
+const capacityPolicyParametersSchema = z.object({
+  demandUnitsPerPeriod: amountDistributionSchema,
+  serviceHoursPerUnit: amountDistributionSchema,
+  availableHoursPerPeriod: amountDistributionSchema,
+  startingBacklogUnits: z.number().nonnegative().default(0),
+  backlogTripwireUnits: z.number().nonnegative().default(0),
+  dependenceAssumption: z.literal("independent"),
+  serviceDiscipline: z.enum(["fifo", "non_preemptive_priority"]).default("fifo"),
+  serviceClasses: z.array(serviceClassSchema).default([]),
+  staffingCalendar: z.array(z.object({
+    period: z.number().int().min(1).max(600),
+    availableHours: amountDistributionSchema
+  })).default([])
+}).superRefine((policy, context) => {
+  if (policy.serviceClasses.length > 0) {
+    if (policy.serviceDiscipline !== "non_preemptive_priority") {
+      context.addIssue({
+        code: "custom",
+        path: ["serviceDiscipline"],
+        message: "service classes require non_preemptive_priority discipline"
+      });
+    }
+    const ids = policy.serviceClasses.map((item) => item.id);
+    if (ids.length !== new Set(ids).size) {
+      context.addIssue({ code: "custom", path: ["serviceClasses"], message: "service class ids must be unique" });
+    }
+    const priorities = policy.serviceClasses.map((item) => item.priority);
+    if (priorities.length !== new Set(priorities).size) {
+      context.addIssue({
+        code: "custom",
+        path: ["serviceClasses"],
+        message: "service class priorities must be unique"
+      });
+    }
+    const share = policy.serviceClasses.reduce((total, item) => total + item.demandShare, 0);
+    if (Math.abs(share - 1) > 1e-9) {
+      context.addIssue({
+        code: "custom",
+        path: ["serviceClasses"],
+        message: "service class demand shares must sum to one"
+      });
+    }
+    const classBacklog = policy.serviceClasses.reduce((total, item) => total + item.startingBacklogUnits, 0);
+    if (Math.abs(classBacklog - policy.startingBacklogUnits) > 1e-9) {
+      context.addIssue({
+        code: "custom",
+        path: ["serviceClasses"],
+        message: "service class starting backlogs must sum to startingBacklogUnits"
+      });
+    }
+  }
+  const periods = policy.staffingCalendar.map((item) => item.period);
+  if (periods.length !== new Set(periods).size) {
+    context.addIssue({
+      code: "custom",
+      path: ["staffingCalendar"],
+      message: "staffing calendar periods must be unique"
+    });
+  }
+});
+
+export const serviceCapacityRequestSchema = z.object({
+  unit: nonEmpty,
+  periodCount: z.number().int().min(1).max(600),
+  step: z.enum(["daily", "weekly", "monthly", "quarterly", "annual"]),
+  assumptions: z.array(nonEmpty).min(1),
+  policies: z.record(identifier, capacityPolicyParametersSchema)
+}).superRefine((input, context) => {
+  for (const [policyId, policy] of Object.entries(input.policies)) {
+    const invalidPeriod = policy.staffingCalendar.find((item) => item.period > input.periodCount);
+    if (invalidPeriod) {
+      context.addIssue({
+        code: "custom",
+        path: ["policies", policyId, "staffingCalendar"],
+        message: `staffing calendar period ${invalidPeriod.period} exceeds periodCount`
+      });
+    }
+  }
+});
+
+export type ServiceCapacityRequest = z.infer<typeof serviceCapacityRequestSchema>;
+
 export const omndictionScenarioSpecSchema = z.object({
   contract_version: z.literal("1.0"),
   scenario_id: identifier,
@@ -198,6 +291,74 @@ export const omndictionScenarioSpecSchema = z.object({
 
 export type OmndictionScenarioSpec = z.infer<typeof omndictionScenarioSpecSchema>;
 
+export const serviceCapacityScenarioSpecSchema = z.object({
+  contract_version: z.literal("1.0"),
+  scenario_id: identifier,
+  created_at: z.string().datetime({ offset: true }),
+  prediction_time: z.string().datetime({ offset: true }),
+  question: nonEmpty,
+  domain: z.literal("service_capacity"),
+  query_type: z.literal("decision_under_uncertainty"),
+  reference_policy: z.object({
+    id: identifier,
+    description: nonEmpty,
+    actions: z.array(nonEmpty),
+    provenance: z.array(nonEmpty)
+  }),
+  intervention_policies: z.array(z.object({
+    id: identifier,
+    description: nonEmpty,
+    actions: z.array(nonEmpty),
+    provenance: z.array(nonEmpty)
+  })),
+  scenario_semantics: z.literal("overlapping"),
+  conditioning_context: z.record(z.string(), z.string()),
+  time_horizon: z.object({
+    start: z.string().date(),
+    end: z.string().date(),
+    step: z.enum(["daily", "weekly", "monthly", "quarterly", "annual"])
+  }),
+  resolution: z.object({
+    primary_outcome: z.literal("backlog_units"),
+    secondary_outcomes: z.array(identifier),
+    resolution_date: z.string().date(),
+    resolver: nonEmpty,
+    missing_outcome_policy: z.literal("mark_unresolved_not_failed"),
+    counterfactual_claims_resolvable: z.literal(false),
+    event_definitions: z.array(z.object({
+      id: identifier,
+      label: nonEmpty,
+      expression: nonEmpty,
+      resolution_rule: nonEmpty
+    })).min(1),
+    scoring_plan: z.object({
+      binary: z.literal("brier"),
+      continuous: z.enum(["weighted_interval_score", "crps"]),
+      scenario_distribution: z.literal("score_events_separately")
+    }),
+    partition_assertion: z.literal("not_applicable"),
+    gap_policy: z.literal("not_applicable")
+  }),
+  variables: z.array(z.object({
+    name: identifier,
+    kind: z.literal("continuous"),
+    unit: nonEmpty,
+    support: nonEmpty,
+    observability: z.literal("observed"),
+    time_behavior: z.literal("dynamic"),
+    available_at_prediction_time: z.literal(true),
+    initial_value: z.number().nonnegative(),
+    initial_value_time: z.string().date(),
+    missingness_mechanism: z.literal("known"),
+    provenance: z.array(nonEmpty).min(1)
+  })).min(1),
+  assumptions: z.array(nonEmpty).min(1),
+  evidence_ids: z.array(identifier),
+  domain_parameters: z.record(z.string(), z.unknown())
+});
+
+export type ServiceCapacityScenarioSpec = z.infer<typeof serviceCapacityScenarioSpecSchema>;
+
 const forecastSummarySchema = z.object({
   forecast_id: identifier,
   scenario_id: identifier,
@@ -245,6 +406,51 @@ export const omndictionRunEnvelopeSchema = z.object({
 });
 
 export type OmndictionRunEnvelope = z.infer<typeof omndictionRunEnvelopeSchema>;
+
+const serviceClassOutputSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  priority: z.number().int().min(1),
+  deadlinePeriods: z.number().int().min(1),
+  deadlineMissProbability: z.number().min(0).max(1),
+  endingBacklogQuantiles: z.record(z.string(), z.number()),
+  deterministicEndingBacklog: z.number().nonnegative(),
+  deterministicDeadlineMiss: z.boolean(),
+  path: z.array(z.record(z.string(), z.unknown()))
+});
+
+export const serviceCapacityRunEnvelopeSchema = z.object({
+  run: z.object({
+    contract_version: z.literal("1.0"),
+    run_id: identifier,
+    scenario_id: identifier,
+    policy_id: identifier,
+    model_id: z.literal("service_capacity"),
+    model_version: nonEmpty,
+    random_seed: z.number().int(),
+    sample_count: z.number().int().positive(),
+    forecasts: z.array(forecastSummarySchema).min(2),
+    domain_output: z.object({
+      unit: nonEmpty,
+      startingBacklogUnits: z.number().nonnegative(),
+      backlogTripwireUnits: z.number().nonnegative(),
+      overloadProbability: z.number().min(0).max(1),
+      endingBacklogQuantiles: z.record(z.string(), z.number()),
+      deterministicEndingBacklog: z.number().nonnegative(),
+      deterministicOverload: z.boolean(),
+      meanUtilization: z.number().min(0).max(1),
+      backlogPath: z.array(z.record(z.string(), z.unknown())),
+      serviceDiscipline: z.enum(["fifo", "non_preemptive_priority"]),
+      staffingCalendarPeriods: z.array(z.number().int().min(1)),
+      serviceClasses: z.array(serviceClassOutputSchema),
+      dependenceAssumption: z.literal("independent")
+    }),
+    diagnostics: z.array(nonEmpty)
+  }),
+  ledgerEntries: z.array(identifier).min(2)
+});
+
+export type ServiceCapacityRunEnvelope = z.infer<typeof serviceCapacityRunEnvelopeSchema>;
 
 export const omndictionCapabilitiesSchema = z.object({
   contractVersion: z.literal("1.0"),
@@ -432,4 +638,175 @@ export function compileFinancialRunwayScenario(
     }
   };
   return omndictionScenarioSpecSchema.parse(scenario);
+}
+
+export function compileServiceCapacityScenario(
+  world: PlanningWorld,
+  rawInput: unknown,
+  predictionTime = new Date()
+): ServiceCapacityScenarioSpec {
+  const input = serviceCapacityRequestSchema.parse(rawInput);
+  const policyIds = new Set([referencePolicyId(world.case.id), ...world.routes.map((route) => route.id)]);
+  const inputPolicyIds = new Set(Object.keys(input.policies));
+  const missing = [...policyIds].filter((id) => !inputPolicyIds.has(id));
+  const extra = [...inputPolicyIds].filter((id) => !policyIds.has(id));
+  if (missing.length || extra.length) {
+    throw new Error(`capacity policy inputs must match reference and route policies; missing=${missing}, extra=${extra}`);
+  }
+  if (!world.case.horizon.startsAt || !world.case.horizon.endsAt) {
+    throw new Error("service capacity requires explicit horizon start and end dates");
+  }
+  const start = world.case.horizon.startsAt.slice(0, 10);
+  const end = world.case.horizon.endsAt.slice(0, 10);
+  const expectedEnd = expectedHorizonEnd(start, input.step, input.periodCount);
+  if (expectedEnd !== end) {
+    throw new Error(
+      `periodCount=${input.periodCount} with step=${input.step} ends at ${expectedEnd}, but the planning horizon ends at ${end}`
+    );
+  }
+  const referenceId = referencePolicyId(world.case.id);
+  const referenceParameters = input.policies[referenceId];
+  if (!referenceParameters) throw new Error("service capacity reference policy inputs are required");
+  const startingBacklogs = new Set(Object.values(input.policies).map((policy) => policy.startingBacklogUnits));
+  if (startingBacklogs.size !== 1) {
+    throw new Error("all capacity policies must share the observed starting backlog");
+  }
+  const referenceClasses = [...referenceParameters.serviceClasses].sort((left, right) => left.id.localeCompare(right.id));
+  for (const [policyId, policy] of Object.entries(input.policies)) {
+    const classes = [...policy.serviceClasses].sort((left, right) => left.id.localeCompare(right.id));
+    if (
+      classes.length !== referenceClasses.length ||
+      classes.some((item, index) => {
+        const expected = referenceClasses[index];
+        return !expected || item.id !== expected.id || item.label !== expected.label ||
+          item.deadlinePeriods !== expected.deadlinePeriods;
+      })
+    ) {
+      throw new Error(`capacity policy ${policyId} must use the same frozen service classes and deadlines`);
+    }
+  }
+  const mapPolicy = (policy: z.infer<typeof capacityPolicyParametersSchema>) => ({
+    demand_units_per_period: mapDistribution(policy.demandUnitsPerPeriod),
+    service_hours_per_unit: mapDistribution(policy.serviceHoursPerUnit),
+    available_hours_per_period: mapDistribution(policy.availableHoursPerPeriod),
+    starting_backlog_units: policy.startingBacklogUnits,
+    backlog_tripwire_units: policy.backlogTripwireUnits,
+    dependence_assumption: policy.dependenceAssumption,
+    service_discipline: policy.serviceDiscipline,
+    service_classes: policy.serviceClasses.map((serviceClass) => ({
+      id: serviceClass.id,
+      label: serviceClass.label,
+      priority: serviceClass.priority,
+      demand_share: serviceClass.demandShare,
+      service_hours_multiplier: serviceClass.serviceHoursMultiplier,
+      starting_backlog_units: serviceClass.startingBacklogUnits,
+      backlog_tripwire_units: serviceClass.backlogTripwireUnits,
+      deadline_periods: serviceClass.deadlinePeriods
+    })),
+    staffing_calendar: policy.staffingCalendar.map((entry) => ({
+      period: entry.period,
+      available_hours: mapDistribution(entry.availableHours)
+    }))
+  });
+  const createdAt = predictionTime.toISOString();
+  const secondaryOutcomes = referenceClasses.map((item) => `backlog_units.${item.id}`);
+  const scenario = {
+    contract_version: "1.0",
+    scenario_id: `omnplanning-capacity:${world.case.id}:${world.planVersions.at(-1)?.id ?? "unversioned"}`,
+    created_at: createdAt,
+    prediction_time: createdAt,
+    question: `Will declared service demand overload delivery capacity for: ${world.case.userGoal}`,
+    domain: "service_capacity",
+    query_type: "decision_under_uncertainty",
+    reference_policy: {
+      id: referenceId,
+      description: world.scenarioSpec.referencePolicy,
+      actions: [world.scenarioSpec.referencePolicy],
+      provenance: [`omnplanning-case:${world.case.id}`]
+    },
+    intervention_policies: world.routes.map((route) => ({
+      id: route.id,
+      description: route.interventionPolicy,
+      actions: [route.interventionPolicy],
+      provenance: [`omnplanning-route:${route.id}`]
+    })),
+    scenario_semantics: "overlapping",
+    conditioning_context: {
+      unit: input.unit,
+      omnplanningCaseId: world.case.id,
+      omnplanningVersionId: world.planVersions.at(-1)?.id ?? "unversioned"
+    },
+    time_horizon: { start, end, step: input.step },
+    resolution: {
+      primary_outcome: "backlog_units",
+      secondary_outcomes: secondaryOutcomes,
+      resolution_date: end,
+      resolver: "Accepted intake, delivery, and staffing observations linked through the evidence ledger.",
+      missing_outcome_policy: "mark_unresolved_not_failed",
+      counterfactual_claims_resolvable: false,
+      event_definitions: [
+        {
+          id: "capacity_overload",
+          label: "Delivery capacity overloaded",
+          expression: "required service hours exceed available hours or ending backlog exceeds the policy tripwire",
+          resolution_rule: `Resolve true from accepted intake, delivery, and staffing records through ${end}.`
+        },
+        ...referenceClasses.map((serviceClass) => ({
+          id: `deadline_miss.${serviceClass.id}`,
+          label: `${serviceClass.label} missed its deadline`,
+          expression: `${serviceClass.id} work remains queued at or beyond ${serviceClass.deadlinePeriods} periods`,
+          resolution_rule: `Resolve true when accepted delivery records show queued ${serviceClass.id} work at or beyond the frozen deadline.`
+        }))
+      ],
+      scoring_plan: {
+        binary: "brier",
+        continuous: "weighted_interval_score",
+        scenario_distribution: "score_events_separately"
+      },
+      partition_assertion: "not_applicable",
+      gap_policy: "not_applicable"
+    },
+    variables: [
+      {
+        name: "backlog_units",
+        kind: "continuous",
+        unit: input.unit,
+        support: "nonnegative_real",
+        observability: "observed",
+        time_behavior: "dynamic",
+        available_at_prediction_time: true,
+        initial_value: referenceParameters.startingBacklogUnits,
+        initial_value_time: start,
+        missingness_mechanism: "known",
+        provenance: ["user-confirmed current service backlog"]
+      },
+      ...referenceClasses.map((serviceClass) => ({
+        name: `backlog_units.${serviceClass.id}`,
+        kind: "continuous" as const,
+        unit: input.unit,
+        support: "nonnegative_real",
+        observability: "observed" as const,
+        time_behavior: "dynamic" as const,
+        available_at_prediction_time: true as const,
+        initial_value: serviceClass.startingBacklogUnits,
+        initial_value_time: start,
+        missingness_mechanism: "known" as const,
+        provenance: ["user-confirmed service-class backlog"]
+      }))
+    ],
+    assumptions: [
+      ...input.assumptions,
+      "Demand, service time, and available hours are independent in service-capacity contract v1.",
+      ...(referenceClasses.length > 0
+        ? ["Class demand shares are deterministic and work is served by frozen non-preemptive priority."]
+        : ["Aggregate capacity mode has no deadline or priority classes."])
+    ],
+    evidence_ids: world.evidence.filter((item) => item.reviewStatus !== "rejected").map((item) => item.id),
+    domain_parameters: {
+      unit: input.unit,
+      period_count: input.periodCount,
+      policies: Object.fromEntries(Object.entries(input.policies).map(([id, policy]) => [id, mapPolicy(policy)]))
+    }
+  };
+  return serviceCapacityScenarioSpecSchema.parse(scenario);
 }

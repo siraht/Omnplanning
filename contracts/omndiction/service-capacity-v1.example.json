@@ -1,0 +1,225 @@
+{
+  "contract_version": "1.0",
+  "scenario_id": "service-capacity-4w",
+  "created_at": "2026-07-17T18:00:00Z",
+  "prediction_time": "2026-07-17T18:00:00Z",
+  "question": "Will service demand overload available delivery capacity over the next four weeks?",
+  "domain": "service_capacity",
+  "query_type": "decision_under_uncertainty",
+  "reference_policy": {
+    "id": "current-capacity",
+    "description": "Keep current delivery hours and intake.",
+    "actions": ["Deliver within the current ten-hour weekly capacity."],
+    "provenance": ["user-confirmed current policy"]
+  },
+  "intervention_policies": [
+    {
+      "id": "bounded-pilot",
+      "description": "Cap intake and add a documented delivery block.",
+      "actions": ["Cap new starts at two per week.", "Reserve fifteen delivery hours per week."],
+      "provenance": ["Omnplanning route bounded-pilot"]
+    }
+  ],
+  "scenario_semantics": "overlapping",
+  "conditioning_context": {
+    "service": "advisory pilot",
+    "unit": "clients"
+  },
+  "time_horizon": {
+    "start": "2026-07-17",
+    "end": "2026-08-14",
+    "step": "weekly"
+  },
+  "resolution": {
+    "primary_outcome": "backlog_units",
+    "secondary_outcomes": ["backlog_units.urgent", "backlog_units.standard"],
+    "resolution_date": "2026-08-14",
+    "resolver": "accepted delivery and intake records",
+    "missing_outcome_policy": "mark_unresolved_not_failed",
+    "counterfactual_claims_resolvable": false,
+    "event_definitions": [
+      {
+        "id": "capacity_overload",
+        "label": "Delivery capacity overloaded",
+        "expression": "required service hours > available service hours or ending backlog > tripwire",
+        "resolution_rule": "Resolve true when accepted intake and delivery records exceed available hours or backlog exceeds the frozen tripwire in any week."
+      },
+      {
+        "id": "deadline_miss.urgent",
+        "label": "Urgent work missed its deadline",
+        "expression": "urgent work remains queued at or beyond one weekly period",
+        "resolution_rule": "Resolve true when accepted delivery records show any urgent work remained unserved one week after entering the queue."
+      },
+      {
+        "id": "deadline_miss.standard",
+        "label": "Standard work missed its deadline",
+        "expression": "standard work remains queued at or beyond three weekly periods",
+        "resolution_rule": "Resolve true when accepted delivery records show any standard work remained unserved three weeks after entering the queue."
+      }
+    ],
+    "scoring_plan": {
+      "binary": "brier",
+      "continuous": "weighted_interval_score",
+      "scenario_distribution": "score_events_separately"
+    },
+    "partition_assertion": "not_applicable",
+    "gap_policy": "not_applicable"
+  },
+  "variables": [
+    {
+      "name": "backlog_units",
+      "kind": "continuous",
+      "unit": "clients",
+      "support": "nonnegative_real",
+      "observability": "observed",
+      "time_behavior": "dynamic",
+      "available_at_prediction_time": true,
+      "initial_value": 1,
+      "initial_value_time": "2026-07-17",
+      "missingness_mechanism": "known",
+      "provenance": ["accepted current client roster"]
+    },
+    {
+      "name": "backlog_units.urgent",
+      "kind": "continuous",
+      "unit": "clients",
+      "support": "nonnegative_real",
+      "observability": "observed",
+      "time_behavior": "dynamic",
+      "available_at_prediction_time": true,
+      "initial_value": 1,
+      "initial_value_time": "2026-07-17",
+      "missingness_mechanism": "known",
+      "provenance": ["accepted current client roster"]
+    },
+    {
+      "name": "backlog_units.standard",
+      "kind": "continuous",
+      "unit": "clients",
+      "support": "nonnegative_real",
+      "observability": "observed",
+      "time_behavior": "dynamic",
+      "available_at_prediction_time": true,
+      "initial_value": 0,
+      "initial_value_time": "2026-07-17",
+      "missingness_mechanism": "known",
+      "provenance": ["accepted current client roster"]
+    }
+  ],
+  "assumptions": [
+    "Demand, service time, and available hours are independent in capacity contract v1.",
+    "Urgent work is served before standard work without within-period preemption.",
+    "Within each class, the oldest work is served first."
+  ],
+  "evidence_ids": ["current-roster", "delivery-time-notes"],
+  "domain_parameters": {
+    "unit": "clients",
+    "period_count": 4,
+    "policies": {
+      "current-capacity": {
+        "demand_units_per_period": {
+          "kind": "triangular",
+          "low": 1,
+          "mode": 2,
+          "high": 4,
+          "provenance": ["four-week inquiry range"]
+        },
+        "service_hours_per_unit": {
+          "kind": "triangular",
+          "low": 4,
+          "mode": 5,
+          "high": 7,
+          "provenance": ["delivery-time notes"]
+        },
+        "available_hours_per_period": {
+          "kind": "fixed",
+          "value": 10,
+          "provenance": ["calendar capacity"]
+        },
+        "starting_backlog_units": 1,
+        "backlog_tripwire_units": 3,
+        "dependence_assumption": "independent",
+        "service_discipline": "non_preemptive_priority",
+        "service_classes": [
+          {
+            "id": "urgent",
+            "label": "Urgent delivery commitments",
+            "priority": 1,
+            "demand_share": 0.35,
+            "service_hours_multiplier": 0.75,
+            "starting_backlog_units": 1,
+            "backlog_tripwire_units": 1,
+            "deadline_periods": 1
+          },
+          {
+            "id": "standard",
+            "label": "Standard delivery commitments",
+            "priority": 2,
+            "demand_share": 0.65,
+            "service_hours_multiplier": 1.1,
+            "starting_backlog_units": 0,
+            "backlog_tripwire_units": 3,
+            "deadline_periods": 3
+          }
+        ]
+      },
+      "bounded-pilot": {
+        "demand_units_per_period": {
+          "kind": "triangular",
+          "low": 1,
+          "mode": 2,
+          "high": 2,
+          "provenance": ["frozen intake cap"]
+        },
+        "service_hours_per_unit": {
+          "kind": "triangular",
+          "low": 3,
+          "mode": 4,
+          "high": 5,
+          "provenance": ["standardized pilot estimate"]
+        },
+        "available_hours_per_period": {
+          "kind": "fixed",
+          "value": 15,
+          "provenance": ["reserved delivery block"]
+        },
+        "starting_backlog_units": 1,
+        "backlog_tripwire_units": 3,
+        "dependence_assumption": "independent",
+        "service_discipline": "non_preemptive_priority",
+        "service_classes": [
+          {
+            "id": "urgent",
+            "label": "Urgent delivery commitments",
+            "priority": 1,
+            "demand_share": 0.35,
+            "service_hours_multiplier": 0.75,
+            "starting_backlog_units": 1,
+            "backlog_tripwire_units": 1,
+            "deadline_periods": 1
+          },
+          {
+            "id": "standard",
+            "label": "Standard delivery commitments",
+            "priority": 2,
+            "demand_share": 0.65,
+            "service_hours_multiplier": 1.1,
+            "starting_backlog_units": 0,
+            "backlog_tripwire_units": 3,
+            "deadline_periods": 3
+          }
+        ],
+        "staffing_calendar": [
+          {
+            "period": 3,
+            "available_hours": {
+              "kind": "fixed",
+              "value": 20,
+              "provenance": ["confirmed temporary delivery block"]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
