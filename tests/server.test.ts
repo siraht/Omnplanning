@@ -739,9 +739,19 @@ describe("API mutation integrity", () => {
       answerIndex += 1;
     }
     expect(state.status).toBe("ready");
+    const correctedTargetOutcome = "Launch a sustainable consulting offer with a paid pilot";
+
+    const blankTarget = await post("/api/compile", "compile-blank-target", {
+      interviewId: state.interviewId,
+      targetOutcome: "   ",
+      approve: false
+    });
+    expect(blankTarget.status).toBe(400);
+    expect(await blankTarget.json()).toMatchObject({ error: { code: "target_outcome_required" } });
 
     const preview = await post("/api/compile", "compile-preview", {
       interviewId: state.interviewId,
+      targetOutcome: correctedTargetOutcome,
       approve: false
     });
     expect(preview.status).toBe(200);
@@ -749,20 +759,28 @@ describe("API mutation integrity", () => {
       committed: false,
       proposedChangesRequireApproval: true,
       proposedChanges: {
+        targetOutcome: correctedTargetOutcome,
         routePolicies: ["Direct outreach to a narrow paid pilot", "Partner-led referrals"],
         safetyProfileAdded: true
-      }
+      },
+      preview: { case: { userGoal: correctedTargetOutcome }, outcome: { targetOutcome: correctedTargetOutcome } }
     });
     expect(repository.listVersions(caseId)).toHaveLength(1);
+    expect(repository.getWorld(caseId)?.case.userGoal).toBe("Launch a sustainable consulting offer");
 
     const approved = await post("/api/compile", "compile-approve", {
       interviewId: state.interviewId,
+      targetOutcome: correctedTargetOutcome,
       approve: true
     });
     expect(approved.status).toBe(200);
     const approvedBody = (await approved.json()) as { committed: boolean; world: { routes: unknown[] } };
     expect(approvedBody.committed).toBe(true);
     expect(approvedBody.world.routes).toHaveLength(2);
+    expect(repository.getWorld(caseId)).toMatchObject({
+      case: { userGoal: correctedTargetOutcome },
+      outcome: { targetOutcome: correctedTargetOutcome }
+    });
     expect(repository.listVersions(caseId)).toHaveLength(2);
     expect(repository.rebuildReadModel(caseId).routes).toHaveLength(2);
     expect(repository.getInterviewSession(state.interviewId)?.status).toBe("compiled");

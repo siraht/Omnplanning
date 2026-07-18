@@ -483,6 +483,11 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       }
       const world = repository.getWorld(session.caseId);
       if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      const targetOutcomeWasSupplied = Object.prototype.hasOwnProperty.call(request.body, "targetOutcome");
+      const targetOutcome = targetOutcomeWasSupplied ? String(request.body.targetOutcome ?? "").trim() : world.case.userGoal;
+      if (!targetOutcome) {
+        return { status: 400, body: { error: { code: "target_outcome_required", message: "targetOutcome must not be blank" } } };
+      }
       if (session.status === "compiled") {
         return {
           status: 409,
@@ -490,7 +495,15 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         };
       }
       try {
-        const proposed = compileInterview(world, session, actorSource);
+        // A review-time correction remains a preview until the same value is explicitly approved.
+        const compilationBase = targetOutcome === world.case.userGoal
+          ? world
+          : {
+              ...world,
+              case: { ...world.case, userGoal: targetOutcome },
+              outcome: { ...world.outcome, targetOutcome }
+            };
+        const proposed = compileInterview(compilationBase, session, actorSource);
         const validation = validatePlanningWorld(proposed);
         if (!validation.ok) {
           return {
@@ -499,6 +512,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           };
         }
         const proposedChanges = {
+          targetOutcome: proposed.outcome.targetOutcome,
           successCriteria: proposed.outcome.successCriteria,
           minimumAcceptableResult: proposed.outcome.minimumAcceptableResult,
           horizon: proposed.case.horizon,

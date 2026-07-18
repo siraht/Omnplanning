@@ -567,6 +567,7 @@ export type CompilePreview = {
   committed: boolean;
   proposedChangesRequireApproval: boolean;
   proposedChanges: {
+    targetOutcome: string;
     successCriteria: string[];
     minimumAcceptableResult: string;
     horizon: { label: string; startsAt?: string; endsAt?: string };

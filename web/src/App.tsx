@@ -345,8 +345,9 @@ function Interview({ state, onAnswered, onReady, onCancelled }: { state: Intervi
   );
 }
 
-function Review({ preview, onApprove, onRevise, busy, error }: { preview: CompilePreview; onApprove: () => void; onRevise: () => void; busy: boolean; error: string }) {
+function Review({ preview, onApprove, onRevise, busy, error }: { preview: CompilePreview; onApprove: (targetOutcome: string) => void; onRevise: () => void; busy: boolean; error: string }) {
   const changes = preview.proposedChanges;
+  const [targetOutcome, setTargetOutcome] = useState(changes.targetOutcome ?? preview.preview.outcome.targetOutcome);
   return (
     <main id="main-content" className="review-shell">
       <header className="review-heading">
@@ -357,7 +358,11 @@ function Review({ preview, onApprove, onRevise, busy, error }: { preview: Compil
       <section className="review-grid" aria-label="Proposed plan changes">
         <article className="review-block review-block--outcome">
           <span className="review-block__number">01 / OUTCOME</span>
-          <h2>{preview.preview.outcome.targetOutcome}</h2>
+          <label className="review-outcome-editor" htmlFor="review-target-outcome">
+            <span>Target outcome</span>
+            <textarea id="review-target-outcome" aria-label="Target outcome" rows={3} value={targetOutcome} onChange={(event) => setTargetOutcome(event.target.value)} />
+            <small>A correction here updates the case goal and outcome contract only when you approve.</small>
+          </label>
           <p className="minimum-result">Minimum: {changes.minimumAcceptableResult}</p>
           <ul>{changes.successCriteria.map((item) => <li key={item}>{item}</li>)}</ul>
         </article>
@@ -385,7 +390,7 @@ function Review({ preview, onApprove, onRevise, busy, error }: { preview: Compil
         <div><b>Approval creates an immutable plan version.</b><span>You can inspect and restore prior versions later.</span></div>
         <div className="approval-bar__actions">
           <button className="button button--quiet" onClick={onRevise} disabled={busy}>Revise recorded answers</button>
-          <button className="button button--primary" onClick={onApprove} disabled={busy}>{busy ? "Committing…" : "Approve this plan"}<span aria-hidden="true">✓</span></button>
+          <button className="button button--primary" onClick={() => onApprove(targetOutcome.trim())} disabled={busy || !targetOutcome.trim()}>{busy ? "Committing…" : "Approve this plan"}<span aria-hidden="true">✓</span></button>
         </div>
       </div>
     </main>
@@ -998,11 +1003,11 @@ export function App() {
     });
   }, [refresh]);
 
-  async function approve() {
+  async function approve(targetOutcome: string) {
     if (!interview) return;
     setBusy(true); setError("");
     try {
-      const committed = await post<CompilePreview>("/api/compile", { interviewId: interview.interviewId, approve: true });
+      const committed = await post<CompilePreview>("/api/compile", { interviewId: interview.interviewId, targetOutcome, approve: true });
       setWorld(committed.world); setInterview({ ...interview, status: "compiled" }); await refresh();
     } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
   }

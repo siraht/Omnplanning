@@ -163,6 +163,7 @@ describe("Omnplanning browser workspace", () => {
     const preview = {
       preview: { outcome: { targetOutcome: "Pay off debt safely" } },
       proposedChanges: {
+        targetOutcome: "Pay off debt safely",
         minimumAcceptableResult: "Pay off high-interest debt",
         successCriteria: state.answers.success_criteria,
         horizon: { endsAt: "2027-07-18T00:00:00.000Z" },
@@ -202,6 +203,13 @@ describe("Omnplanning browser workspace", () => {
       answer: ["All balances are zero", "Cash buffer remains above $2,000"]
     }])));
     expect(await screen.findByRole("button", { name: /revise recorded answers/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Target outcome"), { target: { value: "Pay off debt safely while preserving $2,000" } });
+    fireEvent.click(screen.getByRole("button", { name: /approve this plan/i }));
+    await waitFor(() => expect(bodies).toEqual(expect.arrayContaining([{
+      interviewId: "interview-review-revision",
+      targetOutcome: "Pay off debt safely while preserving $2,000",
+      approve: true
+    }])));
   });
 
   it("previews and explicitly approves the exact route worksheet", async () => {
