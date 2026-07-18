@@ -9,6 +9,7 @@ import { NotificationDigest } from "./NotificationDigest";
 import { DebtPayoffWorkspace } from "./DebtPayoffWorkspace";
 import { MethodWorkspace } from "./MethodWorkspace";
 import { OutcomeContractEditor } from "./OutcomeContractEditor";
+import { ProjectWorkbench } from "./ProjectWorkbench";
 import { activateTabFromKeyboard } from "./tabKeyboard";
 import type {
   CompilePreview,
@@ -958,6 +959,7 @@ export function App() {
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const initialized = useRef(false);
 
   const refresh = useMemo(() => async () => {
@@ -1044,5 +1046,5 @@ export function App() {
     setInterview(undefined); setPreview(undefined); setWorld(undefined); setProposals([]); setNotifications([]); setError(""); setView("create");
   }
 
-  return <div className="app-shell"><header className="topbar"><Brand compact /><StatusLine state={runtime} /></header>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} onCancelled={newPlan} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} onRevise={() => setView("interview")} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</div>;
+  return <div className="app-shell"><header className="topbar"><Brand compact /><div className="topbar__actions"><button className="topbar__project-link" onClick={() => setProjectsOpen((open) => !open)}>{projectsOpen ? "Return to planner" : "Project route lab"}</button><StatusLine state={runtime} /></div></header>{projectsOpen ? <ProjectWorkbench onClose={() => setProjectsOpen(false)} /> : <>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} onCancelled={newPlan} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} onRevise={() => setView("interview")} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</>}</div>;
 }
