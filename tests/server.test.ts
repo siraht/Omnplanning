@@ -327,16 +327,6 @@ describe("API mutation integrity", () => {
     expect(await conflict.json()).toMatchObject({ error: { code: "idempotency_conflict" } });
   });
 
-  it("reports placeholders as unavailable instead of returning synthetic success", async () => {
-    for (const [path, capability] of [["/api/replan", "versioned_replanning"]]) {
-      const response = await post(path, `unavailable:${capability}`, {});
-      expect(response.status).toBe(501);
-      expect(await response.json()).toMatchObject({
-        error: { code: "capability_unavailable", capability }
-      });
-    }
-  });
-
   it("runs policy-conditioned runway forecasts without normalizing them as route weights", async () => {
     const created = await post("/api/cases", "forecast-case", {
       goal: "Keep a solo service business solvent",
@@ -708,6 +698,172 @@ describe("API mutation integrity", () => {
     expect(committed.evidence[0].reviewStatus).toBe("no_change");
     expect(committed.routes[0].outcomeProbabilityAssessment.valueMode).toBe("unquantified");
     expect(repository.listVersions(caseId)).toHaveLength(2);
+  });
+
+  it("previews and atomically imports bounded text, CSV, and JSON evidence", async () => {
+    const created = await post("/api/cases", "ingestion-case", { goal: "Import field evidence safely" });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const routeId = repository.getWorld(caseId)!.routes[0].id;
+    const ingestion = {
+      format: "csv",
+      fileName: "pilot-evidence.csv",
+      content: "observation,source_record_id,reliability\nPaid pilot signed,invoice-1,high\nDelivery completed,delivery-1,medium\n",
+      defaults: {
+        sourceRecordIdPrefix: "pilot-import",
+        observedAt: "2026-07-17T12:00:00.000Z",
+        provenance: ["user-selected local file"],
+        affectedVariables: ["pilot progress"],
+        affectedRoutes: [routeId],
+        descriptiveStrength: "moderate",
+        direction: "positive",
+        reliability: "unknown",
+        freshness: "fresh",
+        dependencyLinks: [],
+        duplicateEvidenceLinks: []
+      }
+    };
+    const previewResponse = await post("/api/evidence/ingest", "ingestion-preview", { caseId, ingestion, approve: false });
+    expect(previewResponse.status).toBe(200);
+    const preview = (await previewResponse.json()) as { ingestionPreview: { previewHash: string; recordCount: number } };
+    expect(preview.ingestionPreview.recordCount).toBe(2);
+    expect(repository.listEvidenceProposals(caseId)).toHaveLength(0);
+
+    const commitResponse = await post("/api/evidence/ingest", "ingestion-commit", {
+      caseId,
+      ingestion,
+      approve: true,
+      previewHash: preview.ingestionPreview.previewHash
+    });
+    expect(commitResponse.status).toBe(202);
+    expect(await commitResponse.json()).toMatchObject({
+      committed: true,
+      modelStateChanged: false,
+      planStateChanged: false,
+      proposals: [{ sourceRecordId: "invoice-1" }, { sourceRecordId: "delivery-1" }]
+    });
+    expect(repository.listEvidenceProposals(caseId)).toHaveLength(2);
+    expect(repository.getWorld(caseId)!.evidence).toHaveLength(0);
+    expect(repository.listVersions(caseId)).toHaveLength(1);
+    expect(repository.listLedger(caseId).filter((entry) => entry.eventType === "evidence_proposed")).toHaveLength(2);
+
+    const duplicate = await post("/api/evidence/ingest", "ingestion-duplicate", { caseId, ingestion, approve: false });
+    expect(duplicate.status).toBe(409);
+    const traversal = await post("/api/evidence/ingest", "ingestion-traversal", {
+      caseId,
+      approve: false,
+      ingestion: { ...ingestion, format: "text", fileName: "../notes.txt", content: "Unsafe path" }
+    });
+    expect(traversal.status).toBe(422);
+    expect(await traversal.json()).toMatchObject({ error: { code: "invalid_evidence_ingestion" } });
+  });
+
+  it("previews, approves, replays, and restores one evidence-driven replan", async () => {
+    const created = await post("/api/cases", "replan-case", { goal: "Replan from reviewed demand evidence" });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const initial = repository.getWorld(caseId)!;
+    const initialVersionId = initial.planVersions.at(-1)!.id;
+    const route = initial.routes[0];
+    const probabilityHash = hashJson(route.outcomeProbabilityAssessment);
+    const indicator = "Two separate prospects requested a fixed-scope workshop";
+    const proposed = await post("/api/evidence", "replan-evidence", {
+      caseId,
+      evidence: {
+        sourceType: "manual_observation",
+        sourceRecordId: "demand-signal-1",
+        observation: "Two prospects requested a fixed-scope workshop",
+        observedAt: "2026-07-17T12:00:00.000Z",
+        provenance: ["reviewed prospect notes"],
+        affectedVariables: ["offer demand"],
+        affectedRoutes: [route.id],
+        descriptiveStrength: "moderate",
+        direction: "positive",
+        reliability: "medium",
+        freshness: "fresh",
+        dependencyLinks: [],
+        duplicateEvidenceLinks: [],
+        proposedUpdateRule: {
+          contractVersion: "1.0",
+          id: "append-demand-indicator-v1",
+          description: "Append the reviewed demand signal to the affected route.",
+          assumptions: ["The notes identify separate prospects."],
+          operation: "append_unique",
+          target: { entityType: "route", entityId: route.id, field: "leadingIndicators" },
+          value: indicator
+        }
+      }
+    });
+    expect(proposed.status).toBe(202);
+    const proposalId = ((await proposed.json()) as { proposal: { id: string } }).proposal.id;
+    const reviewed = await post(`/api/evidence/${proposalId}/review`, "replan-review", {
+      decision: "propose_change",
+      rationale: "The source is traceable and the update is descriptive, bounded, and reversible."
+    });
+    expect(reviewed.status).toBe(200);
+    const reviewBody = (await reviewed.json()) as { impactPreview: { previewHash: string } };
+    expect(reviewBody).toMatchObject({
+      modelStateChanged: false,
+      planStateChanged: false,
+      proposal: { status: "change_proposed" },
+      impactPreview: { changesForecastState: false, changesProbabilityState: false }
+    });
+    expect(repository.listVersions(caseId)).toHaveLength(1);
+
+    const preview = await post("/api/replan", "replan-preview", {
+      caseId,
+      evidenceProposalId: proposalId,
+      approve: false
+    });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({ committed: false, proposedChangesRequireApproval: true });
+    expect(repository.listVersions(caseId)).toHaveLength(1);
+
+    const applyBody = {
+      caseId,
+      evidenceProposalId: proposalId,
+      approve: true,
+      previewHash: reviewBody.impactPreview.previewHash
+    };
+    const appliedResponse = await post("/api/replan", "replan-apply", applyBody);
+    const repeatedResponse = await post("/api/replan", "replan-apply", applyBody);
+    expect(appliedResponse.status).toBe(200);
+    expect(repeatedResponse.status).toBe(200);
+    const appliedBody = (await appliedResponse.json()) as { versionId: string; evidence: { id: string } };
+    expect(await repeatedResponse.json()).toMatchObject({ versionId: appliedBody.versionId });
+    const applied = repository.getWorld(caseId)!;
+    expect(applied.routes[0].leadingIndicators).toContain(indicator);
+    expect(hashJson(applied.routes[0].outcomeProbabilityAssessment)).toBe(probabilityHash);
+    expect(applied.evidence).toEqual(expect.arrayContaining([expect.objectContaining({ id: appliedBody.evidence.id, reviewStatus: "applied" })]));
+    expect(repository.getEvidenceProposal(proposalId)?.status).toBe("applied");
+    expect(repository.listVersions(caseId)).toHaveLength(2);
+    expect(repository.rebuildReadModel(caseId).routes[0].leadingIndicators).toContain(indicator);
+
+    const duplicateProposal = await post("/api/evidence", "replan-duplicate-evidence", {
+      caseId,
+      evidence: {
+        sourceType: "manual_observation", sourceRecordId: "demand-signal-copy", observation: "Copied demand signal",
+        observedAt: "2026-07-17T13:00:00.000Z", provenance: ["copied notes"], affectedVariables: ["offer demand"],
+        affectedRoutes: [route.id], descriptiveStrength: "moderate", direction: "positive", reliability: "medium", freshness: "fresh",
+        dependencyLinks: [], duplicateEvidenceLinks: [appliedBody.evidence.id],
+        proposedUpdateRule: {
+          contractVersion: "1.0", id: "append-copy-v1", description: "Append copied signal.", assumptions: ["Source is independent."],
+          operation: "append_unique", target: { entityType: "route", entityId: route.id, field: "leadingIndicators" }, value: "Copied signal"
+        }
+      }
+    });
+    const duplicateProposalId = ((await duplicateProposal.json()) as { proposal: { id: string } }).proposal.id;
+    const duplicateReview = await post(`/api/evidence/${duplicateProposalId}/review`, "replan-duplicate-review", {
+      decision: "propose_change",
+      rationale: "Attempt to apply a linked duplicate."
+    });
+    expect(duplicateReview.status).toBe(409);
+    expect(await duplicateReview.json()).toMatchObject({ error: { code: "evidence_review_conflict" } });
+
+    const restored = await post(`/api/cases/${caseId}/versions/${initialVersionId}/restore`, "replan-restore", {});
+    expect(restored.status).toBe(200);
+    const restoredWorld = repository.getWorld(caseId)!;
+    expect(restoredWorld.routes[0].leadingIndicators).not.toContain(indicator);
+    expect(restoredWorld.evidence).toHaveLength(0);
+    expect(repository.rebuildReadModel(caseId).routes[0].leadingIndicators).not.toContain(indicator);
   });
 
   it("solves a structured execution problem without treating feasibility as probability", async () => {

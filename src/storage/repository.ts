@@ -368,30 +368,37 @@ export class PlanningRepository {
   }
 
   createEvidenceProposal(proposal: EvidenceProposal): void {
-    const parsed = evidenceProposalSchema.parse(proposal);
+    this.createEvidenceProposals([proposal]);
+  }
+
+  createEvidenceProposals(proposals: EvidenceProposal[]): void {
+    const parsedProposals = proposals.map((proposal) => evidenceProposalSchema.parse(proposal));
+    if (parsedProposals.length === 0) throw new Error("at least one evidence proposal is required");
     this.db.transaction(() => {
-      this.db
-        .prepare(
-          `INSERT INTO evidence_proposals(id, case_id, source_record_id, status, proposal_json, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(
-          parsed.id,
-          parsed.caseId,
-          parsed.sourceRecordId,
-          parsed.status,
-          JSON.stringify(parsed),
-          parsed.createdAt,
-          parsed.updatedAt
-        );
-      this.appendLedger({
-        id: randomUUID(),
-        caseId: parsed.caseId,
-        eventType: "evidence_proposed",
-        actorSource: parsed.actorSource,
-        payload: { proposal: parsed },
-        createdAt: parsed.createdAt
-      });
+      for (const parsed of parsedProposals) {
+        this.db
+          .prepare(
+            `INSERT INTO evidence_proposals(id, case_id, source_record_id, status, proposal_json, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            parsed.id,
+            parsed.caseId,
+            parsed.sourceRecordId,
+            parsed.status,
+            JSON.stringify(parsed),
+            parsed.createdAt,
+            parsed.updatedAt
+          );
+        this.appendLedger({
+          id: randomUUID(),
+          caseId: parsed.caseId,
+          eventType: "evidence_proposed",
+          actorSource: parsed.actorSource,
+          payload: { proposal: parsed },
+          createdAt: parsed.createdAt
+        });
+      }
     })();
   }
 
@@ -433,7 +440,10 @@ export class PlanningRepository {
           proposalId: parsed.id,
           decision: review.decision,
           rationale: review.rationale,
-          modelStateChanged: false
+          modelStateChanged: false,
+          planStateChanged: parsed.status === "accepted_no_change" || parsed.status === "applied",
+          impactPreviewHash: parsed.impactPreview?.previewHash,
+          committedVersionId: parsed.application?.committedVersionId
         },
         createdAt: review.reviewedAt
       });
