@@ -21,12 +21,15 @@ import { seedWorldFromTemplate, templateCatalog, type TemplateId } from "./templ
 import { hashJson } from "./domain/validation.js";
 import {
   answerInterview,
+  cancelInterview,
+  changeInterviewMode,
   compileInterview,
   interviewProgress,
   optionalQuestions,
   questions,
   questionIds,
   startInterview,
+  type InterviewSession,
   type QuestionId
 } from "./interview/workflow.js";
 import {
@@ -151,6 +154,22 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   const assistantProvider = dependencies.assistantProvider;
   const pendingMutations = new Map<string, PendingMutation>();
   app.use(express.json({ limit: "5mb" }));
+
+  function interviewState(session: InterviewSession) {
+    return {
+      interviewId: session.id,
+      caseId: session.caseId,
+      mode: session.mode,
+      status: session.status,
+      progress: interviewProgress(session),
+      answers: session.answers,
+      answeredQuestions: session.askedQuestionIds
+        .filter((id) => session.answers[id] !== undefined)
+        .map((id) => questions[id]),
+      question: session.currentQuestionId ? questions[session.currentQuestionId] : undefined,
+      optionalQuestions: session.status === "ready" ? optionalQuestions(session) : []
+    };
+  }
 
   async function executeMutation(
     request: Request,
@@ -363,14 +382,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       repository.createInterviewSession(session, actorSource);
       return {
         status: 201,
-        body: {
-          interviewId: session.id,
-          caseId,
-          mode: session.mode,
-          status: session.status,
-          progress: interviewProgress(session),
-          question: session.currentQuestionId ? questions[session.currentQuestionId] : undefined
-        }
+        body: interviewState(session)
       };
     });
   });
@@ -381,15 +393,26 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       response.status(404).json({ error: { code: "interview_not_found", message: "interview not found" } });
       return;
     }
-    response.json({
-      interviewId: session.id,
-      caseId: session.caseId,
-      mode: session.mode,
-      status: session.status,
-      progress: interviewProgress(session),
-      answers: session.answers,
-      question: session.currentQuestionId ? questions[session.currentQuestionId] : undefined,
-      optionalQuestions: session.status === "ready" ? optionalQuestions(session) : []
+    response.json(interviewState(session));
+  });
+
+  app.post("/api/interview/:id/mode", (request, response) => {
+    void executeMutation(request, response, "POST:/api/interview/:id/mode", (actorSource) => {
+      const session = repository.getInterviewSession(request.params.id);
+      if (!session || session.caseId !== String(request.body.caseId ?? "")) {
+        return { status: 404, body: { error: { code: "interview_not_found", message: "interview not found for this case" } } };
+      }
+      const mode = String(request.body.mode ?? "");
+      if (mode !== "adaptive" && mode !== "deep") {
+        return { status: 422, body: { error: { code: "interview_mode_invalid", message: "mode must be adaptive or deep" } } };
+      }
+      try {
+        const changed = changeInterviewMode(session, mode);
+        repository.saveInterviewSession(changed, actorSource, "interview_mode_changed", { previousMode: session.mode, mode });
+        return { status: 200, body: interviewState(changed) };
+      } catch (error) {
+        return { status: 409, body: { error: { code: "interview_mode_conflict", message: error instanceof Error ? error.message : "interview mode conflict" } } };
+      }
     });
   });
 
@@ -416,16 +439,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         });
         return {
           status: 200,
-          body: {
-            interviewId,
-            caseId: updated.caseId,
-            status: updated.status,
-            mode: updated.mode,
-            progress: interviewProgress(updated),
-            answeredQuestionId: questionId,
-            question: updated.currentQuestionId ? questions[updated.currentQuestionId] : undefined,
-            optionalQuestions: updated.status === "ready" ? optionalQuestions(updated) : []
-          }
+          body: { ...interviewState(updated), answeredQuestionId: questionId }
         };
       } catch (error) {
         const message = error instanceof z.ZodError
@@ -2170,16 +2184,44 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     response.type("text/markdown").send(versionDiffMarkdown(from, to));
   });
 
-  app.get("/api/interview/:id/stream", (_request, response) => {
-    response.status(501).json(unavailable("interview_stream", "Omnplanning M1").body);
+  app.get("/api/interview/:id/stream", async (request, response) => {
+    const session = repository.getInterviewSession(request.params.id);
+    if (!session) {
+      response.status(404).json({ error: { code: "interview_not_found", message: "interview not found" } });
+      return;
+    }
+    response.status(200);
+    response.setHeader("content-type", "text/event-stream; charset=utf-8");
+    response.setHeader("cache-control", "no-cache, no-transform");
+    response.setHeader("connection", "keep-alive");
+    response.setHeader("x-accel-buffering", "no");
+    response.flushHeaders();
+    response.write(`retry: 5000\n\nevent: state\ndata: ${JSON.stringify(interviewState(session))}\n\n`);
+    const prompt = session.currentQuestionId ? questions[session.currentQuestionId].prompt : "";
+    for (const [index, token] of prompt.split(/(?<=\s)/u).entries()) {
+      if (response.destroyed) return;
+      response.write(`event: question_token\ndata: ${JSON.stringify({ index, text: token })}\n\n`);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    if (!response.destroyed) response.end(`event: done\ndata: ${JSON.stringify({ interviewId: session.id, status: session.status })}\n\n`);
   });
   app.get("/api/compute/:id/stream", (_request, response) => {
     response.status(501).json(unavailable("computation_stream", "Omnplanning M2").body);
   });
   app.post("/api/interview/:id/cancel", (request, response) => {
-    void executeMutation(request, response, "POST:/api/interview/:id/cancel", () =>
-      unavailable("interview_cancellation", "Omnplanning M1")
-    );
+    void executeMutation(request, response, "POST:/api/interview/:id/cancel", (actorSource) => {
+      const session = repository.getInterviewSession(request.params.id);
+      if (!session || session.caseId !== String(request.body.caseId ?? "")) {
+        return { status: 404, body: { error: { code: "interview_not_found", message: "interview not found for this case" } } };
+      }
+      try {
+        const cancelled = cancelInterview(session);
+        if (cancelled !== session) repository.saveInterviewSession(cancelled, actorSource, "interview_cancelled", { previousStatus: session.status });
+        return { status: 200, body: interviewState(cancelled) };
+      } catch (error) {
+        return { status: 409, body: { error: { code: "interview_cancellation_conflict", message: error instanceof Error ? error.message : "interview cancellation conflict" } } };
+      }
+    });
   });
   app.post("/api/compute/:id/cancel", (request, response) => {
     void executeMutation(request, response, "POST:/api/compute/:id/cancel", () =>

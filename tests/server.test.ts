@@ -330,7 +330,28 @@ describe("API mutation integrity", () => {
     const answered = await post("/api/interview/answer", "deep-answer", { interviewId: state.interviewId, questionId: "safety_domains", answer: [] });
     expect(await answered.json()).toMatchObject({ mode: "deep", progress: { answered: 1, required: 24 }, question: { id: "success_criteria" } });
     const resumed = await fetch(`${baseUrl}/api/interviews/${state.interviewId}`);
-    expect(await resumed.json()).toMatchObject({ mode: "deep", progress: { answered: 1, required: 24 }, question: { id: "success_criteria" } });
+    expect(await resumed.json()).toMatchObject({ mode: "deep", progress: { answered: 1, required: 24 }, answers: { safety_domains: [] }, answeredQuestions: [{ id: "safety_domains" }], question: { id: "success_criteria" } });
+
+    const focused = await post(`/api/interview/${state.interviewId}/mode`, "deep-to-focused", { caseId, mode: "adaptive" });
+    expect(await focused.json()).toMatchObject({ mode: "adaptive", progress: { answered: 1, required: 9 }, answers: { safety_domains: [] } });
+    const restoredDepth = await post(`/api/interview/${state.interviewId}/mode`, "focused-to-deep", { caseId, mode: "deep" });
+    expect(await restoredDepth.json()).toMatchObject({ mode: "deep", progress: { answered: 1, required: 24 } });
+
+    const revised = await post("/api/interview/answer", "deep-revise", { interviewId: state.interviewId, questionId: "safety_domains", answer: ["financial"] });
+    expect(await revised.json()).toMatchObject({ answers: { safety_domains: ["financial"] }, answeredQuestions: [{ id: "safety_domains" }] });
+
+    const stream = await fetch(`${baseUrl}/api/interview/${state.interviewId}/stream`);
+    expect(stream.headers.get("content-type")).toContain("text/event-stream");
+    const streamBody = await stream.text();
+    expect(streamBody).toContain("event: state");
+    expect(streamBody).toContain("event: question_token");
+    expect(streamBody).toContain("event: done");
+
+    const cancelled = await post(`/api/interview/${state.interviewId}/cancel`, "deep-cancel", { caseId });
+    expect(await cancelled.json()).toMatchObject({ status: "cancelled", answers: { safety_domains: ["financial"] } });
+    expect(repository.listLedger(caseId).map((entry) => entry.eventType)).toEqual(expect.arrayContaining([
+      "interview_mode_changed", "interview_answered", "interview_cancelled"
+    ]));
   });
 
   it("previews exact case archives, completely deletes a case, and restores the validated archive", async () => {
