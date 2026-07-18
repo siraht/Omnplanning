@@ -413,6 +413,19 @@ export type ProjectCorpusAnalysis = {
   projects: DecomposedProjectAnalysis[];
 };
 
+export type CompactDecomposedProjectAnalysis = Omit<DecomposedProjectAnalysis, "routes" | "workBreakdown"> & {
+  omittedDetail: {
+    routes: number;
+    workBreakdownTasks: number;
+    hint: string;
+  };
+};
+
+export type CompactProjectCorpusAnalysis = Omit<ProjectCorpusAnalysis, "projects"> & {
+  detail: "compact";
+  projects: CompactDecomposedProjectAnalysis[];
+};
+
 function round(value: number): number {
   return Number(value.toFixed(4));
 }
@@ -743,5 +756,26 @@ export function analyzeProjectCorpus(input: unknown): ProjectCorpusAnalysis {
       declaredSupportingConditions: projects.reduce((sum, project) => sum + (project.lifeGoalProfile?.supportingConditions.length ?? 0), 0)
     },
     projects
+  };
+}
+
+/**
+ * Project a full analysis into a bounded receipt for terminals, agents, and
+ * overview screens while retaining the selected route and all diagnostics.
+ * The exhaustive analyzer always runs first, so compact output never changes
+ * route ranking or disguises a partial search as complete.
+ */
+export function compactProjectCorpusAnalysis(analysis: ProjectCorpusAnalysis): CompactProjectCorpusAnalysis {
+  return {
+    ...analysis,
+    detail: "compact",
+    projects: analysis.projects.map(({ routes, workBreakdown, ...project }) => ({
+      ...project,
+      omittedDetail: {
+        routes: routes.length,
+        workBreakdownTasks: project.declaredTaskCount,
+        hint: "Repeat without compact detail to emit every route and the complete work breakdown."
+      }
+    }))
   };
 }

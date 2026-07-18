@@ -8,7 +8,7 @@ const directory = mkdtempSync(join(tmpdir(), "omnplanning-cli-process-"));
 const cli = resolve("src/cli.ts");
 
 function run(args: string[]) {
-  return spawnSync(process.execPath, ["--import=tsx", cli, ...args], { encoding: "utf8", cwd: resolve(".") });
+  return spawnSync(process.execPath, ["--import=tsx", cli, ...args], { encoding: "utf8", cwd: resolve("."), maxBuffer: 64 * 1024 * 1024 });
 }
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -54,5 +54,34 @@ describe("CLI process contract", () => {
         feasibleRoutes: 72
       }
     });
+  });
+
+  it("emits a bounded life-goal receipt without changing exhaustive route analysis", () => {
+    const result = run(["project-analyze", "--compact", "--input", resolve("examples/life-goal-dogfood-corpus.json")]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    const receipt = JSON.parse(result.stdout);
+    expect(Buffer.byteLength(result.stdout)).toBeLessThan(500_000);
+    expect(receipt).toMatchObject({
+      corpusId: "twenty-long-horizon-life-goals-2026-07-18",
+      detail: "compact",
+      summary: {
+        projects: 20,
+        completed: 20,
+        declaredAtomicTasks: 1253,
+        routeCombinations: 1620,
+        feasibleRoutes: 1040,
+        lifeGoals: 20,
+        declaredIdentityTraits: 100,
+        declaredSupportingConditions: 160
+      },
+      projects: expect.arrayContaining([expect.objectContaining({
+        projectId: "enduring-partnership-and-family-life",
+        selectedRoute: expect.objectContaining({ lifeGoalCoverage: expect.any(Object) }),
+        omittedDetail: { routes: 81, workBreakdownTasks: expect.any(Number), hint: expect.any(String) }
+      })])
+    });
+    expect(receipt.projects[0].routes).toBeUndefined();
+    expect(receipt.projects[0].workBreakdown).toBeUndefined();
   });
 });

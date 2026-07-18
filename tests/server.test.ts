@@ -765,6 +765,7 @@ describe("API mutation integrity", () => {
       },
       preview: { case: { userGoal: correctedTargetOutcome }, outcome: { targetOutcome: correctedTargetOutcome } }
     });
+
     expect(repository.listVersions(caseId)).toHaveLength(1);
     expect(repository.getWorld(caseId)?.case.userGoal).toBe("Launch a sustainable consulting offer");
 
@@ -1550,6 +1551,17 @@ describe("API mutation integrity", () => {
       corpusId: "server-project-corpus",
       summary: { projects: 1, completed: 1, routeCombinations: 2 },
       projects: [{ projectId: "server-project", selectedRouteId: "route=careful", declaredAtomicTaskCount: 10 }]
+    });
+
+    const compact = await post("/api/projects/analyze", "project-corpus-compact", { request, detail: "compact" });
+    expect(compact.status).toBe(200);
+    expect(await compact.json()).toMatchObject({
+      detail: "compact",
+      projects: [{
+        projectId: "server-project",
+        selectedRouteId: "route=careful",
+        omittedDetail: { routes: 2, workBreakdownTasks: 11, hint: expect.any(String) }
+      }]
     });
 
     const invalid = await post("/api/projects/analyze", "project-corpus-invalid", { request: {} });

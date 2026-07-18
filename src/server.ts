@@ -77,7 +77,7 @@ import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } fr
 import { findPackageRoot } from "./runtimePaths.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
-import { analyzeProjectCorpus } from "./planning/projectDecomposition.js";
+import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
 import { applyOutcomeContractRevision, previewOutcomeContractRevision } from "./planning/outcomeRevision.js";
 
 type ActorSource = {
@@ -2116,9 +2116,10 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   app.post("/api/projects/analyze", (request, response) => {
     void executeMutation(request, response, "POST:/api/projects/analyze", () => {
       try {
+        const analysis = analyzeProjectCorpus(request.body.request);
         return {
           status: 200,
-          body: analyzeProjectCorpus(request.body.request)
+          body: request.body.detail === "compact" ? compactProjectCorpusAnalysis(analysis) : analysis
         };
       } catch (error) {
         return {
