@@ -84,6 +84,16 @@ export function validatePlanGraph(value: unknown): ValidationResult {
     return { ok: false, errors: parsed.error.issues.map((issue) => issue.message), warnings: [] };
   }
   const errors: string[] = [];
+  const nodeIds = new Set<string>();
+  const edgeIds = new Set<string>();
+  for (const node of parsed.data.nodes) {
+    if (nodeIds.has(node.id)) errors.push(`graph contains duplicate node id ${node.id}`);
+    nodeIds.add(node.id);
+  }
+  for (const edge of parsed.data.edges) {
+    if (edgeIds.has(edge.id)) errors.push(`graph contains duplicate edge id ${edge.id}`);
+    edgeIds.add(edge.id);
+  }
   const nodes = new Map(parsed.data.nodes.map((node) => [node.id, node]));
   for (const node of parsed.data.nodes) {
     if (!validLayerTypes[node.layer].has(node.type)) {
@@ -119,6 +129,21 @@ export function validatePlanningWorld(value: unknown): ValidationResult {
   const world: PlanningWorld = parsed.data;
   const errors: string[] = [];
   const warnings: string[] = [];
+  const requireUniqueIds = (label: string, records: Array<{ id: string }>) => {
+    const ids = new Set<string>();
+    for (const record of records) {
+      if (ids.has(record.id)) errors.push(`${label} contains duplicate id ${record.id}`);
+      ids.add(record.id);
+    }
+  };
+  requireUniqueIds("routes", world.routes);
+  requireUniqueIds("tasks", world.tasks);
+  requireUniqueIds("evidence", world.evidence);
+  requireUniqueIds("decisions", world.decisions);
+  requireUniqueIds("reinterview queue", world.reinterviewQueue);
+  requireUniqueIds("monitoring checks", world.monitoring.checks);
+  requireUniqueIds("computation runs", world.computationRuns);
+  requireUniqueIds("plan versions", world.planVersions);
   const graph = validatePlanGraph(world.graph);
   errors.push(...graph.errors);
   const weights = validateRouteWeightSets(world.routes);
