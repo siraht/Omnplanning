@@ -617,6 +617,8 @@ export function applyRoutePlanningResult(
     if (!routeNode) throw new Error(`route ${plan.routeId} has no strategic graph node`);
     for (const node of plan.nodes) {
       const graphType = graphNodeType(node.kind);
+      const priorTask = graphType.type === "task" ? world.tasks.find((task) => task.id === node.id) : undefined;
+      const preservedTerminal = priorTask?.execution?.status === "completed" || priorTask?.execution?.status === "cancelled";
       const graphNode = {
         id: node.id,
         ...graphType,
@@ -626,12 +628,19 @@ export function applyRoutePlanningResult(
         ...(graphType.type === "task"
           ? {
               execution: {
-                status: plan.feasibility === "feasible" ? "queued" as const : "blocked" as const,
-                updatedAt: now,
-                rationale: plan.feasibility === "feasible"
-                  ? `Approved backwards route plan for ${plan.routeId}.`
-                  : `Hard constraints prevent this route from being scheduled: ${plan.hardConstraintFailures.join("; ")}`,
-                completionEvidenceIds: []
+                ...(priorTask?.execution ?? {
+                  status: "queued" as const,
+                  updatedAt: now,
+                  rationale: `Approved backwards route plan for ${plan.routeId}.`,
+                  completionEvidenceIds: []
+                }),
+                ...(plan.feasibility === "infeasible" && !preservedTerminal
+                  ? {
+                      status: "blocked" as const,
+                      updatedAt: now,
+                      rationale: `Hard constraints prevent this route from being scheduled: ${plan.hardConstraintFailures.join("; ")}`
+                    }
+                  : {})
               }
             }
           : {})

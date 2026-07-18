@@ -8,6 +8,7 @@ import {
   routePlanningRequestSchema,
   type RoutePlanningRequest
 } from "../src/planning/routePlanner.js";
+import { transitionTask } from "../src/execution/tasks.js";
 import { seedWorldFromTemplate, type TemplateId } from "../src/templates/templates.js";
 
 function twoRouteWorld(template: TemplateId): PlanningWorld {
@@ -212,6 +213,23 @@ describe("backwards route planning and decision comparison", () => {
     for (const route of applied.routes) {
       expect(hashJson(route.outcomeProbabilityAssessment)).toBe(result.comparison.preservedProbabilityAssessmentHashes[route.id]);
     }
+  });
+
+  it("preserves execution state when an approved route plan retains the same task ids", () => {
+    const world = twoRouteWorld("business_launch");
+    const result = planRoutes(world, request(world));
+    const actor = { actorId: "test-user", actorType: "user" as const, source: "route planner test" };
+    const first = applyRoutePlanningResult(world, result, actor);
+    const taskId = first.tasks[0].id;
+    const progressed = transitionTask(first, taskId, {
+      status: "in_progress",
+      rationale: "The reversible test started with the approved scope."
+    });
+    const reapplied = applyRoutePlanningResult(progressed, result, actor);
+    expect(reapplied.tasks.find((task) => task.id === taskId)?.execution).toMatchObject({
+      status: "in_progress",
+      rationale: "The reversible test started with the approved scope."
+    });
   });
 
   it("rejects task proposals without risk, evidence, maintenance, and stop-loss traceability", () => {
