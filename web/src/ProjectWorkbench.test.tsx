@@ -125,6 +125,10 @@ describe("project route atlas", () => {
         persistentTensions: { covered: 1, total: 1 }, reviewCadences: { covered: 3, total: 3 }
       }
     });
+    lifeAnalysis.projects[0].routes = Array.from({ length: 20 }, (_, index) => ({
+      ...structuredClone(analysis.projects[0].routes[0]),
+      routeId: `life-path-${index + 1}`
+    }));
 
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
       const body = String(input).includes("/analyze") ? lifeAnalysis : lifeCorpus;
@@ -142,5 +146,8 @@ describe("project route atlas", () => {
     expect(screen.getByText("Closeness and autonomy")).toBeInTheDocument();
     expect(screen.getByText("2400h")).toBeInTheDocument();
     expect(screen.getAllByText("180h").length).toBeGreaterThan(0);
+    expect(screen.getByText("15 of 20 matching routes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 20" }));
+    expect(screen.getByText("20 of 20 matching routes")).toBeInTheDocument();
   });
 });

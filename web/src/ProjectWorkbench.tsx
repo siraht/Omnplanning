@@ -244,6 +244,9 @@ export function ProjectWorkbench() {
   const [detailedProject, setDetailedProject] = useState<ProjectAnalysis>();
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [query, setQuery] = useState("");
+  const [routeQuery, setRouteQuery] = useState("");
+  const [routeState, setRouteState] = useState<"all" | "feasible" | "blocked">("all");
+  const [showAllRoutes, setShowAllRoutes] = useState(false);
   const [busy, setBusy] = useState<"load" | "analyze" | "">("");
   const [detailBusy, setDetailBusy] = useState(false);
   const [error, setError] = useState("");
@@ -258,6 +261,15 @@ export function ProjectWorkbench() {
     if (!normalized) return result?.projects ?? [];
     return (result?.projects ?? []).filter((project) => `${project.title} ${project.projectId}`.toLowerCase().includes(normalized));
   }, [query, result]);
+  const filteredRoutes = useMemo(() => {
+    const normalized = routeQuery.trim().toLowerCase();
+    return (selected?.routes ?? []).filter((route) => {
+      if (routeState === "feasible" && !route.feasible) return false;
+      if (routeState === "blocked" && route.feasible) return false;
+      return !normalized || `${route.routeId} ${route.infeasibilityReasons.join(" ")}`.toLowerCase().includes(normalized);
+    });
+  }, [routeQuery, routeState, selected?.routes]);
+  const displayedRoutes = showAllRoutes ? filteredRoutes : filteredRoutes.slice(0, 15);
 
   function filterProjects(value: string) {
     setQuery(value);
@@ -307,6 +319,9 @@ export function ProjectWorkbench() {
   async function selectProject(projectId: string, corpus = loaded) {
     setSelectedProjectId(projectId);
     setDetailedProject(undefined);
+    setRouteQuery("");
+    setRouteState("all");
+    setShowAllRoutes(false);
     if (!corpus) return;
     const project = corpus.projects.find((candidate) => candidate.projectId === projectId);
     if (!project) return;
@@ -437,7 +452,7 @@ export function ProjectWorkbench() {
           <div className="project-atlas">
             <aside className="project-atlas__index" aria-label="Analyzed projects">
               <label htmlFor="project-filter">Filter projects</label>
-              <input id="project-filter" type="search" value={query} onChange={(event) => filterProjects(event.target.value)} placeholder="Website, taxes, music…" />
+              <input id="project-filter" type="search" value={query} onChange={(event) => filterProjects(event.target.value)} placeholder="Title or goal ID…" />
               <div className="project-atlas__list">
                 {visibleProjects.map((project) => (
                   <button
@@ -527,10 +542,16 @@ export function ProjectWorkbench() {
 
                     <section className="project-section">
                       <div className="project-section__heading"><span>04</span><div><h3>All route candidates</h3><p>Infeasible alternatives remain in the record with exact failure reasons.</p></div></div>
-                      {selected.routes ? <div className="route-table-wrap">
+                      {selected.routes ? <>
+                        <div className="route-controls">
+                          <label htmlFor="route-filter">Filter routes<input id="route-filter" type="search" value={routeQuery} onChange={(event) => setRouteQuery(event.target.value)} placeholder="Option or failure reason…" /></label>
+                          <label htmlFor="route-state">Route state<select id="route-state" value={routeState} onChange={(event) => { setRouteState(event.target.value as typeof routeState); setShowAllRoutes(false); }}><option value="all">All states</option><option value="feasible">Feasible only</option><option value="blocked">Blocked only</option></select></label>
+                          <div><span>{displayedRoutes.length} of {filteredRoutes.length} matching routes</span>{filteredRoutes.length > 15 && <button className="text-button" onClick={() => setShowAllRoutes((value) => !value)}>{showAllRoutes ? "Show first 15" : `Show all ${filteredRoutes.length}`}</button>}</div>
+                        </div>
+                        <div className="route-table-wrap">
                         <table className="route-table">
                           <thead><tr><th>Route</th><th>State</th><th>Hours</th>{selected.lifeGoalProfile && <th>Annual load</th>}<th>Cost</th><th>Risk</th><th>Worst state</th><th>Max regret</th></tr></thead>
-                          <tbody>{(selected.routes ?? []).map((route) => (
+                          <tbody>{displayedRoutes.map((route) => (
                             <tr key={route.routeId} className={route.routeId === selected.selectedRouteId ? "route-table__selected" : ""}>
                               <td>{displayId(route.routeId)}</td>
                               <td>{route.feasible ? "Feasible" : <><abbr title={route.infeasibilityReasons.join(" ")}>Blocked</abbr><span className="sr-only">: {route.infeasibilityReasons.join(" ")}</span></>}</td>
@@ -543,7 +564,9 @@ export function ProjectWorkbench() {
                             </tr>
                           ))}</tbody>
                         </table>
-                      </div> : <p className="project-detail-loading">{detailBusy ? "Loading all route candidates for this project…" : selected.omittedDetail?.hint}</p>}
+                        </div>
+                        {!displayedRoutes.length && <p className="project-detail-loading">No route matches this filter.</p>}
+                      </> : <p className="project-detail-loading">{detailBusy ? "Loading all route candidates for this project…" : selected.omittedDetail?.hint}</p>}
                     </section>
 
                     <section className="project-section">

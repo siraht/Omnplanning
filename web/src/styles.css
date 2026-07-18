@@ -474,6 +474,12 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .life-architecture__review ul { margin: 0; padding-left: 1rem; color: #d8ded9; font-size: .66rem; line-height: 1.65; }
 .life-architecture__cadence { margin: 1rem 0 0; padding-top: .8rem; border-top: 1px solid #5e6963; color: #f09c86; font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
 .project-detail-loading { margin: 0; padding: 1.2rem; border: 1px dashed var(--rule-dark); color: var(--ink-soft); font-size: .7rem; line-height: 1.5; }
+.route-controls { display: grid; grid-template-columns: minmax(220px,1fr) minmax(150px,.45fr) auto; gap: .75rem; align-items: end; margin-bottom: .8rem; }
+.route-controls label { margin: 0; }
+.route-controls input, .route-controls select { display: block; margin-top: .4rem; background: #fffdf8; }
+.route-controls > div { display: flex; min-height: 46px; align-items: center; justify-content: flex-end; gap: .8rem; padding: .55rem .7rem; border: 1px solid var(--rule-dark); }
+.route-controls > div span { color: var(--ink-soft); font-size: .58rem; white-space: nowrap; }
+.route-controls .text-button { color: var(--signal-dark); font-size: .58rem; white-space: nowrap; }
 .route-table-wrap { overflow-x: auto; border: 1px solid var(--ink); }
 .route-table { width: 100%; border-collapse: collapse; font-size: .66rem; }
 .route-table th { padding: .65rem .8rem; background: var(--ink); color: var(--paper-light); text-align: left; text-transform: uppercase; letter-spacing: .07em; white-space: nowrap; }
@@ -503,7 +509,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .topbar { height: auto; min-height: 72px; align-items: flex-start; gap: .8rem; padding-top: .85rem; padding-bottom: .85rem; }
   .topbar__actions { align-items: flex-end; flex-direction: column-reverse; gap: .6rem; }
   .project-results__header, .critical-chain li > div { align-items: flex-start; flex-direction: column; }
-  .project-results__metrics, .project-atlas__list, .selection-ledger, .gate-ledger, .life-architecture__masthead, .life-architecture__conditions, .life-architecture__grid, .life-architecture__review { grid-template-columns: 1fr; }
+  .project-results__metrics, .project-atlas__list, .selection-ledger, .gate-ledger, .life-architecture__masthead, .life-architecture__conditions, .life-architecture__grid, .life-architecture__review, .route-controls { grid-template-columns: 1fr; }
+  .route-controls > div { justify-content: space-between; }
   .life-architecture__masthead > div:first-child { grid-column: auto; }
   .project-atlas__sheet > header { grid-template-columns: 1fr; }
   .selected-route dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
