@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectAttachedForecasts, forecastModelLabel, forecastTarget, policyLabel, shortHash } from "./forecastModel";
+import { collectAttachedForecasts, forecastModelLabel, forecastTarget, localDateTimeValue, policyLabel, shortHash } from "./forecastModel";
 import type { PlanningWorld } from "./types";
 
 function worldFixture(): PlanningWorld {
@@ -45,5 +45,10 @@ describe("forecast browser model", () => {
     expect(policyLabel(world, "route-1")).toBe("Sell a bounded pilot");
     expect(policyLabel(world, "reference:case-1")).toBe("Continue current operations");
     expect(shortHash("1234567890abcdef")).toBe("1234567890ab…");
+  });
+
+  it("formats datetime-local values without shifting the represented instant", () => {
+    const instant = new Date("2026-07-17T12:34:00.000Z");
+    expect(new Date(localDateTimeValue(instant)).getTime()).toBe(instant.getTime());
   });
 });

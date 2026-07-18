@@ -61,3 +61,8 @@ export function policyLabel(world: PlanningWorld, policyId: string | undefined):
 export function shortHash(value: unknown): string {
   return typeof value === "string" && value.length > 0 ? `${value.slice(0, 12)}…` : "Unavailable";
 }
+
+export function localDateTimeValue(date: Date): string {
+  const localMillis = date.getTime() - date.getTimezoneOffset() * 60_000;
+  return new Date(localMillis).toISOString().slice(0, 16);
+}
