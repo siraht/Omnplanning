@@ -51,7 +51,9 @@ try {
   const validation = JSON.parse(command(executable, ["validate-sample"], consumerDirectory));
   if (validation.ok !== true) throw new Error("Installed CLI rejected its bundled sample");
   const database = join(consumerDirectory, "acceptance.db");
-  const caseId = command(executable, ["new", "--goal", "Verify an installed Omnplanning package", "--db", database], consumerDirectory).trim();
+  const created = JSON.parse(command(executable, ["new", "--goal", "Verify an installed Omnplanning package", "--db", database], consumerDirectory));
+  if (created.committed !== true) throw new Error("Installed CLI did not confirm the case write");
+  const caseId = created.caseId;
   const exported = JSON.parse(command(executable, ["export", "--case", caseId, "--format", "json", "--db", database], consumerDirectory));
   if (exported.world.case.userGoal !== "Verify an installed Omnplanning package") throw new Error("Installed CLI round-trip changed the case goal");
   const debtInput = join(consumerDirectory, "node_modules", "omnplanning-v2", "examples", "debt-payoff.json");

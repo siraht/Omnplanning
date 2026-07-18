@@ -28,6 +28,7 @@ import {
   robotGuide
 } from "./cliDiscovery.js";
 import { caseStatus, diagnoseInstallation, listWorkspaceCases, showCase, triageWorkspace } from "./cliWorkspace.js";
+import { cliErrorDocument } from "./cliErrors.js";
 
 const program = new Command();
 
@@ -36,7 +37,8 @@ program
   .description("Compile, compare, execute, monitor, and revise explicit local-first plans.")
   .version(installedVersion())
   .showSuggestionAfterError()
-  .showHelpAfterError("Run 'omnplan-v2 --help' for the complete command surface.")
+  .exitOverride()
+  .configureOutput({ outputError: () => undefined })
   .addHelpText(
     "after",
     `\nAgent discovery:\n  omnplan-v2 capabilities        Machine-readable command and safety contract\n  omnplan-v2 robot-docs          Paste-ready safe operating guide\n  omnplan-v2 schema              List live input contracts\n\nExamples:\n  omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff --dry-run\n  omnplan-v2 methods-analyze --input examples/planning-methods.json\n  omnplan-v2 triage --db .omnplanning/omnplanning-v2.db\n`
@@ -172,13 +174,30 @@ program.command("validate-sample").description("Validate the bundled sparse samp
 program
   .command("init-sample")
   .description("Persist the bundled sample PlanningWorld into local SQLite.")
+  .option("--dry-run", "validate and describe the write without creating a database")
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
-  .action((options: { db: string }) => {
+  .action((options: { dryRun?: boolean; db: string }) => {
+    const world = buildSampleWorld();
+    if (options.dryRun) {
+      process.stdout.write(JSON.stringify({
+        committed: false,
+        operation: "init-sample",
+        database: options.db,
+        preview: {
+          caseId: world.case.id,
+          goal: world.case.userGoal,
+          routes: world.routes.length,
+          tasks: world.tasks.length,
+          validation: validatePlanningWorld(world)
+        },
+        hint: "Repeat without --dry-run to create the database and persist this bundled sample shape."
+      }, null, 2) + "\n");
+      return;
+    }
     const repo = new PlanningRepository(options.db);
     try {
-      const world = buildSampleWorld();
       repo.saveNewWorld(world);
-      process.stdout.write(`${world.case.id}\n`);
+      process.stdout.write(JSON.stringify({ committed: true, operation: "init-sample", caseId: world.case.id, database: options.db }) + "\n");
     } finally {
       repo.close();
     }
@@ -189,13 +208,32 @@ program
   .description("Seed a sparse plan from a template.")
   .requiredOption("--goal <goal>", "desired outcome")
   .option("--template <id>", "business_launch | skill_acquisition | decision_evaluation | debt_payoff", "business_launch")
+  .option("--dry-run", "validate and describe the write without creating a database")
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
-  .action((options: { goal: string; template: TemplateId; db: string }) => {
+  .action((options: { goal: string; template: TemplateId; dryRun?: boolean; db: string }) => {
+    const world = seedWorldFromTemplate(options.template, options.goal);
+    if (options.dryRun) {
+      process.stdout.write(JSON.stringify({
+        committed: false,
+        operation: "new",
+        database: options.db,
+        preview: {
+          caseId: world.case.id,
+          goal: world.case.userGoal,
+          template: options.template,
+          targetOutcome: world.outcome.targetOutcome,
+          routes: world.routes.length,
+          tasks: world.tasks.length,
+          validation: validatePlanningWorld(world)
+        },
+        hint: "Repeat without --dry-run to create the database if needed and persist a new case with fresh identifiers."
+      }, null, 2) + "\n");
+      return;
+    }
     const repo = new PlanningRepository(options.db);
     try {
-      const world = seedWorldFromTemplate(options.template, options.goal);
       repo.saveNewWorld(world);
-      process.stdout.write(`${world.case.id}\n`);
+      process.stdout.write(JSON.stringify({ committed: true, operation: "new", caseId: world.case.id, database: options.db }) + "\n");
     } finally {
       repo.close();
     }
@@ -339,7 +377,7 @@ program
     const repo = new PlanningRepository(options.db);
     try {
       const world = repo.restoreVersion(options.case, options.version, { actorId: "local-user", actorType: "user", source: "cli" });
-      process.stdout.write(`${world.planVersions.at(-1)?.id}\n`);
+      process.stdout.write(JSON.stringify({ committed: true, operation: "restore", caseId: options.case, versionId: world.planVersions.at(-1)?.id }) + "\n");
     } finally {
       repo.close();
     }
@@ -384,5 +422,19 @@ program
     process.stdout.write(JSON.stringify({ committed: false, result: analyzePlanningMethods(request) }, null, 2) + "\n");
   });
 
-if (process.argv.length === 2) program.outputHelp();
-else void program.parseAsync();
+async function run(): Promise<void> {
+  if (process.argv.length === 2) {
+    program.outputHelp();
+    return;
+  }
+  try {
+    await program.parseAsync();
+  } catch (error) {
+    const result = cliErrorDocument(error);
+    if (result.exitCode === 0) return;
+    process.stderr.write(JSON.stringify(result.document, null, 2) + "\n");
+    process.exitCode = result.exitCode;
+  }
+}
+
+void run();
