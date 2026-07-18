@@ -1,0 +1,137 @@
+{
+  "contractVersion": "1.0",
+  "requestId": "validated-product-launch-methods-v1",
+  "methods": [
+    "goal_regression",
+    "htn_decomposition",
+    "and_or",
+    "critical_path",
+    "partial_order",
+    "temporal_network",
+    "state_reachability"
+  ],
+  "goalRegression": {
+    "initialFacts": ["problem-defined"],
+    "goalFacts": ["pilot-delivered"],
+    "actions": [
+      {
+        "id": "collect-evidence",
+        "label": "Collect decision-relevant evidence",
+        "preconditions": ["problem-defined"],
+        "addEffects": ["evidence-collected"],
+        "deleteEffects": [],
+        "cost": 2
+      },
+      {
+        "id": "design-pilot",
+        "label": "Design a bounded pilot",
+        "preconditions": ["evidence-collected"],
+        "addEffects": ["pilot-designed"],
+        "deleteEffects": [],
+        "cost": 3
+      },
+      {
+        "id": "deliver-pilot",
+        "label": "Deliver the bounded pilot",
+        "preconditions": ["pilot-designed"],
+        "addEffects": ["pilot-delivered"],
+        "deleteEffects": [],
+        "cost": 4
+      },
+      {
+        "id": "unvalidated-launch",
+        "label": "Launch without a pilot",
+        "preconditions": ["problem-defined"],
+        "addEffects": ["pilot-delivered"],
+        "deleteEffects": ["evidence-collected"],
+        "cost": 20
+      }
+    ],
+    "algorithm": "a_star",
+    "beamWidth": 20,
+    "maxExpandedStates": 1000
+  },
+  "htn": {
+    "initialFacts": ["problem-defined"],
+    "rootTasks": ["validated-launch"],
+    "tasks": [
+      {"id": "validated-launch", "label": "Run a validated launch", "kind": "compound"},
+      {"id": "evidence-task", "label": "Collect evidence", "kind": "primitive", "actionId": "collect-evidence"},
+      {"id": "design-task", "label": "Design pilot", "kind": "primitive", "actionId": "design-pilot"},
+      {"id": "delivery-task", "label": "Deliver pilot", "kind": "primitive", "actionId": "deliver-pilot"}
+    ],
+    "methods": [
+      {
+        "id": "evidence-first-launch",
+        "taskId": "validated-launch",
+        "label": "Evidence-first launch method",
+        "preconditions": ["problem-defined"],
+        "orderedSubtasks": ["evidence-task", "design-task", "delivery-task"],
+        "priority": 0
+      }
+    ],
+    "actions": [
+      {"id": "collect-evidence", "label": "Collect evidence", "preconditions": ["problem-defined"], "addEffects": ["evidence-collected"], "deleteEffects": [], "cost": 2},
+      {"id": "design-pilot", "label": "Design pilot", "preconditions": ["evidence-collected"], "addEffects": ["pilot-designed"], "deleteEffects": [], "cost": 3},
+      {"id": "deliver-pilot", "label": "Deliver pilot", "preconditions": ["pilot-designed"], "addEffects": ["pilot-delivered"], "deleteEffects": [], "cost": 4}
+    ],
+    "maxExpandedTasks": 1000
+  },
+  "andOr": {
+    "rootId": "launch-ready",
+    "nodes": [
+      {"id": "launch-ready", "label": "Launch ready", "kind": "and", "children": ["legal-ready", "delivery-route"], "available": true, "cost": 0},
+      {"id": "legal-ready", "label": "Legal review complete", "kind": "leaf", "children": [], "available": true, "cost": 3},
+      {"id": "delivery-route", "label": "Delivery route", "kind": "or", "children": ["manual-pilot", "automated-pilot"], "available": true, "cost": 0},
+      {"id": "manual-pilot", "label": "Manual pilot", "kind": "leaf", "children": [], "available": true, "cost": 5},
+      {"id": "automated-pilot", "label": "Automated pilot", "kind": "leaf", "children": [], "available": true, "cost": 11}
+    ]
+  },
+  "criticalPath": {
+    "durationUnit": "week",
+    "targetDeadline": 9,
+    "tasks": [
+      {"id": "research", "label": "Research", "dependencies": [], "optimisticDuration": 1, "mostLikelyDuration": 2, "pessimisticDuration": 3},
+      {"id": "design", "label": "Design", "dependencies": ["research"], "optimisticDuration": 1, "mostLikelyDuration": 2, "pessimisticDuration": 4},
+      {"id": "legal", "label": "Legal review", "dependencies": ["research"], "optimisticDuration": 1, "mostLikelyDuration": 1, "pessimisticDuration": 2},
+      {"id": "deliver", "label": "Deliver", "dependencies": ["design", "legal"], "optimisticDuration": 2, "mostLikelyDuration": 3, "pessimisticDuration": 5}
+    ]
+  },
+  "partialOrder": {
+    "initialFacts": ["problem-defined"],
+    "steps": [
+      {"id": "research", "label": "Research", "preconditions": ["problem-defined"], "addEffects": ["evidence-collected"], "deleteEffects": []},
+      {"id": "design", "label": "Design", "preconditions": ["evidence-collected"], "addEffects": ["pilot-designed"], "deleteEffects": []},
+      {"id": "deliver", "label": "Deliver", "preconditions": ["pilot-designed"], "addEffects": ["pilot-delivered"], "deleteEffects": []}
+    ],
+    "orderings": [
+      {"before": "research", "after": "design"},
+      {"before": "design", "after": "deliver"}
+    ],
+    "causalLinks": [
+      {"producer": "research", "consumer": "design", "condition": "evidence-collected"},
+      {"producer": "design", "consumer": "deliver", "condition": "pilot-designed"}
+    ]
+  },
+  "temporalNetwork": {
+    "events": ["start", "evidence-reviewed", "pilot-started", "pilot-finished"],
+    "anchorEvent": "start",
+    "constraints": [
+      {"fromEvent": "start", "toEvent": "evidence-reviewed", "minimumLag": 1, "maximumLag": 3},
+      {"fromEvent": "evidence-reviewed", "toEvent": "pilot-started", "minimumLag": 0, "maximumLag": 2},
+      {"fromEvent": "pilot-started", "toEvent": "pilot-finished", "minimumLag": 2, "maximumLag": 4}
+    ]
+  },
+  "stateReachability": {
+    "states": ["defined", "tested", "approved", "delivered"],
+    "initialState": "defined",
+    "goalStates": ["delivered"],
+    "transitions": [
+      {"id": "run-test", "label": "Run test", "fromState": "defined", "toState": "tested", "cost": 2},
+      {"id": "approve", "label": "Approve pilot", "fromState": "tested", "toState": "approved", "cost": 1},
+      {"id": "deliver", "label": "Deliver pilot", "fromState": "approved", "toState": "delivered", "cost": 3},
+      {"id": "rush", "label": "Rush directly", "fromState": "defined", "toState": "delivered", "cost": 15}
+    ],
+    "maxExpandedStates": 1000
+  }
+}

@@ -41,7 +41,7 @@ try {
   for (const forbidden of ["node_modules/", "tests/", "dogfood-output/", "omnplanning-v2-revisions.md", "plan_audit_fixes.diff", ".omnplanning/"]) {
     if (listing.includes(forbidden)) throw new Error(`Published tarball leaked excluded path: ${forbidden}`);
   }
-  for (const required of ["package/dist/src/cli.js", "package/web-dist/index.html", "package/engine/omnplanning_engine/main.py", "package/examples/debt-payoff.json"]) {
+  for (const required of ["package/dist/src/cli.js", "package/web-dist/index.html", "package/engine/omnplanning_engine/main.py", "package/examples/debt-payoff.json", "package/examples/planning-methods.json"]) {
     if (!listing.includes(required)) throw new Error(`Published tarball is missing ${required}`);
   }
 
@@ -58,6 +58,11 @@ try {
   const debtPlan = JSON.parse(command(executable, ["debt-plan", "--input", debtInput], consumerDirectory));
   if (debtPlan.result.projections.length !== 3 || debtPlan.result.projections[0].scheduleSummary?.omitted !== true) {
     throw new Error("Installed CLI debt payoff summary omitted a route or emitted the full schedule by default");
+  }
+  const methodInput = join(consumerDirectory, "node_modules", "omnplanning-v2", "examples", "planning-methods.json");
+  const methodAnalysis = JSON.parse(command(executable, ["methods-analyze", "--input", methodInput], consumerDirectory));
+  if (methodAnalysis.result.results.length !== 7 || methodAnalysis.result.results.some((result) => result.status !== "completed")) {
+    throw new Error("Installed CLI did not complete every bundled transparent planning method");
   }
 
   const port = await availablePort();

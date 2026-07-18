@@ -18,6 +18,7 @@ import { buildOperatingGuide } from "./planning/operatingGuide.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 import { runKernelPreview } from "./computation/kernels.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
+import { analyzePlanningMethods } from "./planning/methodEngine.js";
 
 const program = new Command();
 
@@ -268,6 +269,15 @@ program
           }
         }));
     process.stdout.write(JSON.stringify({ committed: false, result: { ...result, projections } }, null, 2) + "\n");
+  });
+
+program
+  .command("methods-analyze")
+  .description("Run selected deterministic planning methods over a versioned JSON contract without mutating a case.")
+  .requiredOption("--input <path>", "planning method request JSON path")
+  .action((options: { input: string }) => {
+    const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+    process.stdout.write(JSON.stringify({ committed: false, result: analyzePlanningMethods(request) }, null, 2) + "\n");
   });
 
 program.parseAsync();

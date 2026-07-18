@@ -441,6 +441,10 @@ function normalCdf(value: number) {
   return 0.5 * (1 + sign * error);
 }
 
+function cleanFloat(value: number) {
+  return Math.abs(value) < 1e-12 ? 0 : value;
+}
+
 function analyzeCriticalPath(input: z.infer<typeof criticalPathSchema>): MethodResult {
   assertUnique("critical-path task", input.tasks.map((task) => task.id));
   const taskById = new Map(input.tasks.map((task) => [task.id, task]));
@@ -483,11 +487,11 @@ function analyzeCriticalPath(input: z.infer<typeof criticalPathSchema>): MethodR
     taskId: id,
     expectedDuration: expected.get(id),
     variance: variance.get(id),
-    earliestStart: earliestStart.get(id),
-    earliestFinish: earliestFinish.get(id),
-    latestStart: latestStart.get(id),
-    latestFinish: latestFinish.get(id),
-    slack: latestStart.get(id)! - earliestStart.get(id)!,
+    earliestStart: cleanFloat(earliestStart.get(id)!),
+    earliestFinish: cleanFloat(earliestFinish.get(id)!),
+    latestStart: cleanFloat(latestStart.get(id)!),
+    latestFinish: cleanFloat(latestFinish.get(id)!),
+    slack: cleanFloat(latestStart.get(id)! - earliestStart.get(id)!),
     critical: Math.abs(latestStart.get(id)! - earliestStart.get(id)!) < 1e-9
   }));
   return {

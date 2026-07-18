@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { analyzePlanningMethods, planningMethodRequestSchema } from "../src/planning/methodEngine.js";
 
 const action = (
@@ -260,5 +261,21 @@ describe("planning method engine", () => {
       "state_reachability: 1 explicit graph additions; exact"
     ]);
     expect(result.requestHash).toHaveLength(64);
+  });
+
+  it("runs the bundled multi-method workflow as a human-readable accepted result", () => {
+    const example = JSON.parse(readFileSync(new URL("../examples/planning-methods.json", import.meta.url), "utf8")) as unknown;
+    const result = analyzePlanningMethods(example);
+    expect(result.results).toHaveLength(7);
+    expect(result.results.every((item) => item.status === "completed")).toBe(true);
+    expect(result.results.find((item) => item.method === "goal_regression")?.output).toMatchObject({
+      actionIds: ["collect-evidence", "design-pilot", "deliver-pilot"],
+      totalCost: 9
+    });
+    expect(result.results.find((item) => item.method === "and_or")?.output).toMatchObject({
+      selectedLeafIds: ["legal-ready", "manual-pilot"],
+      minimumCost: 8
+    });
+    expect(result.composition.every((item) => item.endsWith("exact") || item.endsWith("bounded_approximation"))).toBe(true);
   });
 });
