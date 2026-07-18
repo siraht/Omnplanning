@@ -1,5 +1,6 @@
 import { ChangeEvent, useMemo, useRef, useState } from "react";
 import { api, post } from "./api";
+import type { PlanningWorld } from "./types";
 
 type LifeGoalProfile = {
   horizonYears: number;
@@ -108,6 +109,22 @@ type CorpusAnalysis = {
     declaredSupportingConditions?: number;
   };
   projects: ProjectAnalysis[];
+};
+
+type IntegrationPreview = {
+  committed: false;
+  caseId: string;
+  projectId: string;
+  baseVersionId: string;
+  requestHash: string;
+  previewHash: string;
+  effects: {
+    executableTasks: number;
+    blockedTasks: number;
+    decisionRecords: number;
+    dependencyEdges: number;
+    replacesPriorProjectLayer: boolean;
+  };
 };
 
 function displayId(value: string): string {
@@ -236,8 +253,9 @@ function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route:
   );
 }
 
-/** Read-only workbench for validating a complete project corpus and every bounded route combination. */
-export function ProjectWorkbench() {
+/** Analyze complete project corpora and optionally compile one exact approved route into the active case. */
+export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWorld; onCaseUpdated?: () => Promise<void> }) {
+  const Root = world ? "section" : "main";
   const [requestText, setRequestText] = useState("");
   const [loaded, setLoaded] = useState<ProjectCorpusInput>();
   const [result, setResult] = useState<CorpusAnalysis>();
@@ -249,6 +267,9 @@ export function ProjectWorkbench() {
   const [showAllRoutes, setShowAllRoutes] = useState(false);
   const [busy, setBusy] = useState<"load" | "analyze" | "">("");
   const [detailBusy, setDetailBusy] = useState(false);
+  const [integrationPreview, setIntegrationPreview] = useState<IntegrationPreview>();
+  const [integrationBusy, setIntegrationBusy] = useState<"preview" | "approve" | "">("");
+  const [integrationMessage, setIntegrationMessage] = useState("");
   const [error, setError] = useState("");
   const detailSequence = useRef(0);
 
@@ -289,6 +310,8 @@ export function ProjectWorkbench() {
       setDetailedProject(undefined);
       setSelectedProjectId("");
       setQuery("");
+      setIntegrationPreview(undefined);
+      setIntegrationMessage("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The example corpus could not be loaded.");
     } finally {
@@ -309,6 +332,8 @@ export function ProjectWorkbench() {
       setDetailedProject(undefined);
       setSelectedProjectId("");
       setQuery("");
+      setIntegrationPreview(undefined);
+      setIntegrationMessage("");
     } catch {
       setError("That file is not valid project-corpus JSON.");
     } finally {
@@ -322,6 +347,8 @@ export function ProjectWorkbench() {
     setRouteQuery("");
     setRouteState("all");
     setShowAllRoutes(false);
+    setIntegrationPreview(undefined);
+    setIntegrationMessage("");
     if (!corpus) return;
     const project = corpus.projects.find((candidate) => candidate.projectId === projectId);
     if (!project) return;
@@ -351,6 +378,8 @@ export function ProjectWorkbench() {
       const firstProjectId = analysis.projects[0]?.projectId ?? "";
       setSelectedProjectId(firstProjectId);
       setQuery("");
+      setIntegrationPreview(undefined);
+      setIntegrationMessage("");
       if (firstProjectId) await selectProject(firstProjectId, corpus);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The corpus could not be analyzed.");
@@ -368,8 +397,46 @@ export function ProjectWorkbench() {
     URL.revokeObjectURL(link.href);
   }
 
+  async function previewForCase() {
+    if (!world || !loaded || !selected) return;
+    setIntegrationBusy("preview");
+    setIntegrationMessage("");
+    setError("");
+    try {
+      setIntegrationPreview(await post<IntegrationPreview>(`/api/cases/${world.case.id}/projects/preview`, {
+        request: loaded,
+        projectId: selected.projectId
+      }));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The case integration preview could not be built.");
+    } finally {
+      setIntegrationBusy("");
+    }
+  }
+
+  async function approveForCase() {
+    if (!world || !loaded || !selected || !integrationPreview) return;
+    setIntegrationBusy("approve");
+    setIntegrationMessage("");
+    setError("");
+    try {
+      await post(`/api/cases/${world.case.id}/projects/approve`, {
+        request: loaded,
+        projectId: selected.projectId,
+        previewHash: integrationPreview.previewHash
+      });
+      setIntegrationPreview(undefined);
+      setIntegrationMessage("The exact analyzed route is now part of this case's execution plan and immutable history.");
+      await onCaseUpdated?.();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The project analysis could not be approved.");
+    } finally {
+      setIntegrationBusy("");
+    }
+  }
+
   return (
-    <main id="main-content" className="project-lab">
+    <Root id={world ? undefined : "main-content"} className="project-lab">
       <header className="project-lab__hero">
         <div>
           <p className="eyebrow">Bounded exhaustive planning · Route atlas</p>
@@ -503,6 +570,39 @@ export function ProjectWorkbench() {
                       </dl>
                     </section>
 
+                    {world && (
+                      <section className="project-case-approval" aria-labelledby="project-case-approval-title">
+                        <div>
+                          <p className="eyebrow">Active case integration</p>
+                          <h3 id="project-case-approval-title">Compile this route into “{world.case.userGoal}”</h3>
+                          <p>Preview the exact case effects first. Approval writes executable tasks, dependency edges, route decisions, the complete source model, and a versioned computation receipt.</p>
+                        </div>
+                        {!integrationPreview ? (
+                          <button className="button button--quiet" onClick={() => void previewForCase()} disabled={Boolean(integrationBusy)}>
+                            {integrationBusy === "preview" ? "Checking case effects…" : integrationMessage ? "Preview an updated integration" : "Review case changes"}
+                          </button>
+                        ) : (
+                          <div className="project-case-approval__preview">
+                            <dl>
+                              <div><dt>Executable tasks</dt><dd>{integrationPreview.effects.executableTasks}</dd></div>
+                              <div><dt>Initially blocked</dt><dd>{integrationPreview.effects.blockedTasks}</dd></div>
+                              <div><dt>Approved choices</dt><dd>{integrationPreview.effects.decisionRecords}</dd></div>
+                              <div><dt>Dependency edges</dt><dd>{integrationPreview.effects.dependencyEdges}</dd></div>
+                            </dl>
+                            <p>{integrationPreview.effects.replacesPriorProjectLayer ? "This replaces the prior generated layer for this project; unchanged task sources retain their execution state." : "This adds a new generated project layer without changing unrelated case work."}</p>
+                            <small>Exact preview · {integrationPreview.previewHash.slice(0, 16)} · base version {integrationPreview.baseVersionId.slice(0, 12)}</small>
+                            <div>
+                              <button className="button button--primary" onClick={() => void approveForCase()} disabled={Boolean(integrationBusy)}>
+                                {integrationBusy === "approve" ? "Committing approved route…" : "Approve and add to case"}
+                              </button>
+                              <button className="text-button" onClick={() => setIntegrationPreview(undefined)} disabled={Boolean(integrationBusy)}>Keep editing</button>
+                            </div>
+                          </div>
+                        )}
+                        {integrationMessage && <p className="project-case-approval__success" role="status">{integrationMessage}</p>}
+                      </section>
+                    )}
+
                     {selected.lifeGoalProfile && <LifeArchitecture profile={selected.lifeGoalProfile} route={selected.selectedRoute} />}
 
                     <section className="project-section">
@@ -587,6 +687,6 @@ export function ProjectWorkbench() {
           </div>
         </section>
       )}
-    </main>
+    </Root>
   );
 }

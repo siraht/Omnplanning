@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectWorkbench } from "./ProjectWorkbench";
+import type { PlanningWorld } from "./types";
 
 const corpus = {
   contractVersion: "1.0",
@@ -149,5 +150,60 @@ describe("project route atlas", () => {
     expect(screen.getByText("15 of 20 matching routes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show all 20" }));
     expect(screen.getByText("20 of 20 matching routes")).toBeInTheDocument();
+  });
+
+  it("previews and approves an analyzed route into the active case", async () => {
+    const world = {
+      case: { id: "case-1", userGoal: "Launch the agency site" }
+    } as unknown as PlanningWorld;
+    const preview = {
+      projectId: "website-build",
+      routeId: "content=phased",
+      requestHash: "request-hash",
+      previewHash: "preview-hash-1234567890",
+      baseVersionId: "version-1234567890",
+      baseSnapshotHash: "snapshot-hash",
+      effects: {
+        executableTasks: 10,
+        blockedTasks: 1,
+        decisionRecords: 1,
+        dependencyEdges: 9,
+        replacesPriorProjectLayer: false
+      }
+    };
+    const requests: Array<{ path: string; body?: Record<string, unknown> }> = [];
+    const refreshed = vi.fn(async () => undefined);
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const path = String(input);
+      requests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      let body: unknown = corpus;
+      if (path.includes("/projects/preview")) body = preview;
+      else if (path.includes("/projects/approve")) body = { committed: true };
+      else if (path.includes("/analyze")) body = analysis;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+
+    render(<ProjectWorkbench world={world} onCaseUpdated={refreshed} />);
+    fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
+    expect(await screen.findByText("browser-project-corpus")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    expect(await screen.findByRole("heading", { name: /Compile this route into/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Review case changes" }));
+    const approval = await screen.findByRole("region", { name: /Compile this route into/ });
+    expect(within(approval).getByText("10", { selector: "dd" })).toBeInTheDocument();
+    expect(within(approval).getByText(/Exact preview · preview-hash-123/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve and add to case" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("now part of this case's execution plan");
+    expect(refreshed).toHaveBeenCalledOnce();
+    expect(requests.at(-2)).toEqual({
+      path: "/api/cases/case-1/projects/preview",
+      body: { request: corpus, projectId: "website-build" }
+    });
+    expect(requests.at(-1)).toEqual({
+      path: "/api/cases/case-1/projects/approve",
+      body: { request: corpus, projectId: "website-build", previewHash: "preview-hash-1234567890" }
+    });
   });
 });

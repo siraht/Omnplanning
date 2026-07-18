@@ -420,6 +420,19 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .selected-route .eyebrow, .selected-route dt { color: #bfc9c2; }
 .selected-route dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; border-top: 1px solid #6c756f; border-left: 1px solid #6c756f; }
 .selected-route dl div { min-width: 0; padding: .75rem; border-right: 1px solid #6c756f; border-bottom: 1px solid #6c756f; }
+.project-case-approval { display: grid; grid-template-columns: minmax(0,1fr) minmax(330px,.8fr); gap: 2rem; align-items: start; padding: clamp(1.5rem,3vw,3rem); border-bottom: 1px solid var(--ink); background: var(--signal-pale); }
+.project-case-approval > div:first-child h3 { margin: .35rem 0 .65rem; font-family: var(--display); font-size: clamp(1.6rem,2.8vw,2.8rem); font-weight: 500; line-height: 1.05; letter-spacing: -.035em; }
+.project-case-approval > div:first-child > p:last-child { max-width: 720px; margin-bottom: 0; color: var(--ink-soft); font-size: .75rem; line-height: 1.55; }
+.project-case-approval > .button { justify-self: end; align-self: center; }
+.project-case-approval__preview { min-width: 0; padding: 1rem; border: 1px solid var(--ink); background: var(--paper-light); box-shadow: 5px 5px 0 var(--ink); }
+.project-case-approval__preview dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0; border-top: 1px solid var(--ink); border-left: 1px solid var(--ink); }
+.project-case-approval__preview dl div { min-width: 0; padding: .7rem; border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.project-case-approval__preview dt { color: var(--ink-soft); font-size: .55rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
+.project-case-approval__preview dd { margin: .3rem 0 0; font-family: var(--display); font-size: 1.55rem; }
+.project-case-approval__preview > p { color: var(--ink-soft); font-size: .66rem; line-height: 1.5; }
+.project-case-approval__preview > small { display: block; overflow-wrap: anywhere; color: var(--ink-soft); font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: .55rem; line-height: 1.5; }
+.project-case-approval__preview > div:last-child { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 1rem; }
+.project-case-approval__success { grid-column: 1 / -1; margin: 0; padding: .8rem 1rem; border: 1px solid var(--moss); background: var(--moss-light); color: var(--moss); font-size: .7rem; line-height: 1.5; }
 .project-section { padding: clamp(1.5rem,3vw,3rem); border-bottom: 1px solid var(--ink); }
 .project-section:last-child { border-bottom: 0; }
 .project-section__heading { display: grid; grid-template-columns: 55px minmax(0,1fr); gap: 1rem; margin-bottom: 1.5rem; }
@@ -496,7 +509,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .project-tree__inactive { opacity: .42; }
 
 @media (max-width: 1000px) {
-  .project-lab__intake, .project-atlas, .selected-route { grid-template-columns: 1fr; }
+  .project-lab__intake, .project-atlas, .selected-route, .project-case-approval { grid-template-columns: 1fr; }
   .project-lab__brief { border-right: 0; border-bottom: 1px solid var(--ink); }
   .project-atlas__index { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--ink); }
   .project-atlas__list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -514,6 +527,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .life-architecture__masthead > div:first-child { grid-column: auto; }
   .project-atlas__sheet > header { grid-template-columns: 1fr; }
   .selected-route dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .project-case-approval > .button { justify-self: start; }
+  .project-case-approval__preview dl { grid-template-columns: 1fr; }
   .project-section__heading { grid-template-columns: 38px minmax(0,1fr); }
   .project-tree .project-tree { margin-left: .55rem; }
   .project-tree li > div { grid-template-columns: 58px minmax(0,1fr); padding-left: .55rem; }
