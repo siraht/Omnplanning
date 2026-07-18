@@ -1,10 +1,14 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
 import { OmndictionClient } from "../src/omndiction/client.js";
-import { compileFinancialRunwayScenario, referencePolicyId } from "../src/omndiction/contracts.js";
+import {
+  compileFinancialRunwayScenario,
+  referencePolicyId,
+  serviceCapacityScenarioSpecSchema
+} from "../src/omndiction/contracts.js";
 
 const cli = resolve("../Omndiction/.venv/bin/omndiction");
 const temporaryDirectories: string[] = [];
@@ -73,6 +77,21 @@ describe.skipIf(!existsSync(cli))("real Omndiction integration", () => {
     );
     expect(reference.ledgerEntries).toHaveLength(4);
     expect(route.ledgerEntries).toHaveLength(4);
+  });
+
+  it("runs the versioned service-capacity fixture through the sibling runtime", async () => {
+    const scenario = serviceCapacityScenarioSpecSchema.parse(
+      JSON.parse(readFileSync(resolve("contracts/omndiction/service-capacity-v1.example.json"), "utf8"))
+    );
+    const directory = mkdtempSync(join(tmpdir(), "omndiction-capacity-integration-test-"));
+    temporaryDirectories.push(directory);
+    const client = new OmndictionClient(cli, join(directory, "forecast-ledger.jsonl"), 30_000);
+    const result = await client.forecastCapacity(scenario, "bounded-pilot", { seed: 19, samples: 256 });
+    expect(result.run.model_id).toBe("service_capacity");
+    expect(result.run.model_version).toBe("1.1.0");
+    expect(result.run.forecasts).toHaveLength(8);
+    expect(result.run.domain_output.serviceClasses.map((item) => item.id)).toEqual(["urgent", "standard"]);
+    expect(result.ledgerEntries).toHaveLength(8);
   });
 });
 

@@ -5,9 +5,12 @@ import { dirname, join, resolve } from "node:path";
 import {
   omndictionCapabilitiesSchema,
   omndictionRunEnvelopeSchema,
+  serviceCapacityRunEnvelopeSchema,
   type OmndictionCapabilities,
   type OmndictionRunEnvelope,
-  type OmndictionScenarioSpec
+  type OmndictionScenarioSpec,
+  type ServiceCapacityRunEnvelope,
+  type ServiceCapacityScenarioSpec
 } from "./contracts.js";
 
 export type OmndictionGateway = {
@@ -17,6 +20,11 @@ export type OmndictionGateway = {
     policyId: string,
     options: { seed: number; samples: number; signal?: AbortSignal }
   ): Promise<OmndictionRunEnvelope>;
+  forecastCapacity(
+    spec: ServiceCapacityScenarioSpec,
+    policyId: string,
+    options: { seed: number; samples: number; signal?: AbortSignal }
+  ): Promise<ServiceCapacityRunEnvelope>;
 };
 
 export class OmndictionUnavailableError extends Error {
@@ -49,6 +57,25 @@ export class OmndictionClient implements OmndictionGateway {
     policyId: string,
     options: { seed: number; samples: number; signal?: AbortSignal }
   ): Promise<OmndictionRunEnvelope> {
+    const output = await this.forecastModel(spec, "financial_runway", policyId, options);
+    return omndictionRunEnvelopeSchema.parse(JSON.parse(output));
+  }
+
+  async forecastCapacity(
+    spec: ServiceCapacityScenarioSpec,
+    policyId: string,
+    options: { seed: number; samples: number; signal?: AbortSignal }
+  ): Promise<ServiceCapacityRunEnvelope> {
+    const output = await this.forecastModel(spec, "service_capacity", policyId, options);
+    return serviceCapacityRunEnvelopeSchema.parse(JSON.parse(output));
+  }
+
+  private async forecastModel(
+    spec: OmndictionScenarioSpec | ServiceCapacityScenarioSpec,
+    modelId: "financial_runway" | "service_capacity",
+    policyId: string,
+    options: { seed: number; samples: number; signal?: AbortSignal }
+  ): Promise<string> {
     mkdirSync(dirname(this.ledgerPath), { recursive: true, mode: 0o700 });
     const directory = mkdtempSync(join(tmpdir(), "omnplanning-omndiction-"));
     const scenarioPath = join(directory, "scenario.json");
@@ -58,7 +85,7 @@ export class OmndictionClient implements OmndictionGateway {
         "forecast",
         scenarioPath,
         "--model",
-        "financial_runway",
+        modelId,
         "--policy",
         policyId,
         "--seed",
@@ -68,7 +95,7 @@ export class OmndictionClient implements OmndictionGateway {
         "--ledger",
         this.ledgerPath
       ], this.timeoutMs, options.signal);
-      return omndictionRunEnvelopeSchema.parse(JSON.parse(output));
+      return output;
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
