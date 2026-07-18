@@ -1,6 +1,6 @@
 import express, { type Express, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { validatePlanningWorld } from "./domain/validation.js";
@@ -2097,6 +2097,20 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         };
       }
     });
+  });
+
+  app.get("/api/projects/examples/twenty-projects", (_request, response) => {
+    const examplePath = resolve(findPackageRoot(import.meta.url), "examples/project-dogfood-corpus.json");
+    if (!existsSync(examplePath)) {
+      response.status(404).json({
+        error: {
+          code: "project_example_unavailable",
+          message: "The packaged twenty-project example corpus is unavailable."
+        }
+      });
+      return;
+    }
+    response.json(JSON.parse(readFileSync(examplePath, "utf8")));
   });
 
   app.post("/api/projects/analyze", (request, response) => {

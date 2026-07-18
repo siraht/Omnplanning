@@ -1491,6 +1491,17 @@ describe("API mutation integrity", () => {
   });
 
   it("analyzes a complete hierarchical project route tree without persistence", async () => {
+    const example = await fetch(`${baseUrl}/api/projects/examples/twenty-projects`);
+    expect(example.status).toBe(200);
+    expect(await example.json()).toMatchObject({
+      contractVersion: "1.0",
+      corpusId: "twenty-real-projects-2026-07-18",
+      projects: expect.arrayContaining([
+        expect.objectContaining({ projectId: "geringer-construction-website-build" }),
+        expect.objectContaining({ projectId: "verified-backup-system" })
+      ])
+    });
+
     const atomicTasks = Array.from({ length: 10 }, (_, index) => ({
       id: `step-${index + 1}`,
       parentId: "delivery",
