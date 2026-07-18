@@ -41,7 +41,7 @@ try {
   for (const forbidden of ["node_modules/", "tests/", "dogfood-output/", "omnplanning-v2-revisions.md", "plan_audit_fixes.diff", ".omnplanning/"]) {
     if (listing.includes(forbidden)) throw new Error(`Published tarball leaked excluded path: ${forbidden}`);
   }
-  for (const required of ["package/dist/src/cli.js", "package/web-dist/index.html", "package/engine/omnplanning_engine/main.py"]) {
+  for (const required of ["package/dist/src/cli.js", "package/web-dist/index.html", "package/engine/omnplanning_engine/main.py", "package/examples/debt-payoff.json"]) {
     if (!listing.includes(required)) throw new Error(`Published tarball is missing ${required}`);
   }
 
@@ -54,6 +54,11 @@ try {
   const caseId = command(executable, ["new", "--goal", "Verify an installed Omnplanning package", "--db", database], consumerDirectory).trim();
   const exported = JSON.parse(command(executable, ["export", "--case", caseId, "--format", "json", "--db", database], consumerDirectory));
   if (exported.world.case.userGoal !== "Verify an installed Omnplanning package") throw new Error("Installed CLI round-trip changed the case goal");
+  const debtInput = join(consumerDirectory, "node_modules", "omnplanning-v2", "examples", "debt-payoff.json");
+  const debtPlan = JSON.parse(command(executable, ["debt-plan", "--input", debtInput], consumerDirectory));
+  if (debtPlan.result.projections.length !== 3 || debtPlan.result.projections[0].scheduleSummary?.omitted !== true) {
+    throw new Error("Installed CLI debt payoff summary omitted a route or emitted the full schedule by default");
+  }
 
   const port = await availablePort();
   const server = spawn(process.execPath, [join(consumerDirectory, "node_modules", "omnplanning-v2", "dist", "src", "server.js")], {

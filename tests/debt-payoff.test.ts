@@ -89,7 +89,20 @@ describe("debt payoff domain pack", () => {
 
     expect(result.projections.every((item) => !item.feasible)).toBe(true);
     expect(result.projections[0].status).toBe("minimums_exceed_budget");
+    expect(result.projections[0].requiredMonthlyBudgetForHorizon).toBeGreaterThan(150);
     expect(result.comparison.costMinimizingStrategy).toBeUndefined();
+  });
+
+  it("calculates the budget needed to satisfy a shorter payoff horizon", () => {
+    const value = input();
+    value.horizonMonths = 12;
+    const result = planDebtPayoff(value);
+    const avalanche = result.projections.find((item) => item.strategy === "avalanche")!;
+
+    expect(avalanche.status).toBe("horizon_exhausted");
+    expect(avalanche.requiredMonthlyBudgetForHorizon).toBeGreaterThan(value.monthlyDebtBudget);
+    const rerun = planDebtPayoff({ ...value, monthlyDebtBudget: avalanche.requiredMonthlyBudgetForHorizon! });
+    expect(rerun.projections.find((item) => item.strategy === "avalanche")?.payoffMonths).toBeLessThanOrEqual(12);
   });
 
   it("adds a professional review gate for delinquent or legal-status accounts", () => {

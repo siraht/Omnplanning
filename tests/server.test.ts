@@ -1379,6 +1379,51 @@ describe("API mutation integrity", () => {
     });
   });
 
+  it("previews the debt payoff pack without mutating the case", async () => {
+    const created = await post("/api/cases", "debt-pack-case", { goal: "Pay off my debt in a year" });
+    const { caseId } = await created.json() as { caseId: string };
+    const versionsBefore = repository.listVersions(caseId).length;
+    const preview = await post("/api/domain-packs/debt-payoff/preview", "debt-pack-preview", {
+      caseId,
+      request: {
+        startMonth: "2026-08",
+        accounts: [{
+          id: "card",
+          name: "Card",
+          balance: 1200,
+          annualPercentageRate: 0,
+          minimumPayment: 100,
+          status: "current",
+          rateType: "fixed",
+          provenance: ["statement"]
+        }],
+        monthlyDebtBudget: 100,
+        currentEmergencyBuffer: 500,
+        targetEmergencyBuffer: 500,
+        incomeStability: "stable",
+        assumptions: ["No new charges."]
+      }
+    });
+
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({
+      committed: false,
+      result: {
+        semantics: expect.stringContaining("no probability"),
+        projections: expect.arrayContaining([expect.objectContaining({ strategy: "avalanche", payoffMonths: 12 })]),
+        actions: expect.arrayContaining([expect.objectContaining({ id: "debt.verify" })])
+      }
+    });
+    expect(repository.listVersions(caseId)).toHaveLength(versionsBefore);
+
+    const invalid = await post("/api/domain-packs/debt-payoff/preview", "debt-pack-invalid", {
+      caseId,
+      request: { accounts: [] }
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: "debt_payoff_contract_invalid" } });
+  });
+
   it("versions task transitions and refuses evidence-free completion", async () => {
     const created = await post("/api/cases", "task-case", { goal: "Complete a bounded validation task" });
     const { caseId } = (await created.json()) as { caseId: string };

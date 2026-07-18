@@ -75,6 +75,7 @@ import {
 import { runKernelPreview } from "./computation/kernels.js";
 import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } from "./export/sharingExports.js";
 import { findPackageRoot } from "./runtimePaths.js";
+import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 
 type ActorSource = {
   actorId: string;
@@ -1978,6 +1979,28 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "analysis_contract_invalid",
               message: validationErrorMessage(error, "analysis contract invalid")
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/domain-packs/debt-payoff/preview", (request, response) => {
+    void executeMutation(request, response, "POST:/api/domain-packs/debt-payoff/preview", () => {
+      const caseId = String(request.body.caseId ?? "");
+      if (caseId && !repository.getWorld(caseId)) {
+        return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      }
+      try {
+        return { status: 200, body: { committed: false, result: planDebtPayoff(request.body.request) } };
+      } catch (error) {
+        return {
+          status: 400,
+          body: {
+            error: {
+              code: "debt_payoff_contract_invalid",
+              message: validationErrorMessage(error, "debt payoff contract invalid")
             }
           }
         };

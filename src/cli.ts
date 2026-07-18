@@ -17,6 +17,7 @@ import { seedWorldFromTemplate, type TemplateId } from "./templates/templates.js
 import { buildOperatingGuide } from "./planning/operatingGuide.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 import { runKernelPreview } from "./computation/kernels.js";
+import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 
 const program = new Command();
 
@@ -246,6 +247,27 @@ program
   .action((options: { input: string }) => {
     const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
     process.stdout.write(JSON.stringify({ committed: false, result: runKernelPreview(request) }, null, 2) + "\n");
+  });
+
+program
+  .command("debt-plan")
+  .description("Build a deterministic, evidence-gated debt payoff comparison from a typed JSON contract.")
+  .requiredOption("--input <path>", "debt payoff request JSON path")
+  .option("--include-schedule", "include every monthly payment row; summaries omit them by default")
+  .action((options: { input: string; includeSchedule?: boolean }) => {
+    const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+    const result = planDebtPayoff(request);
+    const projections = options.includeSchedule
+      ? result.projections
+      : result.projections.map(({ schedule, ...projection }) => ({
+          ...projection,
+          scheduleSummary: {
+            rowCount: schedule.length,
+            omitted: true,
+            hint: "Repeat with --include-schedule to emit monthly rows."
+          }
+        }));
+    process.stdout.write(JSON.stringify({ committed: false, result: { ...result, projections } }, null, 2) + "\n");
   });
 
 program.parseAsync();

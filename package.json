@@ -12,6 +12,7 @@
     "web-dist/",
     "engine/",
     "contracts/",
+    "examples/",
     "README.md"
   ],
   "scripts": {

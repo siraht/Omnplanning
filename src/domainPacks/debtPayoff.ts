@@ -64,6 +64,7 @@ export type DebtPayoffProjection = {
   status: "paid_off" | "horizon_exhausted" | "minimums_exceed_budget" | "negative_amortization";
   payoffMonths?: number;
   payoffDate?: string;
+  requiredMonthlyBudgetForHorizon?: number;
   totalInterest: number;
   totalPaid: number;
   peakBalance: number;
@@ -267,12 +268,30 @@ function projection(input: DebtPayoffInput, strategy: DebtStrategy): DebtPayoffP
     totalInterest: dollars(totalInterest),
     totalPaid: dollars(totalPaid),
     peakBalance: dollars(peakBalance),
-    minimumPaymentTotal: dollars(input.accounts.reduce((sum, account) => sum + account.minimumPayment, 0) * 100),
+    minimumPaymentTotal: dollars(cents(input.accounts.reduce((sum, account) => sum + account.minimumPayment, 0))),
     ...(bufferTargetMonth !== undefined ? { bufferTargetMonth } : {}),
     accountPayoffMonths,
     schedule,
     diagnostics
   };
+}
+
+function requiredBudgetForHorizon(input: DebtPayoffInput, strategy: DebtStrategy): number | undefined {
+  const totalBalance = input.accounts.reduce((sum, account) => sum + account.balance, 0);
+  let lowCents = 1;
+  let highCents = Math.max(cents(input.monthlyDebtBudget), cents(totalBalance / input.horizonMonths));
+  const succeeds = (budgetCents: number) => projection(
+    { ...input, monthlyDebtBudget: dollars(budgetCents) },
+    strategy
+  ).status === "paid_off";
+  while (!succeeds(highCents) && highCents < 100_000_000_000) highCents *= 2;
+  if (!succeeds(highCents)) return undefined;
+  while (lowCents < highCents) {
+    const midpoint = Math.floor((lowCents + highCents) / 2);
+    if (succeeds(midpoint)) highCents = midpoint;
+    else lowCents = midpoint + 1;
+  }
+  return dollars(lowCents);
 }
 
 function actionPlan(input: DebtPayoffInput, projections: DebtPayoffProjection[]): DebtPayoffAction[] {
@@ -357,7 +376,10 @@ export function planDebtPayoff(value: unknown): DebtPayoffPlan {
   if (input.targetEmergencyBuffer > input.currentEmergencyBuffer && input.monthlyBufferContribution > 0) {
     strategies.push("buffer_then_avalanche");
   }
-  const projections = strategies.map((strategy) => projection(input, strategy));
+  const projections = strategies.map((strategy) => ({
+    ...projection(input, strategy),
+    requiredMonthlyBudgetForHorizon: requiredBudgetForHorizon(input, strategy)
+  }));
   const feasible = projections.filter((item) => item.feasible && item.payoffMonths !== undefined);
   const byInterest = [...feasible].sort((left, right) =>
     left.totalInterest - right.totalInterest

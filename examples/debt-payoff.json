@@ -1,0 +1,48 @@
+{
+  "contractVersion": "1.0",
+  "startMonth": "2026-08",
+  "currency": "USD",
+  "accounts": [
+    {
+      "id": "card-high",
+      "name": "High-rate card",
+      "balance": 6400,
+      "annualPercentageRate": 24.9,
+      "minimumPayment": 190,
+      "status": "current",
+      "rateType": "variable",
+      "provenance": ["July 2026 creditor statement"]
+    },
+    {
+      "id": "loan-mid",
+      "name": "Personal loan",
+      "balance": 8200,
+      "annualPercentageRate": 10.5,
+      "minimumPayment": 260,
+      "status": "current",
+      "rateType": "fixed",
+      "provenance": ["July 2026 loan statement"]
+    },
+    {
+      "id": "card-small",
+      "name": "Small card",
+      "balance": 1200,
+      "annualPercentageRate": 18,
+      "minimumPayment": 45,
+      "status": "current",
+      "rateType": "variable",
+      "provenance": ["July 2026 creditor statement"]
+    }
+  ],
+  "monthlyDebtBudget": 1100,
+  "currentEmergencyBuffer": 750,
+  "targetEmergencyBuffer": 2000,
+  "monthlyBufferContribution": 200,
+  "horizonMonths": 60,
+  "incomeStability": "variable",
+  "assumptions": [
+    "No new charges, late fees, or missed payments occur.",
+    "The declared debt budget is available after essential obligations.",
+    "Rates and minimums remain fixed within each frozen projection and trigger a re-run when they change."
+  ]
+}
