@@ -1503,6 +1503,17 @@ describe("API mutation integrity", () => {
       ])
     });
 
+    const lifeGoals = await fetch(`${baseUrl}/api/projects/examples/life-goals`);
+    expect(lifeGoals.status).toBe(200);
+    expect(await lifeGoals.json()).toMatchObject({
+      contractVersion: "1.0",
+      corpusId: "twenty-long-horizon-life-goals-2026-07-18",
+      projects: expect.arrayContaining([
+        expect.objectContaining({ projectId: "enduring-partnership-and-family-life", lifeGoalProfile: expect.objectContaining({ horizonYears: 12 }) }),
+        expect.objectContaining({ projectId: "integrated-life-portfolio", lifeGoalProfile: expect.objectContaining({ horizonYears: 20 }) })
+      ])
+    });
+
     const atomicTasks = Array.from({ length: 10 }, (_, index) => ({
       id: `step-${index + 1}`,
       parentId: "delivery",

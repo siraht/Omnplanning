@@ -2113,6 +2113,20 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     response.json(JSON.parse(readFileSync(examplePath, "utf8")));
   });
 
+  app.get("/api/projects/examples/life-goals", (_request, response) => {
+    const examplePath = resolve(findPackageRoot(import.meta.url), "examples/life-goal-dogfood-corpus.json");
+    if (!existsSync(examplePath)) {
+      response.status(404).json({
+        error: {
+          code: "life_goal_example_unavailable",
+          message: "The packaged twenty-life-goal example corpus is unavailable."
+        }
+      });
+      return;
+    }
+    response.json(JSON.parse(readFileSync(examplePath, "utf8")));
+  });
+
   app.post("/api/projects/analyze", (request, response) => {
     void executeMutation(request, response, "POST:/api/projects/analyze", () => {
       try {
