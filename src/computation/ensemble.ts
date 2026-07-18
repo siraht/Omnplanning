@@ -55,9 +55,10 @@ export function runComputationEnsemble(world: PlanningWorld): EnsembleReport {
     runBoundary("model_diagnostic_pass", () => ({
       uncertaintyAction: world.evidence.length === 0 ? "widen uncertainty and request evidence" : "evidence present"
     })),
-    runBoundary("advisory_ai_critique_stub", () => ({
-      status: "stubbed until LLM provider boundary is configured",
-      privacy: "no remote call made"
+    runBoundary("assistant_proposal_boundary", () => ({
+      status: "available through explicit preview and exact-hash review",
+      defaultExecution: "deterministic local fallback",
+      privacy: "no provider call is made by this ensemble"
     }))
   ];
 

@@ -25,10 +25,6 @@ export type MathematicalKernelContract = {
   run(world: PlanningWorld): KernelDiagnostic;
 };
 
-function missingEvidence(world: PlanningWorld): string[] {
-  return world.evidence.length === 0 ? ["evidence ledger has no applied evidence"] : [];
-}
-
 export const kernelContracts: MathematicalKernelContract[] = [
   {
     kernelName: "distributionally_robust_route_scoring",
@@ -39,17 +35,8 @@ export const kernelContracts: MathematicalKernelContract[] = [
     outputContract: "nominal utility, CVaR, robust lower bound, radius sensitivity, or skip diagnostic",
     guaranteeStatus: "approximation",
     failureModes: ["heterogeneous evidence ledger", "unsupported ambiguity radius", "missing loss variable"],
-    canRun: (world) => {
-      const missing = missingEvidence(world);
-      if (world.routes.length < 2) missing.push("at least two candidate routes required for robust comparison");
-      return { ok: missing.length === 0, missing };
-    },
-    run: (world) => {
-      const gate = kernelContracts[0].canRun(world);
-      return gate.ok
-        ? { kernelName: "distributionally_robust_route_scoring", phase: "phase2", status: "completed", targetQuestion: kernelContracts[0].targetQuestion, assumptionsRequired: kernelContracts[0].assumptions, output: { robustness: "not_established_without_samples" }, warnings: [] }
-        : { kernelName: "distributionally_robust_route_scoring", phase: "phase2", status: "skipped", targetQuestion: kernelContracts[0].targetQuestion, assumptionsRequired: kernelContracts[0].assumptions, warnings: gate.missing };
-    }
+    canRun: () => ({ ok: false, missing: ["typed robust_route_scoring request with comparable loss samples is required"] }),
+    run: () => ({ kernelName: "distributionally_robust_route_scoring", phase: "phase2", status: "skipped", targetQuestion: kernelContracts[0].targetQuestion, assumptionsRequired: kernelContracts[0].assumptions, warnings: ["PlanningWorld evidence is not treated as a scenario sample. Use the typed preview kernel."] })
   },
   {
     kernelName: "stochastic_viability_guardrails",
@@ -60,18 +47,8 @@ export const kernelContracts: MathematicalKernelContract[] = [
     outputContract: "deterministic feasible set, chance-constrained viability estimate, or skip diagnostic",
     guaranteeStatus: "diagnostic",
     failureModes: ["underspecified safe set", "missing dynamics", "unapproved risk threshold"],
-    canRun: (world) => {
-      const missing = world.monitoring.stopLosses.length === 0 ? ["monitoring contract has no stop-losses"] : [];
-      if (world.currentReality.constraints.length === 0) missing.push("current reality has no constraints");
-      return { ok: missing.length === 0, missing };
-    },
-    run: (world) => {
-      const contract = kernelContracts[1];
-      const gate = contract.canRun(world);
-      return gate.ok
-        ? { kernelName: contract.kernelName, phase: contract.phase, status: "completed", targetQuestion: contract.targetQuestion, assumptionsRequired: contract.assumptions, output: { guardrailStatus: "descriptive_until_dynamics_declared" }, warnings: [] }
-        : { kernelName: contract.kernelName, phase: contract.phase, status: "skipped", targetQuestion: contract.targetQuestion, assumptionsRequired: contract.assumptions, warnings: gate.missing };
-    }
+    canRun: () => ({ ok: false, missing: ["typed finite_state_viability request with states, controls, safe set, and transitions is required"] }),
+    run: () => ({ kernelName: "stochastic_viability_guardrails", phase: "phase2", status: "skipped", targetQuestion: kernelContracts[1].targetQuestion, assumptionsRequired: kernelContracts[1].assumptions, warnings: ["Descriptive constraints are not dynamics. Use the typed preview kernel."] })
   },
   {
     kernelName: "adaptive_evidence_selection",
@@ -82,17 +59,8 @@ export const kernelContracts: MathematicalKernelContract[] = [
     outputContract: "guaranteed greedy ranking or heuristic ranking with violated assumptions",
     guaranteeStatus: "approximation",
     failureModes: ["missing cost model", "non-monotone value model", "no candidate evidence items"],
-    canRun: (world) => {
-      const missing = world.reinterviewQueue.length === 0 ? ["no candidate evidence/reinterview items"] : [];
-      return { ok: missing.length === 0, missing };
-    },
-    run: (world) => {
-      const contract = kernelContracts[2];
-      const gate = contract.canRun(world);
-      return gate.ok
-        ? { kernelName: contract.kernelName, phase: contract.phase, status: "completed", targetQuestion: contract.targetQuestion, assumptionsRequired: contract.assumptions, output: { ranking: world.reinterviewQueue.map((prompt) => prompt.id), guarantee: "heuristic_until_submodularity_verified" }, warnings: ["approximation guarantee not claimed"] }
-        : { kernelName: contract.kernelName, phase: contract.phase, status: "skipped", targetQuestion: contract.targetQuestion, assumptionsRequired: contract.assumptions, warnings: gate.missing };
-    }
+    canRun: () => ({ ok: false, missing: ["typed evidence_selection request with costs, delays, risks, factors, and budget is required"] }),
+    run: () => ({ kernelName: "adaptive_evidence_selection", phase: "phase2", status: "skipped", targetQuestion: kernelContracts[2].targetQuestion, assumptionsRequired: kernelContracts[2].assumptions, warnings: ["Reinterview prompts alone do not establish a value/cost model. Use the typed preview kernel."] })
   },
   ...[
     "online_portfolio_updates",
