@@ -69,6 +69,7 @@ import {
   type AssistantProvider
 } from "./ai/proposals.js";
 import { runKernelPreview } from "./computation/kernels.js";
+import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } from "./export/sharingExports.js";
 
 type ActorSource = {
   actorId: string;
@@ -1980,6 +1981,33 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     else response.type("text/markdown").send(dossierMarkdown(world));
   });
 
+  app.get("/api/cases/:id/exports/dossier.html", (request, response) => {
+    const world = repository.getWorld(request.params.id);
+    if (!world) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    response.setHeader("content-disposition", `attachment; filename="omnplanning-${world.case.id}-dossier.html"`);
+    response.setHeader("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    response.setHeader("x-content-type-options", "nosniff");
+    response.type("text/html").send(dossierHtml(world));
+  });
+
+  app.get("/api/cases/:id/exports/dossier.pdf", async (request, response) => {
+    const world = repository.getWorld(request.params.id);
+    if (!world) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    try {
+      const pdf = await dossierPdf(world);
+      response.setHeader("content-disposition", `attachment; filename="omnplanning-${world.case.id}-dossier.pdf"`);
+      response.type("application/pdf").send(pdf);
+    } catch (error) {
+      response.status(500).json({ error: { code: "pdf_export_failed", message: error instanceof Error ? error.message : "PDF export failed" } });
+    }
+  });
+
   const caseExport = (
     filename: string,
     contentType: string,
@@ -2044,6 +2072,20 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   app.get("/api/cases/:id/exports/tasks.csv", operatingExport("tasks.csv", "text/csv", operatingTasksCsv));
   app.get("/api/cases/:id/exports/timeline.csv", operatingExport("timeline.csv", "text/csv", operatingTimelineCsv));
   app.get("/api/cases/:id/exports/graph.mmd", operatingExport("graph.mmd", "text/plain", operatingGraphMermaid));
+  app.get("/api/cases/:id/exports/calendar.ics", (request, response) => {
+    const world = repository.getWorld(request.params.id);
+    if (!world) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    try {
+      const calendar = operatingCalendarIcs(world, buildOperatingGuide(world));
+      response.setHeader("content-disposition", `attachment; filename="omnplanning-${world.case.id}-calendar.ics"`);
+      response.type("text/calendar").send(calendar);
+    } catch (error) {
+      response.status(409).json({ error: { code: "calendar_export_unavailable", message: error instanceof Error ? error.message : "calendar export unavailable" } });
+    }
+  });
 
   app.get("/api/cases/:id/dashboard", (request, response) => {
     const world = repository.getWorld(request.params.id);
@@ -2115,6 +2157,17 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       evidenceCountDelta: to.evidence.length - from.evidence.length,
       taskCountDelta: to.tasks.length - from.tasks.length
     });
+  });
+
+  app.get("/api/cases/:id/exports/version-diff.md", (request, response) => {
+    const from = repository.getVersionSnapshot(request.params.id, String(request.query.from ?? ""));
+    const to = repository.getVersionSnapshot(request.params.id, String(request.query.to ?? ""));
+    if (!from || !to) {
+      response.status(404).json({ error: { code: "version_not_found", message: "version not found" } });
+      return;
+    }
+    response.setHeader("content-disposition", `attachment; filename="omnplanning-${request.params.id}-version-diff.md"`);
+    response.type("text/markdown").send(versionDiffMarkdown(from, to));
   });
 
   app.get("/api/interview/:id/stream", (_request, response) => {

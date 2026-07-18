@@ -1135,7 +1135,8 @@ describe("API mutation integrity", () => {
       ["operating-guide.md", "text/markdown", "# Operating guide"],
       ["tasks.csv", "text/csv", '"source_request_hash"'],
       ["timeline.csv", "text/csv", '"record_type"'],
-      ["graph.mmd", "text/plain", "flowchart LR"]
+      ["graph.mmd", "text/plain", "flowchart LR"],
+      ["calendar.ics", "text/calendar", "BEGIN:VCALENDAR"]
     ]) {
       const response = await fetch(`${baseUrl}/api/cases/${caseId}/exports/${path}`);
       expect(response.status).toBe(200);
@@ -1143,6 +1144,29 @@ describe("API mutation integrity", () => {
       expect(response.headers.get("content-disposition")).toContain("attachment");
       expect(await response.text()).toContain(marker);
     }
+
+    const html = await fetch(`${baseUrl}/api/cases/${caseId}/exports/dossier.html`);
+    expect(html.status).toBe(200);
+    expect(html.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(html.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await html.text()).toContain("Private read-only export");
+
+    const pdf = await fetch(`${baseUrl}/api/cases/${caseId}/exports/dossier.pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get("content-type")).toContain("application/pdf");
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString("ascii")).toBe("%PDF-");
+
+    const before = repository.listVersions(caseId).at(0)!;
+    const current = repository.getWorld(caseId)!;
+    repository.commitWorld({
+      ...current,
+      currentReality: { ...current.currentReality, knownFacts: [...current.currentReality.knownFacts, "Export test fact"] }
+    }, { actorId: "test-user", actorType: "user", source: "version diff fixture" }, "manual_edit", "Added an export test fact.");
+    const after = repository.listVersions(caseId).at(-1)!;
+    const diff = await fetch(`${baseUrl}/api/cases/${caseId}/exports/version-diff.md?from=${encodeURIComponent(before.id)}&to=${encodeURIComponent(after.id)}`);
+    expect(diff.status).toBe(200);
+    expect(diff.headers.get("content-type")).toContain("text/markdown");
+    expect(await diff.text()).toContain("Export test fact");
   });
 
   it("explains that operating exports require an approved route plan", async () => {
