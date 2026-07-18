@@ -781,6 +781,12 @@ export function applyRoutePlanningResult(
     ...world,
     updatedAt: now,
     actorSource,
+    case: {
+      ...world.case,
+      status: "active",
+      updatedAt: now,
+      actorSource
+    },
     routes: updatedRoutes,
     tasks,
     monitoring: { ...world.monitoring, updatedAt: now, actorSource, checks },

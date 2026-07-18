@@ -198,6 +198,10 @@ describe("backwards route planning and decision comparison", () => {
       source: "route planner test"
     });
     expect(validatePlanningWorld(applied)).toMatchObject({ ok: true });
+    expect(applied.case).toMatchObject({
+      status: "active",
+      actorSource: { actorId: "test-user", actorType: "user", source: "route planner test" }
+    });
     expect(applied.tasks).toHaveLength(6);
     expect(applied.computationRuns.at(-1)?.methodUsed).toBe("omnplanning:backwards_route_planner");
     expect(applied.computationRuns.at(-1)?.outputs.routePlanning).toMatchObject({
