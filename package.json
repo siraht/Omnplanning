@@ -12,6 +12,7 @@
     "web-dist/",
     "engine/",
     "contracts/",
+    "docs/",
     "examples/",
     "README.md"
   ],

@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -41,7 +41,7 @@ try {
   for (const forbidden of ["node_modules/", "tests/", "dogfood-output/", "omnplanning-v2-revisions.md", "plan_audit_fixes.diff", ".omnplanning/"]) {
     if (listing.includes(forbidden)) throw new Error(`Published tarball leaked excluded path: ${forbidden}`);
   }
-  for (const required of ["package/dist/src/cli.js", "package/web-dist/index.html", "package/engine/omnplanning_engine/main.py", "package/examples/debt-payoff.json", "package/examples/planning-methods.json"]) {
+  for (const required of ["package/dist/src/cli.js", "package/web-dist/index.html", "package/engine/omnplanning_engine/main.py", "package/examples/debt-payoff.json", "package/examples/planning-methods.json", "package/docs/CLI.md", "package/docs/DEBT_PAYOFF.md", "package/docs/PLANNING_METHODS.md"]) {
     if (!listing.includes(required)) throw new Error(`Published tarball is missing ${required}`);
   }
 
@@ -50,12 +50,21 @@ try {
   const executable = join(consumerDirectory, "node_modules", ".bin", "omnplan-v2");
   const validation = JSON.parse(command(executable, ["validate-sample"], consumerDirectory));
   if (validation.ok !== true) throw new Error("Installed CLI rejected its bundled sample");
+  const capabilities = JSON.parse(command(executable, ["capabilities"], consumerDirectory));
+  if (!capabilities.commands.some((entry) => entry.name === "triage")) throw new Error("Installed CLI omitted machine-readable discovery");
+  const contracts = JSON.parse(command(executable, ["schema"], consumerDirectory));
+  if (!contracts.contracts.includes("planning-methods")) throw new Error("Installed CLI omitted live contract discovery");
   const database = join(consumerDirectory, "acceptance.db");
+  const previewDatabase = join(consumerDirectory, "preview-must-not-exist.db");
+  const preview = JSON.parse(command(executable, ["new", "--goal", "Preview without persistence", "--dry-run", "--db", previewDatabase], consumerDirectory));
+  if (preview.committed !== false || existsSync(previewDatabase)) throw new Error("Installed CLI dry run changed persistent state");
   const created = JSON.parse(command(executable, ["new", "--goal", "Verify an installed Omnplanning package", "--db", database], consumerDirectory));
   if (created.committed !== true) throw new Error("Installed CLI did not confirm the case write");
   const caseId = created.caseId;
   const exported = JSON.parse(command(executable, ["export", "--case", caseId, "--format", "json", "--db", database], consumerDirectory));
   if (exported.world.case.userGoal !== "Verify an installed Omnplanning package") throw new Error("Installed CLI round-trip changed the case goal");
+  const triage = JSON.parse(command(executable, ["triage", "--db", database], consumerDirectory));
+  if (triage.count !== 1 || triage.queue[0].caseId !== caseId) throw new Error("Installed CLI triage could not recover the created case");
   const debtInput = join(consumerDirectory, "node_modules", "omnplanning-v2", "examples", "debt-payoff.json");
   const debtPlan = JSON.parse(command(executable, ["debt-plan", "--input", debtInput], consumerDirectory));
   if (debtPlan.result.projections.length !== 3 || debtPlan.result.projections[0].scheduleSummary?.omitted !== true) {

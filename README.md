@@ -46,6 +46,18 @@ npm run cli -- export --case <case-id> --format operating-guide
 npm run cli -- export --case <case-id> --format operating-graph
 ```
 
+The CLI is designed for humans and agents to discover safely before acting. `capabilities` returns the stable machine-readable command, output, exit-code, locality, and safety contract; `robot-docs` prints a paste-ready operating guide; `schema` exposes the live JSON Schema for every typed input; and `doctor`, `list`, `show`, `status`, and `triage` provide bounded diagnostics and operational views. Case creation supports a storage-free preview and returns a JSON receipt when committed:
+
+```bash
+npm run cli -- capabilities
+npm run cli -- schema planning-methods
+npm run cli -- new --goal "Launch a bounded paid pilot" --dry-run
+npm run cli -- doctor --db .omnplanning/omnplanning-v2.db
+npm run cli -- triage --db .omnplanning/omnplanning-v2.db
+```
+
+Structured commands emit one JSON document to stdout and reserve stderr for a stable error document with a repair hint. Usage errors exit 2, while validation, runtime, and failed diagnostics exit 1. See [`docs/CLI.md`](docs/CLI.md) for the complete automation contract and compatibility boundary.
+
 ## Implemented workflows and limits
 
 The browser supports adaptive or 24-question deep interviews with preserved mode switching and answer revision; compilation preview and approval; outcome/current-reality inspection; distinct route policies; constraint-first backwards route planning with capacity calendars and explicit decision rules; evidence-gated task transitions; approved route/task dependency inspection; editable linked tripwires and stop-losses; overdue/triggered/cleared monitoring states; exact user-controlled reinterview answers and dismissal history; approved decision records; bounded manual/file evidence intake; dependence and duplicate disclosure; accepted-no-change/rejection review; declared append-only update rules; exact replan preview and approval; real Omndiction financial-runway and priority/deadline service-capacity forecasts; immutable run provenance; accepted-evidence-backed binary/continuous resolution; proper-score history; and non-mutating robust-loss, finite-state-viability, and evidence-selection previews.

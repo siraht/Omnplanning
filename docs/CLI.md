@@ -1,0 +1,52 @@
+# Omnplanning CLI contract
+
+`omnplan-v2` is a local-first planning interface for humans, shell scripts, and tool-using agents. Discovery, reads, previews, diagnostics, and typed computation are explicit commands; no read or preview command commits a plan change.
+
+## Discover before acting
+
+```bash
+omnplan-v2 capabilities
+omnplan-v2 robot-docs
+omnplan-v2 schema
+omnplan-v2 schema planning-methods
+omnplan-v2 completion bash
+```
+
+`capabilities` is the authoritative machine-readable inventory. It describes mutation behavior, output forms, exit codes, local storage, environment variables, and safety boundaries. `schema` is generated from the same Zod validators used at runtime, so an agent can validate input without copying a drifting hand-written contract. `robot-docs` is intentionally Markdown, and `completion` intentionally emits shell source; all other discovery commands emit JSON.
+
+## Inspect and triage
+
+```bash
+omnplan-v2 doctor --db .omnplanning/omnplanning-v2.db
+omnplan-v2 list --db .omnplanning/omnplanning-v2.db
+omnplan-v2 show --case <case-id> --db .omnplanning/omnplanning-v2.db
+omnplan-v2 status --case <case-id> --db .omnplanning/omnplanning-v2.db
+omnplan-v2 triage --db .omnplanning/omnplanning-v2.db
+```
+
+`doctor` checks Node, an existing SQLite file in read-only mode, and the packaged local Python engine. A missing database is a warning because a fresh installation may legitimately have no cases; a corrupt or unreadable existing database is a failure. `show` is bounded by default and exposes the complete validated `PlanningWorld` only with `--full`. `status` combines monitoring alerts, blockers, evidence review, pending reinterview questions, next actions, route semantics, current version, assumptions, and escalation boundaries. `triage` ranks all cases as `urgent`, `review`, `ready`, or `clear` and does not update any status while inspecting them.
+
+## Preview and commit
+
+```bash
+omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff --dry-run
+omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff
+```
+
+`new --dry-run` and `init-sample --dry-run` validate and describe the candidate without opening or creating SQLite. A committed command returns `committed: true` and its identifiers. Preview case identifiers are illustrative because a committed case receives fresh identifiers and timestamps.
+
+Imports and workspace restores use a stronger two-step contract: the first call validates the entire artifact and returns its exact content hash with `committed: false`; the caller must repeat the command with that exact `--approve-hash`. Case deletion requires both an exact repeated case identifier and the uppercase word `DELETE`. Backups are written with owner-only permissions.
+
+## Output and exits
+
+Structured commands write exactly one UTF-8 JSON document followed by a newline to stdout. Diagnostics and errors use stderr. Help, robot docs, completion scripts, and selected export formats are intentionally textual. Large schedules are omitted from `debt-plan` unless `--include-schedule` is present, and the result includes an explicit retrieval hint.
+
+- Exit `0` means success, including an explicit non-committing preview.
+- Exit `1` means contract validation, runtime, missing input, unavailable dependency, or failed diagnostic.
+- Exit `2` means invalid command or arguments.
+
+Errors use `{ "error": { "code", "message", "hint", "details"? } }`. Zod failures expose bounded issue paths, codes, and messages rather than a stack trace. Unknown commands use Commander suggestions and the same JSON envelope.
+
+## Compatibility boundary
+
+`capabilities.contractVersion` versions the CLI discovery contract. Versioned modeling inputs carry their own schema versions, and live schemas are the source of truth. Output fields may be added compatibly within a contract version; fields are not silently repurposed. Model outputs remain conditional on declared inputs, evidence, estimands, policies, assumptions, and information cutoffs. No reachability, utility, cost, route weight, or descriptive score is relabeled as an outcome probability.
