@@ -22,6 +22,7 @@ import { hashJson } from "./domain/validation.js";
 import {
   answerInterview,
   compileInterview,
+  interviewProgress,
   optionalQuestions,
   questions,
   questionIds,
@@ -353,7 +354,11 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       if (!repository.getWorld(caseId)) {
         return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
       }
-      const session = startInterview(caseId);
+      const mode = String(request.body.mode ?? "adaptive");
+      if (mode !== "adaptive" && mode !== "deep") {
+        return { status: 422, body: { error: { code: "interview_mode_invalid", message: "mode must be adaptive or deep" } } };
+      }
+      const session = startInterview(caseId, mode);
       repository.createInterviewSession(session, actorSource);
       return {
         status: 201,
@@ -362,6 +367,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           caseId,
           mode: session.mode,
           status: session.status,
+          progress: interviewProgress(session),
           question: session.currentQuestionId ? questions[session.currentQuestionId] : undefined
         }
       };
@@ -379,6 +385,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       caseId: session.caseId,
       mode: session.mode,
       status: session.status,
+      progress: interviewProgress(session),
       answers: session.answers,
       question: session.currentQuestionId ? questions[session.currentQuestionId] : undefined,
       optionalQuestions: session.status === "ready" ? optionalQuestions(session) : []
@@ -412,6 +419,8 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             interviewId,
             caseId: updated.caseId,
             status: updated.status,
+            mode: updated.mode,
+            progress: interviewProgress(updated),
             answeredQuestionId: questionId,
             question: updated.currentQuestionId ? questions[updated.currentQuestionId] : undefined,
             optionalQuestions: updated.status === "ready" ? optionalQuestions(updated) : []
@@ -490,7 +499,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           proposed,
           actorSource,
           "approved_replan",
-          `Approved adaptive interview compilation ${interviewId}.`
+          `Approved ${session.mode} interview compilation ${interviewId}.`
         );
         const compiledSession = { ...session, status: "compiled" as const, updatedAt: new Date().toISOString() };
         repository.saveInterviewSession(compiledSession, actorSource, "interview_compiled", {

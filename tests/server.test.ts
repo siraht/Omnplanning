@@ -319,6 +319,20 @@ describe("API mutation integrity", () => {
     });
   });
 
+  it("starts and resumes the explicit deep interview contract", async () => {
+    const created = await post("/api/cases", "deep-case", { goal: "Build a fully specified high-aspiration plan" });
+    const { caseId } = await created.json() as { caseId: string };
+    const invalid = await post("/api/interview/start", "deep-invalid", { caseId, mode: "exhaustive-magic" });
+    expect(invalid.status).toBe(422);
+    const started = await post("/api/interview/start", "deep-start", { caseId, mode: "deep" });
+    const state = await started.json() as { interviewId: string; mode: string; progress: { answered: number; required: number }; question: { id: string } };
+    expect(state).toMatchObject({ mode: "deep", progress: { answered: 0, required: 24 }, question: { id: "safety_domains" } });
+    const answered = await post("/api/interview/answer", "deep-answer", { interviewId: state.interviewId, questionId: "safety_domains", answer: [] });
+    expect(await answered.json()).toMatchObject({ mode: "deep", progress: { answered: 1, required: 24 }, question: { id: "success_criteria" } });
+    const resumed = await fetch(`${baseUrl}/api/interviews/${state.interviewId}`);
+    expect(await resumed.json()).toMatchObject({ mode: "deep", progress: { answered: 1, required: 24 }, question: { id: "success_criteria" } });
+  });
+
   it("previews exact case archives, completely deletes a case, and restores the validated archive", async () => {
     const created = await post("/api/cases", "archive-case", { goal: "Preserve and restore a consequential plan" });
     const { caseId } = await created.json() as { caseId: string };
