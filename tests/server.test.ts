@@ -262,6 +262,19 @@ describe("API mutation integrity", () => {
     });
   }
 
+  async function mutate(
+    method: "PATCH" | "DELETE",
+    path: string,
+    key: string,
+    body: Record<string, unknown>
+  ): Promise<Response> {
+    return fetch(`${baseUrl}${path}`, {
+      method,
+      headers: headers(key),
+      body: JSON.stringify(body)
+    });
+  }
+
   it("requires explicit actor and idempotency metadata", async () => {
     const response = await fetch(`${baseUrl}/api/cases`, {
       method: "POST",
@@ -1086,5 +1099,190 @@ describe("API mutation integrity", () => {
     });
     expect(repository.getWorld(caseId)!.decisions).toHaveLength(1);
     expect(repository.listVersions(caseId)).toHaveLength(2);
+  });
+
+  it("versions the complete monitoring-check lifecycle and preserves idempotency", async () => {
+    const created = await post("/api/cases", "monitoring-case", { goal: "Watch delivery risk explicitly" });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const initial = repository.getWorld(caseId)!;
+    const routeId = initial.routes[0].id;
+    const taskId = initial.tasks[0].id;
+    const createBody = {
+      caseId,
+      check: {
+        kind: "tripwire",
+        label: "Delivery capacity",
+        condition: "Available hours fall below the committed delivery load",
+        dueAt: "2099-07-18T12:00:00.000Z",
+        routeIds: [routeId],
+        taskIds: [taskId]
+      }
+    };
+    const first = await post("/api/monitoring/checks", "monitoring-create", createBody);
+    const replay = await post("/api/monitoring/checks", "monitoring-create", createBody);
+    expect(first.status).toBe(201);
+    expect(replay.status).toBe(201);
+    const createdCheck = (await first.json()) as { check: { id: string }; versionId: string };
+    expect(await replay.json()).toMatchObject({ check: { id: createdCheck.check.id }, versionId: createdCheck.versionId });
+    expect(repository.listVersions(caseId)).toHaveLength(2);
+
+    const updated = await mutate("PATCH", `/api/monitoring/checks/${createdCheck.check.id}`, "monitoring-update", {
+      caseId,
+      check: {
+        kind: "stop_loss",
+        label: "Delivery capacity",
+        condition: "Pause intake when confirmed work exceeds available delivery hours",
+        dueAt: "2099-07-18T12:00:00.000Z",
+        routeIds: [routeId],
+        taskIds: [taskId]
+      }
+    });
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toMatchObject({ check: { kind: "stop_loss", status: "watching" } });
+
+    const beforeEvaluation = repository.getWorld(caseId)!;
+    repository.commitWorld(
+      {
+        ...beforeEvaluation,
+        monitoring: {
+          ...beforeEvaluation.monitoring,
+          checks: beforeEvaluation.monitoring.checks.map((check) =>
+            check.id === createdCheck.check.id
+              ? { ...check, dueAt: "2000-01-01T00:00:00.000Z", status: "watching" as const }
+              : check
+          )
+        }
+      },
+      { actorId: "test-user", actorType: "user", source: "api-test fixture" },
+      "manual_edit",
+      "Moved the monitoring due date into the past for evaluation coverage."
+    );
+    const evaluated = await post("/api/monitoring/evaluate", "monitoring-evaluate", { caseId });
+    expect(evaluated.status).toBe(200);
+    expect(await evaluated.json()).toMatchObject({ committed: true, changedIds: [createdCheck.check.id] });
+    expect(repository.getWorld(caseId)!.monitoring.checks[0].status).toBe("overdue");
+
+    const transitioned = await post(
+      `/api/monitoring/checks/${createdCheck.check.id}/transition`,
+      "monitoring-transition",
+      { caseId, status: "triggered", rationale: "Confirmed work now exceeds the delivery calendar.", evidenceIds: [] }
+    );
+    expect(transitioned.status).toBe(200);
+    expect(await transitioned.json()).toMatchObject({ check: { status: "triggered" } });
+
+    const removed = await mutate(
+      "DELETE",
+      `/api/monitoring/checks/${createdCheck.check.id}`,
+      "monitoring-delete",
+      { caseId }
+    );
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toMatchObject({ deletedCheckId: createdCheck.check.id });
+    expect(repository.getWorld(caseId)!.monitoring.checks).toHaveLength(0);
+    expect(repository.getWorld(caseId)!.monitoring.stopLosses).not.toContain(
+      "Pause intake when confirmed work exceeds available delivery hours"
+    );
+  });
+
+  it("previews an exact reinterview response, rejects stale approval, and preserves terminal history", async () => {
+    const created = await post("/api/cases", "reinterview-case", { goal: "Refresh assumptions without hidden replanning" });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const promptResponse = await post("/api/reinterview/prompts", "reinterview-create", {
+      caseId,
+      prompt: {
+        question: "How many delivery hours were required?",
+        reason: "The capacity assumption is still unverified.",
+        affectedUncertainty: "service hours per delivery",
+        expectedDecisionImpact: "high",
+        urgency: "high",
+        answerType: "text"
+      }
+    });
+    expect(promptResponse.status).toBe(201);
+    const prompt = (await promptResponse.json()) as { prompt: { id: string } };
+    const responseBody = {
+      caseId,
+      answer: "Six hours",
+      rationale: "Measured from the reviewed delivery log.",
+      approve: false
+    };
+    const previewResponse = await post(
+      `/api/reinterview/prompts/${prompt.prompt.id}/respond`,
+      "reinterview-preview",
+      responseBody
+    );
+    expect(previewResponse.status).toBe(200);
+    const previewBody = (await previewResponse.json()) as { preview: { previewHash: string } };
+    expect(previewBody).toMatchObject({
+      committed: false,
+      proposedChangesRequireApproval: true,
+      preview: { changesForecastState: false, changesProbabilityState: false }
+    });
+
+    const intervening = repository.getWorld(caseId)!;
+    repository.commitWorld(
+      {
+        ...intervening,
+        currentReality: {
+          ...intervening.currentReality,
+          knownFacts: [...intervening.currentReality.knownFacts, "An intervening fact changed the current version."]
+        }
+      },
+      { actorId: "test-user", actorType: "user", source: "api-test fixture" },
+      "manual_edit",
+      "Added an intervening fact for stale-preview coverage."
+    );
+    const stale = await post(`/api/reinterview/prompts/${prompt.prompt.id}/respond`, "reinterview-stale", {
+      ...responseBody,
+      approve: true,
+      previewHash: previewBody.preview.previewHash
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "reinterview_preview_mismatch" } });
+
+    const currentPreviewResponse = await post(
+      `/api/reinterview/prompts/${prompt.prompt.id}/respond`,
+      "reinterview-preview-current",
+      responseBody
+    );
+    const currentPreview = (await currentPreviewResponse.json()) as { preview: { previewHash: string } };
+    const versionsBeforeApproval = repository.listVersions(caseId).length;
+    const approved = await post(`/api/reinterview/prompts/${prompt.prompt.id}/respond`, "reinterview-approve", {
+      ...responseBody,
+      approve: true,
+      previewHash: currentPreview.preview.previewHash
+    });
+    expect(approved.status).toBe(200);
+    expect(await approved.json()).toMatchObject({ committed: true, prompt: { status: "answered", response: { answer: "Six hours" } } });
+    expect(repository.listVersions(caseId)).toHaveLength(versionsBeforeApproval + 1);
+    expect(repository.getWorld(caseId)!.currentReality.knownFacts).toContain(
+      "How many delivery hours were required? — Six hours"
+    );
+
+    const second = await post("/api/reinterview/prompts", "reinterview-create-dismiss", {
+      caseId,
+      prompt: {
+        question: "Is the retired route still relevant?",
+        reason: "The queued uncertainty may be stale.",
+        affectedUncertainty: "route scope",
+        expectedDecisionImpact: "low",
+        urgency: "low",
+        answerType: "text"
+      }
+    });
+    const secondPrompt = (await second.json()) as { prompt: { id: string } };
+    const dismissed = await post(
+      `/api/reinterview/prompts/${secondPrompt.prompt.id}/dismiss`,
+      "reinterview-dismiss",
+      { caseId, rationale: "The route was retired after the decision review." }
+    );
+    expect(dismissed.status).toBe(200);
+    expect(await dismissed.json()).toMatchObject({ prompt: { status: "dismissed", dismissal: { rationale: "The route was retired after the decision review." } } });
+    expect(repository.getWorld(caseId)!.reinterviewQueue).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: prompt.prompt.id, status: "answered" }),
+        expect.objectContaining({ id: secondPrompt.prompt.id, status: "dismissed" })
+      ])
+    );
   });
 });

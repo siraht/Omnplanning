@@ -42,6 +42,17 @@ import {
   forecastSummarySchema,
   referencePolicyId
 } from "./omndiction/contracts.js";
+import {
+  applyReinterviewResponse,
+  createMonitoringCheck,
+  createReinterviewPrompt,
+  deleteMonitoringCheck,
+  dismissReinterviewPrompt,
+  evaluateMonitoringChecks,
+  previewReinterviewResponse,
+  transitionMonitoringCheck,
+  updateMonitoringCheck
+} from "./monitoring/workflow.js";
 
 type ActorSource = {
   actorId: string;
@@ -1473,6 +1484,234 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         return commitEvidenceChange(proposal, world, String(request.body.previewHash ?? ""), actorSource);
       } catch (error) {
         return { status: 409, body: { error: { code: "evidence_apply_conflict", message: error instanceof Error ? error.message : "evidence apply conflict" } } };
+      }
+    });
+  });
+
+  app.post("/api/monitoring/checks", (request, response) => {
+    void executeMutation(request, response, "POST:/api/monitoring/checks", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposed = createMonitoringCheck(world, request.body.check, actorSource);
+        const check = proposed.monitoring.checks.at(-1)!;
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Created ${check.kind.replace("_", "-")} monitoring check ${check.id}: ${check.label}`
+        );
+        return {
+          status: 201,
+          body: { caseId, check: committed.monitoring.checks.find((item) => item.id === check.id), versionId: committed.planVersions.at(-1)?.id }
+        };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "invalid_monitoring_check", message: error instanceof Error ? error.message : "invalid monitoring check" } } };
+      }
+    });
+  });
+
+  app.patch("/api/monitoring/checks/:checkId", (request, response) => {
+    void executeMutation(request, response, "PATCH:/api/monitoring/checks/:checkId", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposed = updateMonitoringCheck(world, request.params.checkId, request.body.check, actorSource);
+        const check = proposed.monitoring.checks.find((item) => item.id === request.params.checkId)!;
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Updated monitoring check ${check.id}: ${check.label}`
+        );
+        return {
+          status: 200,
+          body: { caseId, check: committed.monitoring.checks.find((item) => item.id === check.id), versionId: committed.planVersions.at(-1)?.id }
+        };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "invalid_monitoring_check", message: error instanceof Error ? error.message : "invalid monitoring check" } } };
+      }
+    });
+  });
+
+  app.delete("/api/monitoring/checks/:checkId", (request, response) => {
+    void executeMutation(request, response, "DELETE:/api/monitoring/checks/:checkId", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const check = world.monitoring.checks.find((item) => item.id === request.params.checkId);
+        const proposed = deleteMonitoringCheck(world, request.params.checkId, actorSource);
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Deleted monitoring check ${request.params.checkId}: ${check?.label ?? "unknown check"}`
+        );
+        return { status: 200, body: { caseId, deletedCheckId: request.params.checkId, versionId: committed.planVersions.at(-1)?.id } };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "invalid_monitoring_check", message: error instanceof Error ? error.message : "invalid monitoring check" } } };
+      }
+    });
+  });
+
+  app.post("/api/monitoring/evaluate", (request, response) => {
+    void executeMutation(request, response, "POST:/api/monitoring/evaluate", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      const result = evaluateMonitoringChecks(world, actorSource);
+      if (result.changedIds.length === 0) {
+        return {
+          status: 200,
+          body: { caseId, committed: false, changedIds: [], checks: world.monitoring.checks, versionId: world.planVersions.at(-1)?.id }
+        };
+      }
+      const committed = repository.commitWorld(
+        result.world,
+        actorSource,
+        "manual_edit",
+        `Evaluated monitoring checks and changed ${result.changedIds.length} due-date state${result.changedIds.length === 1 ? "" : "s"}.`
+      );
+      return {
+        status: 200,
+        body: { caseId, committed: true, changedIds: result.changedIds, checks: committed.monitoring.checks, versionId: committed.planVersions.at(-1)?.id }
+      };
+    });
+  });
+
+  app.post("/api/monitoring/checks/:checkId/transition", (request, response) => {
+    void executeMutation(request, response, "POST:/api/monitoring/checks/:checkId/transition", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      const status = String(request.body.status ?? "");
+      if (status !== "watching" && status !== "triggered" && status !== "cleared") {
+        return { status: 422, body: { error: { code: "invalid_monitoring_transition", message: "status must be watching, triggered, or cleared" } } };
+      }
+      try {
+        const proposed = transitionMonitoringCheck(
+          world,
+          request.params.checkId,
+          status,
+          String(request.body.rationale ?? ""),
+          Array.isArray(request.body.evidenceIds) ? request.body.evidenceIds : [],
+          actorSource
+        );
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Monitoring check ${request.params.checkId} transitioned to ${status}: ${String(request.body.rationale ?? "")}`
+        );
+        return {
+          status: 200,
+          body: { caseId, check: committed.monitoring.checks.find((item) => item.id === request.params.checkId), versionId: committed.planVersions.at(-1)?.id }
+        };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "invalid_monitoring_transition", message: error instanceof Error ? error.message : "invalid monitoring transition" } } };
+      }
+    });
+  });
+
+  app.post("/api/reinterview/prompts", (request, response) => {
+    void executeMutation(request, response, "POST:/api/reinterview/prompts", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposed = createReinterviewPrompt(world, request.body.prompt, actorSource);
+        const prompt = proposed.reinterviewQueue.at(-1)!;
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Added reinterview prompt ${prompt.id}: ${prompt.question}`
+        );
+        return {
+          status: 201,
+          body: { caseId, prompt: committed.reinterviewQueue.find((item) => item.id === prompt.id), versionId: committed.planVersions.at(-1)?.id }
+        };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "invalid_reinterview_prompt", message: error instanceof Error ? error.message : "invalid reinterview prompt" } } };
+      }
+    });
+  });
+
+  app.post("/api/reinterview/prompts/:promptId/respond", (request, response) => {
+    void executeMutation(request, response, "POST:/api/reinterview/prompts/:promptId/respond", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const preview = previewReinterviewResponse(
+          world,
+          request.params.promptId,
+          request.body.answer,
+          request.body.rationale
+        );
+        if (request.body.approve !== true) {
+          return {
+            status: 200,
+            body: { caseId, committed: false, proposedChangesRequireApproval: true, preview }
+          };
+        }
+        if (String(request.body.previewHash ?? "") !== preview.previewHash) {
+          return {
+            status: 409,
+            body: { error: { code: "reinterview_preview_mismatch", message: "the approved response preview is stale or does not match the current answer" } }
+          };
+        }
+        const proposed = applyReinterviewResponse(world, preview, actorSource);
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "approved_replan",
+          `Approved response to reinterview prompt ${request.params.promptId}.`
+        );
+        return {
+          status: 200,
+          body: {
+            caseId,
+            committed: true,
+            proposedChangesRequireApproval: true,
+            prompt: committed.reinterviewQueue.find((item) => item.id === request.params.promptId),
+            versionId: committed.planVersions.at(-1)?.id,
+            world: committed
+          }
+        };
+      } catch (error) {
+        return { status: 409, body: { error: { code: "reinterview_response_conflict", message: error instanceof Error ? error.message : "reinterview response conflict" } } };
+      }
+    });
+  });
+
+  app.post("/api/reinterview/prompts/:promptId/dismiss", (request, response) => {
+    void executeMutation(request, response, "POST:/api/reinterview/prompts/:promptId/dismiss", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposed = dismissReinterviewPrompt(
+          world,
+          request.params.promptId,
+          String(request.body.rationale ?? ""),
+          actorSource
+        );
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Dismissed reinterview prompt ${request.params.promptId}: ${String(request.body.rationale ?? "")}`
+        );
+        return {
+          status: 200,
+          body: { caseId, prompt: committed.reinterviewQueue.find((item) => item.id === request.params.promptId), versionId: committed.planVersions.at(-1)?.id }
+        };
+      } catch (error) {
+        return { status: 409, body: { error: { code: "reinterview_dismissal_conflict", message: error instanceof Error ? error.message : "reinterview dismissal conflict" } } };
       }
     });
   });
