@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { CURRENT_SCHEMA_VERSION } from "./domain/schema.js";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient } from "./engine/client.js";
@@ -13,6 +14,7 @@ import { buildSampleWorld } from "./fixtures/sampleWorld.js";
 import { PlanningRepository } from "./storage/repository.js";
 import { seedWorldFromTemplate, type TemplateId } from "./templates/templates.js";
 import { buildOperatingGuide } from "./planning/operatingGuide.js";
+import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 
 const program = new Command();
 
@@ -96,7 +98,7 @@ program
   .requiredOption("--case <id>", "case id")
   .option(
     "--format <format>",
-    "json | markdown | tasks-csv | operating-guide | operating-tasks-csv | operating-timeline-csv | operating-graph",
+    "json | archive | markdown | tasks-csv | operating-guide | operating-tasks-csv | operating-timeline-csv | operating-graph",
     "json"
   )
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
@@ -106,6 +108,7 @@ program
       const world = repo.getWorld(options.case);
       if (!world) throw new Error(`case not found: ${options.case}`);
       if (options.format === "json") process.stdout.write(repo.exportWorld(options.case) + "\n");
+      else if (options.format === "archive") process.stdout.write(JSON.stringify(repo.exportCaseArchive(options.case), null, 2) + "\n");
       else if (options.format === "markdown") process.stdout.write(dossierMarkdown(world));
       else if (options.format === "tasks-csv") process.stdout.write(taskListCsv(world) + "\n");
       else {
@@ -116,6 +119,99 @@ program
         else if (options.format === "operating-graph") process.stdout.write(operatingGraphMermaid(guide));
         else throw new Error(`unsupported export format: ${options.format}`);
       }
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("import-case")
+  .description("Validate a case archive, then import it only when its exact hash is approved.")
+  .requiredOption("--input <path>", "case archive JSON path")
+  .option("--approve-hash <hash>", "exact archive hash to approve")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; approveHash?: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const archive = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+      const parsed = caseArchiveSchema.parse(archive);
+      if (!options.approveHash) {
+        process.stdout.write(JSON.stringify({
+          committed: false,
+          preview: {
+            caseId: parsed.caseId,
+            goal: parsed.world.case.userGoal,
+            archiveHash: parsed.archiveHash,
+            versions: parsed.versions.length,
+            ledgerEntries: parsed.ledger.length
+          }
+        }, null, 2) + "\n");
+        return;
+      }
+      if (options.approveHash !== parsed.archiveHash) throw new Error("--approve-hash must match the exact validated archive hash");
+      repo.importCaseArchive(parsed);
+      process.stdout.write(JSON.stringify({ committed: true, caseId: parsed.caseId, archiveHash: parsed.archiveHash }) + "\n");
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("delete-case")
+  .description("Permanently delete a case and all case-owned local records.")
+  .requiredOption("--case <id>", "case id")
+  .requiredOption("--confirm-case <id>", "repeat the exact case id")
+  .requiredOption("--confirmation <word>", "must be DELETE")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { case: string; confirmCase: string; confirmation: string; db: string }) => {
+    if (options.confirmCase !== options.case || options.confirmation !== "DELETE") {
+      throw new Error("--confirm-case must match --case and --confirmation must be DELETE");
+    }
+    const repo = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(repo.deleteCase(options.case), null, 2) + "\n");
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("backup")
+  .description("Write a verified portable backup of every local case.")
+  .requiredOption("--output <path>", "workspace backup JSON path")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { output: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const backup = repo.exportWorkspaceBackup();
+      writeFileSync(options.output, JSON.stringify(backup, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+      chmodSync(options.output, 0o600);
+      process.stdout.write(JSON.stringify({ output: options.output, backupHash: backup.backupHash, caseCount: backup.cases.length }) + "\n");
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("restore-backup")
+  .description("Validate a workspace backup, then restore it only when its exact hash is approved.")
+  .requiredOption("--input <path>", "workspace backup JSON path")
+  .option("--approve-hash <hash>", "exact backup hash to approve")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; approveHash?: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const input = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+      const backup = workspaceBackupSchema.parse(input);
+      if (!options.approveHash) {
+        process.stdout.write(JSON.stringify({
+          committed: false,
+          preview: { backupHash: backup.backupHash, caseCount: backup.cases.length, cases: backup.cases.map((item) => ({ caseId: item.caseId, goal: item.world.case.userGoal })) }
+        }, null, 2) + "\n");
+        return;
+      }
+      if (options.approveHash !== backup.backupHash) throw new Error("--approve-hash must match the exact validated backup hash");
+      process.stdout.write(JSON.stringify({ committed: true, ...repo.importWorkspaceBackup(backup) }, null, 2) + "\n");
     } finally {
       repo.close();
     }
