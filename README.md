@@ -78,7 +78,19 @@ npm run dogfood:projects:analyze > project-analysis.json
 npm run cli -- schema project-corpus
 ```
 
-Open **Project route lab** in the web header to load the same corpus, inspect all routes and blocked alternatives, filter projects, audit the critical path and external gates, and export the analysis. The example’s task hours, costs, scenario weights, utilities, risks, evidence scores, and reversibility scores are declared benchmark values, not researched facts or probabilities; use current evidence and responsible professional approval for real decisions.
+The same contract can carry a one-to-twenty-year life-direction profile. It adds desired and protected life conditions, explicitly declared learnable character practices, supporting environmental/relational/financial/health/skill/system conditions, persistent tensions with resolution rules, replan triggers, monthly/quarterly/annual review cadences, and recurring-task start/end years. Route analysis then reports one-pass work, horizon-wide lifecycle effort, peak annual recurring load, and route-level coverage; sustainability can participate in utility and enforce a hard annual-capacity limit.
+
+The packaged life-goal benchmark exercises 20 deliberately different directions, 1,253 atomic tasks, and all 1,620 declared routes under steady, adaptive, and opportunity-seeking benchmark orientations:
+
+```bash
+npm run dogfood:life-goals:generate
+npm run dogfood:life-goals:analyze > life-goal-analysis.json
+npm run cli -- project-analyze --input examples/life-goal-dogfood-corpus.json > exhaustive-life-goal-analysis.json
+```
+
+The dogfood command uses `--compact`, retaining selected routes, life profiles, coverage, gates, and diagnostics while omitting the exhaustive route rows and work breakdowns with an explicit retrieval hint. The final command emits the full analysis.
+
+Open **Project route lab** in the web header to load either field corpus. Route Atlas analyzes a compact overview, retrieves exhaustive detail for the selected project on demand, bounds route rows to 15 by default, and exposes search/state filters plus an explicit show-all control. The examples’ task hours, costs, scenario weights, utilities, risks, evidence scores, reversibility scores, supporting-condition statuses, and personality-adjacent labels are declared synthetic benchmark values, not researched facts, diagnoses, probabilities, or advice; replace them with consented current evidence and responsible professional approval for real decisions.
 
 The debt-payoff planning lens and workspace address the original “pay off my debt” failure directly. A user enters statement-derived balances, APRs, minimums, account status, a genuinely available monthly debt budget, and buffer requirements. The deterministic pack compares avalanche, snowball, and optional buffer-first routes month by month; reports modeled payoff time, interest, the budget required to hit the chosen horizon, and infeasibility; and produces a specific evidence-gated action sequence, re-run tripwires, and professional-review gates. It never treats a payment order as a probability or generic financial directive.
 

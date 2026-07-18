@@ -42,11 +42,16 @@ Imports and workspace restores use a stronger two-step contract: the first call 
 ```bash
 omnplan-v2 schema project-corpus
 omnplan-v2 project-analyze --input examples/project-dogfood-corpus.json
+omnplan-v2 project-analyze --compact --input examples/life-goal-dogfood-corpus.json
 ```
 
 `project-analyze` validates one to 100 hierarchical projects and emits one non-mutating analysis receipt. Atomic leaves require an owner, declared hours, one deliverable, and completion evidence; route-specific leaves use explicit decision conditions; alternative dependency groups join mutually exclusive branches; access and approval gates retain their external authority. The analyzer enumerates every declared route up to the request budget, applies hard cost/time/risk caps, computes active-task critical paths, and ranks feasible routes with the declared max-utility, maximin, or minimax-regret rule. If the complete tree exceeds the budget, it returns `budget_exhausted` instead of a partial result disguised as exhaustive.
 
-The packaged 20-project corpus is reproducible with `npm run dogfood:projects:generate`, and `npm run dogfood:projects:analyze` suppresses npm runner noise so stdout remains one JSON document. Its decision quantities are benchmark inputs, not probabilities or current market/professional advice.
+An optional life-goal profile adds a one-to-twenty-year horizon, values, desired and protected conditions, declared behavioral traits and contradiction signals, supporting conditions with acquisition/maintenance work, persistent tensions, review cadences, and replan triggers. Recurring leaves declare occurrences per year plus start/end years; their hours mean hours per occurrence. The result preserves legacy one-pass `totalTaskHours` and separately reports `lifecycleTaskHours`, `peakAnnualRecurringHours`, `peakRecurringYear`, and route-level life-goal coverage. These quantities describe the declared model and never predict adherence.
+
+`--compact` runs the same exhaustive analysis and ranking, then omits route arrays and work-breakdown trees while retaining each selected route, profile, diagnostics, counts, and a retrieval hint. Use it for agents and overview screens; omit it when every route and task node is required. The API accepts the equivalent top-level `detail: "compact"` beside `request`.
+
+The packaged practical corpus is reproducible with `npm run dogfood:projects:generate`; the life-goal corpus uses `npm run dogfood:life-goals:generate`. Their matching analyze commands suppress npm runner noise so stdout remains one JSON document. Every decision quantity, life condition, trait label, and support status is a benchmark input, not a probability, diagnosis, personality inference, or current market/professional advice.
 
 ## Output and exits
 
