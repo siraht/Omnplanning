@@ -37,6 +37,42 @@ afterEach(() => {
 });
 
 describe("local notification digest", () => {
+  it("records an OS attempt and waits for the browser display receipt before delivery", async () => {
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    let displayed: { onshow?: () => void } | undefined;
+    class BrowserNotification {
+      static permission = "granted";
+      onshow?: () => void;
+      onerror?: () => void;
+      onclick?: () => void;
+      constructor(_title: string, _options?: NotificationOptions) { displayed = this; }
+      close() {}
+    }
+    vi.stubGlobal("Notification", BrowserNotification);
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(input), body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      return new Response(JSON.stringify({}), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const refresh = vi.fn(async () => undefined);
+    const osWorld = { ...world, monitoring: { notificationPreferences: { onLaunchDigest: true, osNotifications: true, highUrgencyOnly: true } } } as PlanningWorld;
+    render(<NotificationDigest world={osWorld} notifications={[notification()]} refresh={refresh} />);
+    await waitFor(() => expect(calls).toEqual([{
+      url: "/api/notifications/notification-1/attempt",
+      body: { caseId: "case-1" }
+    }]));
+    expect(refresh).not.toHaveBeenCalled();
+    displayed?.onshow?.();
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(calls.at(-1)).toEqual({
+      url: "/api/notifications/notification-1/acknowledge",
+      body: {
+        caseId: "case-1",
+        status: "delivered",
+        rationale: "Browser Notification API emitted an operating-system display receipt"
+      }
+    });
+  });
+
   it("shows only actionable records and states browser-only delivery semantics", () => {
     render(<NotificationDigest world={world} notifications={[notification(), notification({ id: "done", status: "delivered", acknowledgedAt: "2026-07-17T12:01:00.000Z" })]} refresh={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "1 planning signal need attention" })).toBeInTheDocument();

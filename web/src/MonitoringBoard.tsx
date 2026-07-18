@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { patch, post, remove } from "./api";
 import type { MonitoringCheck, PlanningWorld } from "./types";
 
@@ -53,11 +53,39 @@ export function MonitoringBoard({ world, refresh }: { world: PlanningWorld; refr
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [notificationPreferences, setNotificationPreferences] = useState(world.monitoring.notificationPreferences ?? { onLaunchDigest: true, osNotifications: false, highUrgencyOnly: true });
   const acceptedEvidence = world.evidence.filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change");
   const trackedConditions = useMemo(() => new Set(checks.map((check) => check.condition)), [checks]);
   const legacyTripwires = world.monitoring.tripwires.filter((condition) => !trackedConditions.has(condition));
   const legacyStopLosses = world.monitoring.stopLosses.filter((condition) => !trackedConditions.has(condition));
   const urgentCount = checks.filter((check) => check.status === "overdue" || check.status === "triggered").length;
+
+  useEffect(() => {
+    setNotificationPreferences(world.monitoring.notificationPreferences ?? { onLaunchDigest: true, osNotifications: false, highUrgencyOnly: true });
+  }, [world.monitoring.notificationPreferences]);
+
+  async function saveNotificationPreferences(next: typeof notificationPreferences) {
+    setBusy("notification-preferences");
+    setError("");
+    setNotice("");
+    try {
+      let approved = next;
+      if (next.osNotifications && !notificationPreferences.osNotifications) {
+        if (typeof Notification === "undefined") throw new Error("This browser does not support operating-system notifications.");
+        const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+        if (permission !== "granted") throw new Error("Operating-system notification permission was not granted; the case preference remains off.");
+        approved = { ...next, osNotifications: true };
+      }
+      await post(`/api/cases/${world.case.id}/notification-preferences`, { caseId: world.case.id, preferences: approved });
+      setNotificationPreferences(approved);
+      setNotice("Notification preferences saved in a new plan version.");
+      await refresh();
+    } catch (caught) {
+      setError(message(caught));
+    } finally {
+      setBusy("");
+    }
+  }
 
   function resetForm() {
     setEditingId("");
@@ -203,6 +231,13 @@ export function MonitoringBoard({ world, refresh }: { world: PlanningWorld; refr
         </header>
         {error && <p className="inline-error" role="alert">{error}</p>}
         <p className="live-notice" aria-live="polite">{notice}</p>
+        <fieldset className="notification-preferences" disabled={Boolean(busy)}>
+          <legend>Per-case alerts</legend>
+          <p>Choose how this case gets your attention. OS delivery works while Omnplanning is open and is marked delivered only after the browser confirms display.</p>
+          <label><input type="checkbox" checked={notificationPreferences.onLaunchDigest} onChange={(event) => void saveNotificationPreferences({ ...notificationPreferences, onLaunchDigest: event.target.checked })} /><span>Show the launch digest</span></label>
+          <label><input type="checkbox" checked={notificationPreferences.osNotifications} onChange={(event) => void saveNotificationPreferences({ ...notificationPreferences, osNotifications: event.target.checked })} /><span>Send operating-system alerts</span></label>
+          <label><input type="checkbox" checked={notificationPreferences.highUrgencyOnly} onChange={(event) => void saveNotificationPreferences({ ...notificationPreferences, highUrgencyOnly: event.target.checked })} /><span>Limit OS alerts to high urgency</span></label>
+        </fieldset>
         {checks.length === 0 ? <div className="empty-state empty-state--tall"><b>No tracked conditions.</b><span>Add the first check, or turn one of the legacy conditions below into an editable record.</span></div> : <div className="monitoring-cards">{checks.map((check) => {
           const routeNames = check.routeIds.map((id) => world.routes.find((route) => route.id === id)?.interventionPolicy ?? id);
           const taskNames = check.taskIds.map((id) => world.tasks.find((task) => task.id === id)?.label ?? id);

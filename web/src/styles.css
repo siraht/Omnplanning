@@ -427,6 +427,11 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .monitoring-register > header { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-end; padding-bottom: 1rem; border-bottom: 1px solid var(--ink); }
 .monitoring-register h2 { margin: .35rem 0 0; font-family: var(--display); font-size: clamp(1.8rem,3vw,2.8rem); font-weight: 500; }
 .monitoring-register__actions { display: flex; gap: .6rem; align-items: center; }
+.notification-preferences { display: grid; gap: .7rem; border: 1px solid var(--ink); background: var(--paper-light); margin: 1rem 0; padding: 1rem; }
+.notification-preferences legend { padding: 0 .35rem; font: 800 .68rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.notification-preferences p { margin: 0 0 .25rem; color: var(--ink-soft); font-size: .76rem; line-height: 1.5; }
+.notification-preferences label { display: flex; flex-direction: row; align-items: center; gap: .65rem; margin: 0; color: var(--ink); font-size: .8rem; letter-spacing: 0; text-transform: none; }
+.notification-preferences input { width: 1rem; height: 1rem; margin: 0; }
 .state-pill--urgent { border-color: var(--signal-dark); color: var(--signal-dark); background: var(--signal-pale); }
 .live-notice { min-height: 1.4em; margin: .55rem 0; color: var(--moss); font-size: .7rem; font-weight: 700; }
 .monitoring-cards { display: grid; gap: .85rem; }

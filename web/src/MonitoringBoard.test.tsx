@@ -18,6 +18,7 @@ function worldFixture(): PlanningWorld {
     evidence: [{ id: "evidence-1", observation: "Calendar reconciliation", reviewStatus: "no_change" }], decisions: [], reinterviewQueue: [],
     monitoring: {
       tripwires: ["Capacity falls below demand", "Legacy signal"], stopLosses: [], reinterviewCadence: "weekly",
+      notificationPreferences: { onLaunchDigest: true, osNotifications: false, highUrgencyOnly: true },
       checks: [{ id: "check-1", kind: "tripwire", label: "Capacity gap", condition: "Capacity falls below demand", dueAt: "2026-07-20T12:00:00.000Z", status: "overdue", statusReason: "The due date passed.", routeIds: ["route-1"], taskIds: ["task-1"], evidenceIds: [] }]
     },
     planVersions: []
@@ -56,6 +57,24 @@ describe("monitoring board", () => {
     expect(JSON.parse(String(call?.init?.body))).toMatchObject({
       caseId: "case-1",
       check: { label: "Capacity threshold", routeIds: ["route-1"], taskIds: ["task-1"] }
+    });
+  });
+
+  it("requests browser permission before enabling versioned OS alerts", async () => {
+    class BrowserNotification {
+      static permission = "default";
+      static requestPermission = vi.fn(async () => "granted");
+    }
+    vi.stubGlobal("Notification", BrowserNotification);
+    const refresh = vi.fn(async () => undefined);
+    render(<MonitoringBoard world={worldFixture()} refresh={refresh} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Send operating-system alerts" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(BrowserNotification.requestPermission).toHaveBeenCalledOnce();
+    const call = calls.find((item) => item.url.endsWith("/api/cases/case-1/notification-preferences"));
+    expect(JSON.parse(String(call?.init?.body))).toEqual({
+      caseId: "case-1",
+      preferences: { onLaunchDigest: true, osNotifications: true, highUrgencyOnly: true }
     });
   });
 
