@@ -70,6 +70,16 @@ npm run cli -- methods-analyze --input examples/planning-methods.json
 
 See [`docs/PLANNING_METHODS.md`](docs/PLANNING_METHODS.md) for contracts, algorithms, assumptions, complexity, and refusal behavior.
 
+The Project Route Atlas and `project-analyze` CLI handle deeper projects with ten or more independently completable leaves. A project contract combines one hierarchical work breakdown with decision options, route-specific tasks, alternative prerequisite joins, access and approval gates, scenarios, hard cost/time/risk caps, critical paths, and a complete bounded route tree. The packaged 20-project field corpus covers websites, facilities, procurement, taxes, business operations, learning, data migration, career work, and backup systems:
+
+```bash
+npm run dogfood:projects:generate
+npm run dogfood:projects:analyze > project-analysis.json
+npm run cli -- schema project-corpus
+```
+
+Open **Project route lab** in the web header to load the same corpus, inspect all routes and blocked alternatives, filter projects, audit the critical path and external gates, and export the analysis. The example’s task hours, costs, scenario weights, utilities, risks, evidence scores, and reversibility scores are declared benchmark values, not researched facts or probabilities; use current evidence and responsible professional approval for real decisions.
+
 The debt-payoff planning lens and workspace address the original “pay off my debt” failure directly. A user enters statement-derived balances, APRs, minimums, account status, a genuinely available monthly debt budget, and buffer requirements. The deterministic pack compares avalanche, snowball, and optional buffer-first routes month by month; reports modeled payoff time, interest, the budget required to hit the chosen horizon, and infeasibility; and produces a specific evidence-gated action sequence, re-run tripwires, and professional-review gates. It never treats a payment order as a probability or generic financial directive.
 
 ```bash

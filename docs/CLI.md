@@ -37,6 +37,17 @@ omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff
 
 Imports and workspace restores use a stronger two-step contract: the first call validates the entire artifact and returns its exact content hash with `committed: false`; the caller must repeat the command with that exact `--approve-hash`. Case deletion requires both an exact repeated case identifier and the uppercase word `DELETE`. Backups are written with owner-only permissions.
 
+## Analyze a deep project corpus
+
+```bash
+omnplan-v2 schema project-corpus
+omnplan-v2 project-analyze --input examples/project-dogfood-corpus.json
+```
+
+`project-analyze` validates one to 100 hierarchical projects and emits one non-mutating analysis receipt. Atomic leaves require an owner, declared hours, one deliverable, and completion evidence; route-specific leaves use explicit decision conditions; alternative dependency groups join mutually exclusive branches; access and approval gates retain their external authority. The analyzer enumerates every declared route up to the request budget, applies hard cost/time/risk caps, computes active-task critical paths, and ranks feasible routes with the declared max-utility, maximin, or minimax-regret rule. If the complete tree exceeds the budget, it returns `budget_exhausted` instead of a partial result disguised as exhaustive.
+
+The packaged 20-project corpus is reproducible with `npm run dogfood:projects:generate`, and `npm run dogfood:projects:analyze` suppresses npm runner noise so stdout remains one JSON document. Its decision quantities are benchmark inputs, not probabilities or current market/professional advice.
+
 ## Output and exits
 
 Structured commands write exactly one UTF-8 JSON document followed by a newline to stdout. Diagnostics and errors use stderr. Help, robot docs, completion scripts, and selected export formats are intentionally textual. Large schedules are omitted from `debt-plan` unless `--include-schedule` is present, and the result includes an explicit retrieval hint.
