@@ -26,6 +26,8 @@ npm start
 
 Open `http://localhost:5175`. The build copies versioned migrations into the server distribution and the verification workflow boots the production entry point before considering the build valid.
 
+The production server binds `127.0.0.1` by default and accepts Host and Origin values only for `localhost`, `127.0.0.1`, or `::1`. `OMNPLANNING_HOST` may select one of those explicit loopback forms; remote binding is rejected because the local service has no network-authentication contract. Put an authenticated gateway in front of a future shared deployment rather than exposing this process directly.
+
 ## Verify
 
 ```bash

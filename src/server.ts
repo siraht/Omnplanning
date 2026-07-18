@@ -113,6 +113,68 @@ type PendingMutation = {
 };
 
 const actorTypes = new Set<ActorSource["actorType"]>(["user", "system", "ai", "import", "engine"]);
+const loopbackHostnames = new Set(["localhost", "127.0.0.1", "::1"]);
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "base-uri 'none'",
+  "connect-src 'self'",
+  "font-src 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  "img-src 'self' data:",
+  "object-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'"
+].join("; ");
+
+/** Return the normalized hostname from an HTTP Host header or origin URL. */
+function normalizedHostname(value: string, origin = false): string | undefined {
+  try {
+    const hostname = new URL(origin ? value : `http://${value}`).hostname.toLowerCase();
+    return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Return whether a hostname is an explicit IPv4, IPv6, or named loopback address. */
+export function isLoopbackHostname(hostname: string): boolean {
+  return loopbackHostnames.has(hostname.toLowerCase().replace(/^\[|\]$/g, ""));
+}
+
+function enforceLocalRequestBoundary(request: Request, response: Response, next: () => void): void {
+  const host = normalizedHostname(request.header("host") ?? "");
+  if (!host || !isLoopbackHostname(host)) {
+    response.status(403).json({
+      error: {
+        code: "loopback_host_required",
+        message: "Omnplanning accepts HTTP requests only through localhost, 127.0.0.1, or ::1."
+      }
+    });
+    return;
+  }
+  const originHeader = request.header("origin");
+  const origin = originHeader ? normalizedHostname(originHeader, true) : undefined;
+  if (originHeader && (!origin || !isLoopbackHostname(origin))) {
+    response.status(403).json({
+      error: {
+        code: "loopback_origin_required",
+        message: "Browser requests must originate from a loopback Omnplanning page."
+      }
+    });
+    return;
+  }
+  next();
+}
+
+/** Validate the configured listening host before opening the local HTTP service. */
+export function validatedListenHost(value: string | undefined): string {
+  const host = (value ?? "127.0.0.1").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!isLoopbackHostname(host)) {
+    throw new Error("OMNPLANNING_HOST must be localhost, 127.0.0.1, or ::1; remote binding requires an authenticated gateway.");
+  }
+  return host;
+}
 
 function mutationMetadata(request: Request, response: Response): MutationMetadata | undefined {
   const idempotencyKey = String(request.header("idempotency-key") ?? request.body?.idempotencyKey ?? "").trim();
@@ -167,6 +229,17 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   const omndiction = dependencies.omndiction ?? new OmndictionClient();
   const assistantProvider = dependencies.assistantProvider;
   const pendingMutations = new Map<string, PendingMutation>();
+  app.disable("x-powered-by");
+  app.use((_request, response, next) => {
+    response.setHeader("Content-Security-Policy", contentSecurityPolicy);
+    response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    response.setHeader("Permissions-Policy", "camera=(), geolocation=(), microphone=()");
+    response.setHeader("Referrer-Policy", "no-referrer");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("X-Frame-Options", "DENY");
+    next();
+  });
+  app.use(enforceLocalRequestBoundary);
   app.use(express.json({ limit: "5mb" }));
 
   function interviewState(session: InterviewSession) {
@@ -2455,9 +2528,11 @@ export function createApp(dependencies: AppDependencies = {}): Express {
 }
 
 const port = Number(process.env.PORT ?? 5175);
+const host = validatedListenHost(process.env.OMNPLANNING_HOST);
 export const app = process.env.NODE_ENV === "test" ? undefined : createApp();
 if (app) {
-  app.listen(port, () => {
-    process.stdout.write(`Omnplanning v2 API listening on http://localhost:${port}\n`);
+  app.listen(port, host, () => {
+    const displayHost = host === "::1" ? `[${host}]` : host;
+    process.stdout.write(`Omnplanning v2 API listening on http://${displayHost}:${port}\n`);
   });
 }

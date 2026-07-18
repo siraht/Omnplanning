@@ -1,8 +1,13 @@
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Server } from "node:http";
-import { createApp, type EngineGateway } from "../src/server.js";
+import { request as httpRequest, type Server } from "node:http";
+import {
+  createApp,
+  isLoopbackHostname,
+  validatedListenHost,
+  type EngineGateway
+} from "../src/server.js";
 import { PlanningRepository } from "../src/storage/repository.js";
 import type {
   OmndictionCapabilities,
@@ -275,6 +280,52 @@ describe("API mutation integrity", () => {
       body: JSON.stringify(body)
     });
   }
+
+  async function getWithHost(path: string, host: string): Promise<{ status: number; body: unknown }> {
+    return new Promise((resolve, reject) => {
+      const request = httpRequest(`${baseUrl}${path}`, { headers: { host } }, (response) => {
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk: Buffer) => chunks.push(chunk));
+        response.on("end", () => {
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+          resolve({ status: response.statusCode ?? 0, body });
+        });
+      });
+      request.once("error", reject);
+      request.end();
+    });
+  }
+
+  it("binds the HTTP trust boundary to explicit loopback hosts", async () => {
+    expect(isLoopbackHostname("localhost")).toBe(true);
+    expect(isLoopbackHostname("127.0.0.1")).toBe(true);
+    expect(isLoopbackHostname("[::1]")).toBe(true);
+    expect(isLoopbackHostname("0.0.0.0")).toBe(false);
+    expect(validatedListenHost(undefined)).toBe("127.0.0.1");
+    expect(() => validatedListenHost("0.0.0.0")).toThrow(/remote binding requires an authenticated gateway/);
+
+    const rejectedHost = await getWithHost("/api/cases", "planning.example");
+    expect(rejectedHost.status).toBe(403);
+    expect(rejectedHost.body).toMatchObject({ error: { code: "loopback_host_required" } });
+
+    const rejectedOrigin = await fetch(`${baseUrl}/api/cases`, {
+      headers: { origin: "https://planning.example" }
+    });
+    expect(rejectedOrigin.status).toBe(403);
+    expect(await rejectedOrigin.json()).toMatchObject({ error: { code: "loopback_origin_required" } });
+  });
+
+  it("sets local application security headers without disclosing Express", async () => {
+    const response = await fetch(`${baseUrl}/api/cases`, { headers: { origin: baseUrl } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect(response.headers.get("permissions-policy")).toContain("microphone=()");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.get("x-powered-by")).toBeNull();
+  });
 
   it("requires explicit actor and idempotency metadata", async () => {
     const response = await fetch(`${baseUrl}/api/cases`, {
