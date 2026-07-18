@@ -139,11 +139,25 @@ export class EngineClient {
     this.invalidateProcess("engine_stopped", "Engine was stopped by the application.", child);
   }
 
+  cancelActiveCompute(): boolean {
+    const child = this.child;
+    if (!child || !this.activeComputeId) return false;
+    this.invalidateProcess("cancelled", "The active engine computation was cancelled.", child);
+    return true;
+  }
+
+  async restart(): Promise<EngineResponse> {
+    await this.stop();
+    return await this.ping();
+  }
+
   private handleLine(line: string): void {
     let response: EngineResponse;
     try {
       response = JSON.parse(line) as EngineResponse;
     } catch {
+      const child = this.child;
+      if (child) this.invalidateProcess("malformed_output", "Engine emitted a non-JSON protocol line.", child);
       return;
     }
     const pending = this.pending.get(response.id);

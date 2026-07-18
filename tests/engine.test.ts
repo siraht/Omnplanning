@@ -53,4 +53,28 @@ describe("managed Python engine", () => {
     const response = await client.ping();
     expect(response.error).toMatchObject({ code: "incompatible_protocol" });
   });
+
+  it("fails closed immediately when the subprocess emits malformed output", async () => {
+    const client = track(new EngineClient("python3", ["-u", "-c", "import sys; sys.stdin.readline(); print('not-json', flush=True)"]));
+    const response = await client.request("malformed", {}, { timeoutMs: 1_000 });
+    expect(response.error).toMatchObject({ code: "malformed_output" });
+    expect(client.status).toBe("unavailable");
+  });
+
+  it("cancels an active compute and restarts a healthy managed engine", async () => {
+    const slow = track(new EngineClient("python3", ["-u", "-c", "import sys,time; sys.stdin.readline(); time.sleep(10)"]));
+    const pending = slow.request("slow", {}, { compute: true, timeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(slow.cancelActiveCompute()).toBe(true);
+    expect((await pending).error).toMatchObject({ code: "cancelled" });
+    expect(slow.cancelActiveCompute()).toBe(false);
+
+    const managed = track(new EngineClient());
+    expect((await managed.ping()).error).toBeUndefined();
+    await managed.stop();
+    expect(managed.status).toBe("unavailable");
+    const restarted = await managed.restart();
+    expect(restarted.error).toBeUndefined();
+    expect(managed.status).toBe("available");
+  });
 });
