@@ -76,6 +76,69 @@ export type MonitoringCheck = {
   evidenceIds: string[];
 };
 
+export type OperatingWorkItem = {
+  id: string;
+  label: string;
+  kind: "task" | "maintenance" | "evidence";
+  status: "queued" | "in_progress" | "blocked" | "completed" | "cancelled" | "evidence_needed";
+  startPeriod?: number;
+  endPeriod?: number;
+  duePeriod?: number;
+  dependencies: string[];
+  resourceRequirements: Record<string, number>;
+  riskIds: string[];
+  evidenceIds: string[];
+  maintenanceIds: string[];
+  stopLossIds: string[];
+};
+
+export type RouteOperatingGuide = {
+  routeId: string;
+  label: string;
+  feasibility: "feasible" | "infeasible";
+  decisionPosition: "recommended_by_confirmed_rule" | "feasible_alternative" | "infeasible";
+  currentPosture: "probe" | "hedge" | "commit" | "maintain" | "exit";
+  postureReason: string;
+  backwardsPhases: Array<{
+    milestoneId: string;
+    label: string;
+    duePeriod: number;
+    distanceFromOutcome: number;
+    successEvidence: string;
+    workItems: OperatingWorkItem[];
+  }>;
+  commitmentLadder: Array<{
+    posture: "probe" | "hedge" | "commit" | "maintain" | "exit";
+    available: boolean;
+    active: boolean;
+    action: string;
+    gate: string;
+    sourceIds: string[];
+  }>;
+  evidenceGates: Array<{ id: string; label: string; resolutionRule: string; supportedWorkItemIds: string[] }>;
+  risks: Array<{ id: string; label: string; mitigation: string; threatenedWorkItemIds: string[] }>;
+  stopConditions: Array<{ id: string; label: string; trigger: string; affectedWorkItemIds: string[]; monitoringStatus?: MonitoringCheck["status"] }>;
+  monitoringChecks: Array<Pick<MonitoringCheck, "id" | "kind" | "label" | "condition" | "status" | "dueAt" | "taskIds" | "evidenceIds">>;
+  hardConstraintFailures: string[];
+};
+
+export type OperatingGuide = {
+  contractVersion: "1.0";
+  caseId: string;
+  goal: string;
+  generatedAt: string;
+  source: { computationRunId: string; requestHash: string; worldVersionId?: string };
+  semantics: string;
+  periodLabel: string;
+  decision: {
+    rule: string;
+    recommendationStatus: "stable" | "preference_sensitive" | "no_feasible_route";
+    recommendedRouteId?: string;
+    sensitivityWinners: string[];
+  };
+  routes: RouteOperatingGuide[];
+};
+
 export type ReinterviewPrompt = {
   id: string;
   question: string;

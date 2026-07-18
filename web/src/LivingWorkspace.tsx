@@ -2,10 +2,11 @@ import { type KeyboardEvent, useState } from "react";
 import { post } from "./api";
 import { DependencyInspector } from "./DependencyInspector";
 import { MonitoringBoard } from "./MonitoringBoard";
+import { OperatingGuide } from "./OperatingGuide";
 import { ReinterviewBoard } from "./ReinterviewBoard";
 import type { PlanningWorld } from "./types";
 
-type LivingTab = "tasks" | "dependencies" | "monitoring" | "reinterview";
+type LivingTab = "tasks" | "guide" | "dependencies" | "monitoring" | "reinterview";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "The task transition could not be saved.";
@@ -65,6 +66,7 @@ export function LivingWorkspace({ world, refresh }: { world: PlanningWorld; refr
   const pendingQuestions = world.reinterviewQueue.filter((prompt) => (prompt.status ?? "pending") === "pending").length;
   const tabs: Array<{ id: LivingTab; label: string; detail: string }> = [
     { id: "tasks", label: "Tasks", detail: String(world.tasks.length) },
+    { id: "guide", label: "Guide", detail: "Playbook" },
     { id: "dependencies", label: "Dependencies", detail: "Graph" },
     { id: "monitoring", label: "Monitoring", detail: urgentChecks ? `${urgentChecks} alert${urgentChecks === 1 ? "" : "s"}` : String(checks.length) },
     { id: "reinterview", label: "Reinterview", detail: pendingQuestions ? `${pendingQuestions} pending` : "Clear" }
@@ -96,6 +98,7 @@ export function LivingWorkspace({ world, refresh }: { world: PlanningWorld; refr
       </nav>
       <div className="living-panel" id={`living-panel-${tab}`} role="tabpanel" aria-labelledby={`living-tab-${tab}`}>
         {tab === "tasks" && <TaskBoard world={world} refresh={refresh} />}
+        {tab === "guide" && <OperatingGuide world={world} />}
         {tab === "dependencies" && <DependencyInspector world={world} />}
         {tab === "monitoring" && <MonitoringBoard world={world} refresh={refresh} />}
         {tab === "reinterview" && <ReinterviewBoard world={world} refresh={refresh} />}

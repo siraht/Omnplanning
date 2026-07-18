@@ -24,10 +24,11 @@ function worldFixture(): PlanningWorld {
 afterEach(cleanup);
 
 describe("living workspace navigation", () => {
-  it("keeps tasks, dependencies, monitoring, and reinterview in one keyboard-native tab set", () => {
+  it("keeps tasks, guide, dependencies, monitoring, and reinterview in one keyboard-native tab set", () => {
     render(<LivingWorkspace world={worldFixture()} refresh={vi.fn(async () => undefined)} />);
     expect(screen.getByRole("heading", { name: "Work that currently follows from the plan" })).toBeInTheDocument();
     expect(screen.getByLabelText("2 open review signals")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Guide/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: /Dependencies/ }));
     expect(screen.getByRole("heading", { name: "No approved route graph yet" })).toBeInTheDocument();
