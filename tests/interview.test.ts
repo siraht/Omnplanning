@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { validatePlanningWorld } from "../src/domain/validation.js";
 import {
   answerInterview,
+  cancelInterview,
+  changeInterviewMode,
   compileInterview,
   interviewProgress,
   questions,
@@ -166,6 +168,25 @@ describe("adaptive interview workflow", () => {
     });
     expect(compiled.monitoring.checks).toHaveLength(3);
     expect(compiled.reinterviewQueue).toEqual([]);
+  });
+
+  it("switches depth without losing answers and recomputes the exact compile gate", () => {
+    let session = startInterview("case-mode", "adaptive");
+    session = answerInterview(session, "safety_domains", []);
+    session = answerInterview(session, "success_criteria", ["One observable result"]);
+    const deep = changeInterviewMode(session, "deep");
+    expect(deep.answers).toEqual(session.answers);
+    expect(deep.mode).toBe("deep");
+    expect(interviewProgress(deep)).toMatchObject({ answered: 2, required: 24 });
+    const focused = changeInterviewMode(deep, "adaptive");
+    expect(focused.mode).toBe("adaptive");
+    expect(interviewProgress(focused)).toMatchObject({ answered: 2, required: 9 });
+  });
+
+  it("cancels an unfinished interview without accepting later answers", () => {
+    const cancelled = cancelInterview(startInterview("case-cancel"));
+    expect(cancelled).toMatchObject({ status: "cancelled", currentQuestionId: undefined });
+    expect(() => answerInterview(cancelled, "safety_domains", [])).toThrow("cancelled interviews cannot accept more answers");
   });
 
   it("requires deep route and evidence details to align with their parent records", () => {

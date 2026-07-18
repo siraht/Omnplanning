@@ -64,7 +64,7 @@ export type InterviewSession = {
   caseId: string;
   schemaVersion: number;
   mode: "adaptive" | "deep";
-  status: "active" | "ready" | "compiled";
+  status: "active" | "ready" | "compiled" | "cancelled";
   answers: Partial<Record<QuestionId, InterviewAnswer>>;
   askedQuestionIds: QuestionId[];
   currentQuestionId?: QuestionId;
@@ -77,7 +77,7 @@ const interviewSessionSchema = z.object({
   caseId: z.string().min(1),
   schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
   mode: z.enum(["adaptive", "deep"]),
-  status: z.enum(["active", "ready", "compiled"]),
+  status: z.enum(["active", "ready", "compiled", "cancelled"]),
   answers: z.partialRecord(z.enum(questionIds), z.union([z.string(), z.array(z.string())])),
   askedQuestionIds: z.array(z.enum(questionIds)),
   currentQuestionId: z.enum(questionIds).optional(),
@@ -402,6 +402,7 @@ export function answerInterview(
   rawAnswer: unknown
 ): InterviewSession {
   if (session.status === "compiled") throw new Error("compiled interviews cannot accept more answers");
+  if (session.status === "cancelled") throw new Error("cancelled interviews cannot accept more answers");
   if (!questionIds.includes(questionId)) throw new Error(`unknown interview question: ${questionId}`);
   const question = questions[questionId];
   let answer: InterviewAnswer;
@@ -458,6 +459,27 @@ export function answerInterview(
         ? [...updated.askedQuestionIds, next.id]
         : updated.askedQuestionIds
   };
+}
+
+export function changeInterviewMode(session: InterviewSession, mode: InterviewSession["mode"]): InterviewSession {
+  if (session.status === "compiled") throw new Error("compiled interviews cannot change mode");
+  if (session.status === "cancelled") throw new Error("cancelled interviews cannot change mode");
+  const changed = { ...session, mode, updatedAt: new Date().toISOString(), currentQuestionId: undefined };
+  const next = nextQuestion(changed);
+  return {
+    ...changed,
+    status: next ? "active" : "ready",
+    currentQuestionId: next?.id,
+    askedQuestionIds: next && !changed.askedQuestionIds.includes(next.id)
+      ? [...changed.askedQuestionIds, next.id]
+      : changed.askedQuestionIds
+  };
+}
+
+export function cancelInterview(session: InterviewSession): InterviewSession {
+  if (session.status === "compiled") throw new Error("compiled interviews cannot be cancelled");
+  if (session.status === "cancelled") return session;
+  return { ...session, status: "cancelled", currentQuestionId: undefined, updatedAt: new Date().toISOString() };
 }
 
 function requireText(session: InterviewSession, id: QuestionId): string {

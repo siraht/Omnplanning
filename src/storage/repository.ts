@@ -42,6 +42,8 @@ export type LedgerEventType =
   | "manual_edit"
   | "interview_started"
   | "interview_answered"
+  | "interview_mode_changed"
+  | "interview_cancelled"
   | "interview_compiled"
   | "evidence_proposed"
   | "evidence_reviewed"
@@ -381,17 +383,17 @@ export class PlanningRepository {
   saveInterviewSession(
     session: InterviewSession,
     actorSource: Record<string, unknown>,
-    eventType: "interview_answered" | "interview_compiled",
+    eventType: "interview_answered" | "interview_mode_changed" | "interview_cancelled" | "interview_compiled",
     eventPayload: Record<string, unknown>
   ): void {
     const parsed = parseInterviewSession(session);
     this.db.transaction(() => {
       const result = this.db
         .prepare(
-          `UPDATE interview_sessions SET status = ?, state_json = ?, updated_at = ?
+          `UPDATE interview_sessions SET mode = ?, status = ?, state_json = ?, updated_at = ?
            WHERE id = ? AND case_id = ?`
         )
-        .run(parsed.status, JSON.stringify(parsed), parsed.updatedAt, parsed.id, parsed.caseId);
+        .run(parsed.mode, parsed.status, JSON.stringify(parsed), parsed.updatedAt, parsed.id, parsed.caseId);
       if (result.changes !== 1) throw new Error(`interview session not found: ${parsed.id}`);
       this.appendLedger({
         id: randomUUID(),
