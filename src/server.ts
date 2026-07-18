@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient, type EngineResponse } from "./engine/client.js";
-import { dossierMarkdown, flatTaskList } from "./export/exporters.js";
+import { decisionListCsv, dossierMarkdown, evidenceListCsv, flatTaskList, monitoringListCsv, taskListCsv } from "./export/exporters.js";
 import {
   operatingGraphMermaid,
   operatingGuideMarkdown,
@@ -1869,6 +1869,26 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     if (!world) response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
     else response.type("text/markdown").send(dossierMarkdown(world));
   });
+
+  const caseExport = (
+    filename: string,
+    contentType: string,
+    render: (world: ReturnType<PlanningRepository["getWorld"]> & object) => string
+  ) => (request: Request, response: Response) => {
+    const world = repository.getWorld(String(request.params.id));
+    if (!world) {
+      response.status(404).json({ error: { code: "case_not_found", message: "case not found" } });
+      return;
+    }
+    response.setHeader("content-disposition", `attachment; filename="omnplanning-${world.case.id}-${filename}"`);
+    response.type(contentType).send(render(world));
+  };
+
+  app.get("/api/cases/:id/exports/world.json", caseExport("world.json", "application/json", (world) => JSON.stringify(world, null, 2)));
+  app.get("/api/cases/:id/exports/task-register.csv", caseExport("task-register.csv", "text/csv", taskListCsv));
+  app.get("/api/cases/:id/exports/decisions.csv", caseExport("decisions.csv", "text/csv", decisionListCsv));
+  app.get("/api/cases/:id/exports/evidence.csv", caseExport("evidence.csv", "text/csv", evidenceListCsv));
+  app.get("/api/cases/:id/exports/monitoring.csv", caseExport("monitoring.csv", "text/csv", monitoringListCsv));
 
   app.get("/api/cases/:id/operating-guide", (request, response) => {
     const world = repository.getWorld(request.params.id);

@@ -326,6 +326,18 @@ describe("API mutation integrity", () => {
     expect(archiveResponse.headers.get("content-disposition")).toContain(`${caseId}-archive.json`);
     const archive = await archiveResponse.json() as { archiveHash: string; world: { case: { id: string } }; ledger: unknown[] };
     expect(archive).toMatchObject({ archiveHash: expect.any(String), world: { case: { id: caseId } } });
+    for (const [path, expected] of [
+      ["world.json", `\"id\": \"${caseId}\"`],
+      ["task-register.csv", "id,title,status,layer,type,supports"],
+      ["decisions.csv", "decision_point,approval_state"],
+      ["evidence.csv", "observation,source_type,review_status"],
+      ["monitoring.csv", "condition,status,due_at"]
+    ]) {
+      const exported = await fetch(`${baseUrl}/api/cases/${caseId}/exports/${path}`);
+      expect(exported.status).toBe(200);
+      expect(exported.headers.get("content-disposition")).toContain(path);
+      expect(await exported.text()).toContain(expected);
+    }
 
     const preview = await post("/api/cases/import", "archive-preview", { archive, approve: false });
     expect(await preview.json()).toMatchObject({ committed: false, preview: { caseId, archiveHash: archive.archiveHash, counts: { ledgerEntries: 1, versions: 1 } } });

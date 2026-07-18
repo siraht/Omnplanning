@@ -619,6 +619,10 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .history-view > header { padding-bottom: 1rem; }
 .data-operations { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
 .data-export__links { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1.5rem 0; }
+.data-export__registers { border-top: 1px solid var(--rule); margin-top: 1.5rem; padding-top: 1rem; }
+.data-export__registers summary { cursor: pointer; font-weight: 800; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; }
+.data-export__registers > div { display: grid; gap: .55rem; margin-top: 1rem; }
+.data-export__registers a { color: var(--signal-dark); font-size: .78rem; text-underline-offset: 3px; }
 .delete-case { border-color: #7c2318; box-shadow: 7px 7px 0 #7c2318; }
 .delete-case input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .delete-case .button--danger { margin-top: 1rem; }

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { dossierMarkdown, taskListCsv } from "../src/export/exporters.js";
+import { decisionListCsv, dossierMarkdown, evidenceListCsv, monitoringListCsv, taskListCsv } from "../src/export/exporters.js";
 import { hashJson } from "../src/domain/validation.js";
 import { createEvidenceProposal } from "../src/evidence/review.js";
 import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
@@ -36,7 +36,12 @@ describe("repository and exports", () => {
       const loaded = repo.getWorld(world.case.id);
       expect(loaded?.id).toBe(world.id);
       expect(dossierMarkdown(loaded!)).toContain("Outcome probability semantics: route_outcome_under_policy");
+      expect(dossierMarkdown(loaded!)).toContain("## Decision Journal");
+      expect(dossierMarkdown(loaded!)).toContain("## Computation Provenance");
       expect(taskListCsv(loaded!)).toContain("node-task-1");
+      expect(decisionListCsv(loaded!)).toContain("decision_point,approval_state");
+      expect(evidenceListCsv(loaded!)).toContain("observation,source_type,review_status");
+      expect(monitoringListCsv(loaded!)).toContain("condition,status,due_at");
     });
   });
 

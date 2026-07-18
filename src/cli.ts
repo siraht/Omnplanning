@@ -3,7 +3,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { CURRENT_SCHEMA_VERSION } from "./domain/schema.js";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient } from "./engine/client.js";
-import { dossierMarkdown, taskListCsv } from "./export/exporters.js";
+import { decisionListCsv, dossierMarkdown, evidenceListCsv, monitoringListCsv, taskListCsv } from "./export/exporters.js";
 import {
   operatingGraphMermaid,
   operatingGuideMarkdown,
@@ -98,7 +98,7 @@ program
   .requiredOption("--case <id>", "case id")
   .option(
     "--format <format>",
-    "json | archive | markdown | tasks-csv | operating-guide | operating-tasks-csv | operating-timeline-csv | operating-graph",
+    "json | archive | markdown | tasks-csv | decisions-csv | evidence-csv | monitoring-csv | operating-guide | operating-tasks-csv | operating-timeline-csv | operating-graph",
     "json"
   )
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
@@ -111,6 +111,9 @@ program
       else if (options.format === "archive") process.stdout.write(JSON.stringify(repo.exportCaseArchive(options.case), null, 2) + "\n");
       else if (options.format === "markdown") process.stdout.write(dossierMarkdown(world));
       else if (options.format === "tasks-csv") process.stdout.write(taskListCsv(world) + "\n");
+      else if (options.format === "decisions-csv") process.stdout.write(decisionListCsv(world) + "\n");
+      else if (options.format === "evidence-csv") process.stdout.write(evidenceListCsv(world) + "\n");
+      else if (options.format === "monitoring-csv") process.stdout.write(monitoringListCsv(world) + "\n");
       else {
         const guide = buildOperatingGuide(world);
         if (options.format === "operating-guide") process.stdout.write(operatingGuideMarkdown(guide));

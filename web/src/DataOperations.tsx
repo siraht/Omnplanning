@@ -127,6 +127,16 @@ export function DataOperations({ world, onDeleted }: { world: PlanningWorld; onD
           <a className="button button--quiet" href={`/api/cases/${world.case.id}/dossier`} download>Download readable dossier</a>
           <a className="button button--quiet" href="/api/backups/workspace" download>Back up workspace</a>
         </div>
+        <details className="data-export__registers">
+          <summary>Download interoperable registers</summary>
+          <div>
+            <a href={`/api/cases/${world.case.id}/exports/world.json`} download>Current world JSON</a>
+            <a href={`/api/cases/${world.case.id}/exports/task-register.csv`} download>Task register CSV</a>
+            <a href={`/api/cases/${world.case.id}/exports/decisions.csv`} download>Decision journal CSV</a>
+            <a href={`/api/cases/${world.case.id}/exports/evidence.csv`} download>Evidence ledger CSV</a>
+            <a href={`/api/cases/${world.case.id}/exports/monitoring.csv`} download>Monitoring register CSV</a>
+          </div>
+        </details>
         <p className="semantic-note">Archives are content-hashed JSON. Keep them private: they contain the planning case and its provenance.</p>
       </section>
       <section className="delete-case panel" aria-labelledby="delete-case-title">
