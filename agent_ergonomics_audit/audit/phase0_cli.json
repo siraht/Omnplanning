@@ -1,0 +1,13 @@
+{
+  "target_path": "/home/travis/Projects/Omnplanning_wplanbranch",
+  "discovered_at": "2026-07-18T06:22:52Z",
+  "languages": ["typescript_or_javascript"],
+  "binaries": ["omnplan-v2"],
+  "env_var_prefix": "",
+  "existing_surfaces": {
+    "robot_mode": false,
+    "capabilities": true,
+    "robot_docs": false
+  },
+  "recommended_mode": "full"
+}
