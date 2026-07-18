@@ -60,10 +60,15 @@ export function OperatingGuide({ world }: { world: PlanningWorld }) {
   const [routeId, setRouteId] = useState("");
   const [error, setError] = useState("");
   const currentVersion = world.planVersions.at(-1)?.id ?? "unversioned";
+  const hasApprovedRoutePlan = Boolean(world.computationRuns?.some((run) => run.methodUsed === "omnplanning:backwards_route_planner"));
 
   useEffect(() => {
     let active = true;
     setGuide(undefined);
+    if (!hasApprovedRoutePlan) {
+      setError("Approve a backwards route plan before opening the operating guide.");
+      return () => { active = false; };
+    }
     setError("");
     void api<OperatingGuideContract>(`/api/cases/${world.case.id}/operating-guide`).then((result) => {
       if (!active) return;
@@ -74,7 +79,7 @@ export function OperatingGuide({ world }: { world: PlanningWorld }) {
       setError(caught instanceof ApiError ? caught.message : "The operating guide could not be loaded.");
     });
     return () => { active = false; };
-  }, [world.case.id, currentVersion]);
+  }, [world.case.id, currentVersion, hasApprovedRoutePlan]);
 
   if (error) return <section className="operating-guide"><div className="empty-state empty-state--tall" role="status"><b>No approved operating guide yet.</b><span>{error}</span><span>Open Plan routes, compare the frozen request, and approve it to create this view.</span></div></section>;
   if (!guide) return <section className="operating-guide" aria-busy="true"><div className="empty-state empty-state--tall"><b>Building the operating view…</b><span>Reading the latest approved route-plan computation and its source links.</span></div></section>;

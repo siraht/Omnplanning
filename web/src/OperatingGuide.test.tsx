@@ -49,7 +49,8 @@ const guide: OperatingGuideContract = {
 
 const world = {
   case: { id: "case-1", userGoal: "Ship a bounded pilot", status: "active", domainTags: [], horizon: { label: "Six weeks" } },
-  planVersions: [{ id: "version-1", createdAt: "2026-07-17T12:00:00.000Z", trigger: "approved_replan", changeSummary: "Approved route plan", tags: [] }]
+  planVersions: [{ id: "version-1", createdAt: "2026-07-17T12:00:00.000Z", trigger: "approved_replan", changeSummary: "Approved route plan", tags: [] }],
+  computationRuns: [{ id: "run-1", methodUsed: "omnplanning:backwards_route_planner", outputs: {} }]
 } as unknown as PlanningWorld;
 
 afterEach(() => {
@@ -75,10 +76,12 @@ describe("operating guide browser", () => {
   });
 
   it("turns a missing approved plan into an actionable empty state", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { code: "approved_route_plan_required", message: "Approve a backwards route plan first." } }), { status: 409, headers: { "content-type": "application/json" } })));
-    render(<OperatingGuide world={world} />);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    render(<OperatingGuide world={{ ...world, computationRuns: [] }} />);
     expect(await screen.findByText("No approved operating guide yet.")).toBeInTheDocument();
-    expect(screen.getByText("Approve a backwards route plan first.")).toBeInTheDocument();
+    expect(screen.getByText("Approve a backwards route plan before opening the operating guide.")).toBeInTheDocument();
     expect(screen.getByText(/Open Plan routes/)).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
