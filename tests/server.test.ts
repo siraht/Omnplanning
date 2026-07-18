@@ -6,7 +6,9 @@ import { PlanningRepository } from "../src/storage/repository.js";
 import type {
   OmndictionCapabilities,
   OmndictionRunEnvelope,
-  OmndictionScenarioSpec
+  OmndictionScenarioSpec,
+  ServiceCapacityRunEnvelope,
+  ServiceCapacityScenarioSpec
 } from "../src/omndiction/contracts.js";
 import type { OmndictionGateway } from "../src/omndiction/client.js";
 
@@ -41,6 +43,13 @@ class FakeOmndiction implements OmndictionGateway {
           version: "1.0.0",
           status: "available",
           domains: ["financial_runway"],
+          prediction_types: ["binary", "continuous"]
+        },
+        {
+          id: "service_capacity",
+          version: "1.1.0",
+          status: "available",
+          domains: ["service_capacity"],
           prediction_types: ["binary", "continuous"]
         }
       ]
@@ -108,6 +117,73 @@ class FakeOmndiction implements OmndictionGateway {
         diagnostics: ["test run"]
       },
       ledgerEntries: [`ledger:${policyId}:shortfall`, `ledger:${policyId}:balance`]
+    };
+  }
+
+  async forecastCapacity(
+    scenario: ServiceCapacityScenarioSpec,
+    policyId: string,
+    options: { seed: number; samples: number }
+  ): Promise<ServiceCapacityRunEnvelope> {
+    const base = {
+      scenario_id: scenario.scenario_id,
+      scenario_hash: `hash:${scenario.scenario_id}`,
+      model_version: "1.1.0",
+      reference_policy_id: scenario.reference_policy.id,
+      calibration_status: "insufficient_history" as const,
+      diagnostics: ["test capacity forecast"]
+    };
+    return {
+      run: {
+        contract_version: "1.0",
+        run_id: `run:capacity:${policyId}`,
+        scenario_id: scenario.scenario_id,
+        policy_id: policyId,
+        model_id: "service_capacity",
+        model_version: "1.1.0",
+        random_seed: options.seed,
+        sample_count: options.samples,
+        forecasts: [
+          {
+            ...base,
+            forecast_id: `forecast:${policyId}:overload`,
+            model_id: "service_capacity",
+            event_id: "capacity_overload",
+            prediction: { prediction_type: "binary", probability: policyId.startsWith("reference:") ? 0.6 : 0.2 }
+          },
+          {
+            ...base,
+            forecast_id: `forecast:${policyId}:backlog`,
+            model_id: "service_capacity",
+            target_variable: "backlog_units",
+            prediction: {
+              prediction_type: "continuous",
+              quantiles: [
+                { level: 0.1, value: 0 },
+                { level: 0.5, value: 1 },
+                { level: 0.9, value: 4 }
+              ]
+            }
+          }
+        ],
+        domain_output: {
+          unit: "clients",
+          startingBacklogUnits: 1,
+          backlogTripwireUnits: 3,
+          overloadProbability: policyId.startsWith("reference:") ? 0.6 : 0.2,
+          endingBacklogQuantiles: { "0.1": 0, "0.5": 1, "0.9": 4 },
+          deterministicEndingBacklog: 1,
+          deterministicOverload: false,
+          meanUtilization: 0.7,
+          backlogPath: [],
+          serviceDiscipline: "fifo",
+          staffingCalendarPeriods: [],
+          serviceClasses: [],
+          dependenceAssumption: "independent"
+        },
+        diagnostics: ["test capacity run"]
+      },
+      ledgerEntries: [`ledger:${policyId}:overload`, `ledger:${policyId}:backlog`]
     };
   }
 }
@@ -272,6 +348,8 @@ describe("API mutation integrity", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       semantics: string;
+      attachedWorldVersionId: string;
+      computationRunIds: string[];
       results: Array<{ run: { policy_id: string; domain_output: { shortfallProbability: number } } }>;
     };
     expect(body.semantics).toContain("not normalized");
@@ -279,7 +357,20 @@ describe("API mutation integrity", () => {
     expect(body.results.map((result) => result.run.domain_output.shortfallProbability)).toEqual([0.4, 0.2]);
     expect(omndiction.requests).toHaveLength(2);
     expect(omndiction.requests.every((request) => request.seed === 41 && request.samples === 500)).toBe(true);
-    expect(repository.listLedger(caseId).at(-1)).toMatchObject({ eventType: "computation_recorded" });
+    const persisted = repository.getWorld(caseId)!;
+    expect(body.computationRunIds).toHaveLength(2);
+    expect(persisted.computationRuns).toHaveLength(2);
+    expect(persisted.computationRuns.map((run) => run.id)).toEqual(body.computationRunIds);
+    expect(persisted.computationRuns[0].outputs).toMatchObject({
+      policyId: referenceId,
+      sourceWorldVersionId: world.planVersions.at(-1)?.id,
+      forecastIds: [`forecast:${referenceId}:shortfall`, `forecast:${referenceId}:balance`]
+    });
+    expect(persisted.planVersions.at(-1)).toMatchObject({
+      id: body.attachedWorldVersionId,
+      trigger: "computation"
+    });
+    expect(repository.listLedger(caseId).map((entry) => entry.eventType)).toContain("computation_recorded");
   });
 
   it("previews and commits a complete adaptive interview only after approval", async () => {

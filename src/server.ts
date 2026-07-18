@@ -500,11 +500,62 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           payload: auditPayload,
           createdAt: new Date().toISOString()
         });
+        const recordedAt = new Date().toISOString();
+        const computationRuns = results.map((result) => ({
+          id: randomUUID(),
+          schemaVersion: 1 as const,
+          createdAt: recordedAt,
+          actorSource,
+          provenance: [
+            `omndiction-scenario:${scenario.scenario_id}`,
+            `omnplanning-version:${world.planVersions.at(-1)?.id ?? "unversioned"}`,
+            ...scenario.evidence_ids.map((evidenceId) => `evidence:${evidenceId}`)
+          ],
+          methodUsed: `omndiction:${result.run.model_id}`,
+          inputSchemaVersions: [1],
+          inputsHash: hashJson({ scenario, policyId: result.run.policy_id, seed, samples }),
+          codeModelVersion: result.run.model_version,
+          randomSeed: seed,
+          outputs: {
+            contractVersion: result.run.contract_version,
+            scenarioId: result.run.scenario_id,
+            scenarioHash: hashJson(scenario),
+            sourceWorldVersionId: world.planVersions.at(-1)?.id,
+            evidenceSnapshotIds: scenario.evidence_ids,
+            policyId: result.run.policy_id,
+            runId: result.run.run_id,
+            forecastIds: result.run.forecasts.map((forecast) => forecast.forecast_id),
+            forecasts: result.run.forecasts,
+            domainOutput: result.run.domain_output,
+            ledgerEntries: result.ledgerEntries
+          },
+          diagnostics: result.run.diagnostics,
+          uncertaintyStatus: "unknown" as const,
+          warnings: [
+            "Calibration remains insufficient-history until comparable forecasts resolve.",
+            "Policy-conditioned outcomes are not route-choice weights."
+          ],
+          disagreementWithOtherMethods: [],
+          computationalBudget: {
+            maxWallClockSeconds: 120,
+            maxIterationsOrSamples: samples,
+            memoryCeilingMb: 512
+          },
+          outcomeStatus: "completed" as const
+        }));
+        const committed = repository.commitWorld(
+          { ...world, computationRuns: [...world.computationRuns, ...computationRuns] },
+          actorSource,
+          "computation",
+          `Attached ${computationRuns.length} Omndiction financial-runway computation runs.`
+        );
         return {
           status: 200,
           body: {
             caseId,
             inputWorldVersionId: world.planVersions.at(-1)?.id,
+            attachedWorldVersionId: committed.planVersions.at(-1)?.id,
+            computationRunIds: computationRuns.map((run) => run.id),
             contractVersion: "1.0",
             scenarioId: scenario.scenario_id,
             semantics:

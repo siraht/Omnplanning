@@ -330,7 +330,7 @@ export const scenarioSpecSchema = baseRecordSchema.extend({
 export const planVersionSchema = baseRecordSchema.extend({
   caseId: nonEmpty,
   parentVersionId: nonEmpty.optional(),
-  trigger: z.enum(["initial_compile", "approved_replan", "manual_edit", "import", "restore"]),
+  trigger: z.enum(["initial_compile", "approved_replan", "manual_edit", "import", "restore", "computation"]),
   snapshotHash: nonEmpty,
   ledgerSequence: z.number().int().nonnegative(),
   ledgerHash: nonEmpty,
