@@ -23,6 +23,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -2778,18 +2779,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 240000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 172800,
+        "maxTotalCost": 216000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -2819,6 +2820,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares a steady orientation that emphasizes reversibility, evidence, protected capacity, and downside resistance; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -5615,6 +5617,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares a steady orientation that emphasizes reversibility, evidence, protected capacity, and downside resistance; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -8382,6 +8385,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an opportunity-seeking benchmark orientation with wider declared capacity; protected conditions and consent gates still override expansion; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -8741,22 +8745,22 @@
         {
           "id": "continuity",
           "label": "Health, relationships, income, and environment remain broadly stable",
-          "weight": 3
+          "weight": 1
         },
         {
           "id": "constraint",
           "label": "Time, money, energy, or caregiving capacity becomes constrained",
-          "weight": 3
+          "weight": 0.5
         },
         {
           "id": "disruption",
           "label": "A major role, location, relationship, or health condition changes",
-          "weight": 2
+          "weight": 0.5
         },
         {
           "id": "opportunity",
           "label": "An unusually valuable opportunity becomes available",
-          "weight": 2
+          "weight": 8
         }
       ],
       "decisions": [
@@ -11135,23 +11139,23 @@
         }
       ],
       "decisionRule": {
-        "mode": "minimax_regret",
+        "mode": "max_expected_utility",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 85,
+          "cost": 2,
+          "time": 1,
+          "risk": 2,
+          "evidence": 2,
+          "reversibility": 3,
+          "sustainability": 5
         },
         "costScale": 180000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 129600,
+        "maxTotalCost": 270000,
         "maxCriticalPathHours": 120,
-        "maxAnnualRecurringHours": 500,
-        "maxRouteRisk": 45
+        "maxAnnualRecurringHours": 520,
+        "maxRouteRisk": 60
       },
       "atomicHourLimit": 8,
       "minimumAtomicTasks": 35,
@@ -11178,6 +11182,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -13962,18 +13967,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 900000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 648000,
+        "maxTotalCost": 810000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -14003,6 +14008,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -16758,18 +16764,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 1500000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 1080000,
+        "maxTotalCost": 1350000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -16799,6 +16805,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares a steady orientation that emphasizes reversibility, evidence, protected capacity, and downside resistance; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -19624,6 +19631,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -22408,18 +22416,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 160000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 115200,
+        "maxTotalCost": 144000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -22449,6 +22457,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares a steady orientation that emphasizes reversibility, evidence, protected capacity, and downside resistance; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -25245,6 +25254,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -28029,18 +28039,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 100000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 72000,
+        "maxTotalCost": 90000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -28070,6 +28080,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an opportunity-seeking benchmark orientation with wider declared capacity; protected conditions and consent gates still override expansion; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -28429,22 +28440,22 @@
         {
           "id": "continuity",
           "label": "Health, relationships, income, and environment remain broadly stable",
-          "weight": 3
+          "weight": 1
         },
         {
           "id": "constraint",
           "label": "Time, money, energy, or caregiving capacity becomes constrained",
-          "weight": 3
+          "weight": 0.5
         },
         {
           "id": "disruption",
           "label": "A major role, location, relationship, or health condition changes",
-          "weight": 2
+          "weight": 0.5
         },
         {
           "id": "opportunity",
           "label": "An unusually valuable opportunity becomes available",
-          "weight": 2
+          "weight": 8
         }
       ],
       "decisions": [
@@ -30823,23 +30834,23 @@
         }
       ],
       "decisionRule": {
-        "mode": "minimax_regret",
+        "mode": "max_expected_utility",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 85,
+          "cost": 2,
+          "time": 1,
+          "risk": 2,
+          "evidence": 2,
+          "reversibility": 3,
+          "sustainability": 5
         },
         "costScale": 220000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 158400,
+        "maxTotalCost": 330000,
         "maxCriticalPathHours": 120,
-        "maxAnnualRecurringHours": 500,
-        "maxRouteRisk": 45
+        "maxAnnualRecurringHours": 520,
+        "maxRouteRisk": 60
       },
       "atomicHourLimit": 8,
       "minimumAtomicTasks": 35,
@@ -30866,6 +30877,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -33621,18 +33633,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 140000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 100800,
+        "maxTotalCost": 126000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -33662,6 +33674,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an opportunity-seeking benchmark orientation with wider declared capacity; protected conditions and consent gates still override expansion; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -34021,22 +34034,22 @@
         {
           "id": "continuity",
           "label": "Health, relationships, income, and environment remain broadly stable",
-          "weight": 3
+          "weight": 1
         },
         {
           "id": "constraint",
           "label": "Time, money, energy, or caregiving capacity becomes constrained",
-          "weight": 3
+          "weight": 0.5
         },
         {
           "id": "disruption",
           "label": "A major role, location, relationship, or health condition changes",
-          "weight": 2
+          "weight": 0.5
         },
         {
           "id": "opportunity",
           "label": "An unusually valuable opportunity becomes available",
-          "weight": 2
+          "weight": 8
         }
       ],
       "decisions": [
@@ -36415,23 +36428,23 @@
         }
       ],
       "decisionRule": {
-        "mode": "minimax_regret",
+        "mode": "max_expected_utility",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 85,
+          "cost": 2,
+          "time": 1,
+          "risk": 2,
+          "evidence": 2,
+          "reversibility": 3,
+          "sustainability": 5
         },
         "costScale": 350000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 252000,
+        "maxTotalCost": 525000,
         "maxCriticalPathHours": 120,
-        "maxAnnualRecurringHours": 500,
-        "maxRouteRisk": 45
+        "maxAnnualRecurringHours": 520,
+        "maxRouteRisk": 60
       },
       "atomicHourLimit": 8,
       "minimumAtomicTasks": 35,
@@ -36458,6 +36471,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares a steady orientation that emphasizes reversibility, evidence, protected capacity, and downside resistance; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -39341,6 +39355,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -42154,18 +42169,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 400000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 288000,
+        "maxTotalCost": 360000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -42195,6 +42210,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -44950,18 +44966,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 180000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 129600,
+        "maxTotalCost": 162000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -44991,6 +45007,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an opportunity-seeking benchmark orientation with wider declared capacity; protected conditions and consent gates still override expansion; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -45352,22 +45369,22 @@
         {
           "id": "continuity",
           "label": "Health, relationships, income, and environment remain broadly stable",
-          "weight": 3
+          "weight": 1
         },
         {
           "id": "constraint",
           "label": "Time, money, energy, or caregiving capacity becomes constrained",
-          "weight": 3
+          "weight": 0.5
         },
         {
           "id": "disruption",
           "label": "A major role, location, relationship, or health condition changes",
-          "weight": 2
+          "weight": 0.5
         },
         {
           "id": "opportunity",
           "label": "An unusually valuable opportunity becomes available",
-          "weight": 2
+          "weight": 8
         }
       ],
       "decisions": [
@@ -47773,23 +47790,23 @@
         }
       ],
       "decisionRule": {
-        "mode": "minimax_regret",
+        "mode": "max_expected_utility",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 85,
+          "cost": 2,
+          "time": 1,
+          "risk": 2,
+          "evidence": 2,
+          "reversibility": 3,
+          "sustainability": 5
         },
         "costScale": 260000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 187200,
+        "maxTotalCost": 390000,
         "maxCriticalPathHours": 120,
-        "maxAnnualRecurringHours": 500,
-        "maxRouteRisk": 45
+        "maxAnnualRecurringHours": 520,
+        "maxRouteRisk": 60
       },
       "atomicHourLimit": 8,
       "minimumAtomicTasks": 35,
@@ -47816,6 +47833,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -50571,18 +50589,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 220000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 158400,
+        "maxTotalCost": 198000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45
@@ -50612,6 +50630,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares a steady orientation that emphasizes reversibility, evidence, protected capacity, and downside resistance; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -53466,6 +53485,7 @@
       "assumptions": [
         "This is an illustrative life-planning benchmark; it does not infer the user's personality or current private conditions.",
         "Scenario weights and option scores are declared decision values, not probabilities.",
+        "This example declares an adaptive orientation that accepts bounded complexity when it improves results across continuity, constraint, disruption, and opportunity; it is a test orientation, not advice or an inferred preference.",
         "The route must be re-approved as evidence, consent, roles, health, and opportunities change."
       ],
       "sourceArtifacts": [
@@ -56279,18 +56299,18 @@
       "decisionRule": {
         "mode": "minimax_regret",
         "weights": {
-          "outcome": 35,
-          "cost": 8,
-          "time": 5,
-          "risk": 12,
-          "evidence": 8,
-          "reversibility": 12,
-          "sustainability": 20
+          "outcome": 70,
+          "cost": 3,
+          "time": 2,
+          "risk": 4,
+          "evidence": 3,
+          "reversibility": 5,
+          "sustainability": 13
         },
         "costScale": 1500000,
         "timeScaleHours": 160,
         "recurringTimeScaleHours": 520,
-        "maxTotalCost": 1080000,
+        "maxTotalCost": 1350000,
         "maxCriticalPathHours": 120,
         "maxAnnualRecurringHours": 500,
         "maxRouteRisk": 45

@@ -70,7 +70,7 @@ describe("CLI process contract", () => {
         completed: 20,
         declaredAtomicTasks: 1253,
         routeCombinations: 1620,
-        feasibleRoutes: 1040,
+        feasibleRoutes: 1356,
         lifeGoals: 20,
         declaredIdentityTraits: 100,
         declaredSupportingConditions: 160
