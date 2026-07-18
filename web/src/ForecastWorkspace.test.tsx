@@ -19,7 +19,7 @@ function worldFixture(withRun = false): PlanningWorld {
       scenarioHash: "scenario-hash-1234567890", sourceWorldVersionId: "version-1", policyId: "route-pilot", evidenceSnapshotIds: ["evidence-ledger"],
       scenario: { domain: "financial_runway", assumptions: ["No outside financing."], resolution: { resolution_date: "2026-09-29" } },
       forecasts: [{
-        forecast_id: "forecast:pilot:shortfall", scenario_id: "scenario-1", scenario_hash: "scenario-hash-1234567890", model_id: "financial_runway", model_version: "1.2.0", reference_policy_id: "reference:case-forecast", intervention_policy_id: "route-pilot", event_id: "cash_shortfall", prediction: { prediction_type: "binary", probability: 0.2 }, calibration_status: "insufficient_history", diagnostics: ["Synthetic history is not calibration."]
+        forecast_id: "forecast:pilot:shortfall", scenario_id: "scenario-1", scenario_hash: "scenario-hash-1234567890", model_id: "financial_runway_monte_carlo", model_version: "1.2.0", reference_policy_id: "reference:case-forecast", intervention_policy_id: "route-pilot", event_id: "cash_shortfall", prediction: { prediction_type: "binary", probability: 0.2 }, calibration_status: "insufficient_history", diagnostics: ["Synthetic history is not calibration."]
       }]
     }, diagnostics: ["Run completed."], warnings: ["Policy forecasts stay separate."], outcomeStatus: "completed", computationalBudget: { maxWallClockSeconds: 120, maxIterationsOrSamples: 2_000 }
   }];
@@ -70,10 +70,11 @@ describe("forecast workspace", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /Run history/ }));
     expect(screen.getByText("20% event probability")).toBeInTheDocument();
+    expect(screen.getByText("Monte Carlo forecast · model 1.2.0")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Frozen inputs, hashes, and diagnostics"));
     expect(screen.getByText("input-hash-1…")).toBeInTheDocument();
     expect(screen.getByText("No outside financing.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Record outcome and score" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record cash shortfall outcome for Monte Carlo forecast" }));
     fireEvent.click(screen.getByLabelText("Reconciled ledger shows a threshold crossing"));
     fireEvent.click(screen.getByRole("button", { name: "Record outcome and proper score" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());

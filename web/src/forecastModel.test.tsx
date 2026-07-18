@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectAttachedForecasts, forecastTarget, policyLabel, shortHash } from "./forecastModel";
+import { collectAttachedForecasts, forecastModelLabel, forecastTarget, policyLabel, shortHash } from "./forecastModel";
 import type { PlanningWorld } from "./types";
 
 function worldFixture(): PlanningWorld {
@@ -40,6 +40,8 @@ describe("forecast browser model", () => {
     expect(attached).toHaveLength(1);
     expect(attached[0].resolution).toMatchObject({ evidenceIds: ["evidence-1"], score: { rule: "brier", value: 0.0625 } });
     expect(forecastTarget(attached[0].forecast)).toBe("cash_shortfall");
+    expect(forecastModelLabel("financial_runway_monte_carlo")).toBe("Monte Carlo forecast");
+    expect(forecastModelLabel("financial_runway_deterministic_baseline")).toBe("Deterministic baseline");
     expect(policyLabel(world, "route-1")).toBe("Sell a bounded pilot");
     expect(policyLabel(world, "reference:case-1")).toBe("Continue current operations");
     expect(shortHash("1234567890abcdef")).toBe("1234567890ab…");

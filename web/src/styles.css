@@ -357,6 +357,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .forecast-row > div:first-child { display: grid; align-content: start; gap: .25rem; }
 .forecast-row > div:first-child span { color: var(--ink-soft); font-size: .6rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
 .forecast-row > div:first-child strong { font-family: var(--display); font-size: 1.25rem; font-weight: 500; }
+.forecast-row .forecast-model { color: var(--signal-dark); font-size: .61rem; font-weight: 800; letter-spacing: .02em; }
 .forecast-state { display: grid; justify-items: start; align-content: start; gap: .3rem; }
 .forecast-state > span { display: inline-block; padding: .2rem .35rem; border: 1px solid var(--rule); font-size: .56rem; text-transform: uppercase; letter-spacing: .07em; }
 .forecast-state small { color: var(--ink-soft); line-height: 1.45; }

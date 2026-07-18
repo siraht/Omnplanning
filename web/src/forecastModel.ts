@@ -46,6 +46,12 @@ export function forecastTarget(forecast: ForecastSummary): string {
   return forecast.event_id ?? forecast.target_variable ?? "scenario distribution";
 }
 
+export function forecastModelLabel(modelId: string): string {
+  if (modelId.endsWith("_monte_carlo")) return "Monte Carlo forecast";
+  if (modelId.endsWith("_deterministic_baseline")) return "Deterministic baseline";
+  return modelId.replaceAll("_", " ");
+}
+
 export function policyLabel(world: PlanningWorld, policyId: string | undefined): string {
   if (!policyId) return "Unknown policy";
   if (policyId.startsWith("reference:")) return "Continue current operations";
