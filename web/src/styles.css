@@ -221,6 +221,19 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .resolution-rule { border-top: 1px solid var(--ink); margin-top: 2rem; padding-top: 1rem; display: flex; flex-direction: column; gap: .35rem; }
 .resolution-rule b { text-transform: uppercase; font-size: .62rem; letter-spacing: .1em; }
 .resolution-rule span { color: var(--ink-soft); line-height: 1.5; font-size: .84rem; }
+.outcome-revision { margin-top: 1.5rem; border-top: 1px solid var(--ink); padding-top: 1rem; }
+.outcome-revision > summary { cursor: pointer; color: var(--signal-dark); font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.outcome-revision form { display: grid; gap: .75rem; margin-top: 1rem; }
+.outcome-revision form > p:first-child { color: var(--ink-soft); font-size: .78rem; line-height: 1.5; }
+.outcome-revision label { display: grid; gap: .35rem; font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.outcome-revision textarea { width: 100%; resize: vertical; border: 1px solid var(--rule-dark); background: var(--paper-light); color: var(--ink); padding: .7rem; line-height: 1.4; text-transform: none; }
+.outcome-revision label small { color: var(--ink-soft); font-size: .62rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.outcome-revision__preview { margin-top: 1rem; border: 2px solid var(--signal-dark); background: var(--signal-pale); padding: 1rem; }
+.outcome-revision__preview h3 { margin: .5rem 0 1rem; font: 500 1.35rem/1.2 var(--display); }
+.outcome-revision__preview dl { display: grid; gap: .65rem; }
+.outcome-revision__preview dl div { display: grid; grid-template-columns: 80px 1fr; gap: .6rem; }
+.outcome-revision__preview dt { font-size: .58rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.outcome-revision__preview dd { margin: 0; color: var(--ink-soft); font-size: .75rem; line-height: 1.4; }
 .split-list { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
 .route-frontier { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }

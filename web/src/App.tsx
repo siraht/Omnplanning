@@ -8,6 +8,7 @@ import { LivingWorkspace } from "./LivingWorkspace";
 import { NotificationDigest } from "./NotificationDigest";
 import { DebtPayoffWorkspace } from "./DebtPayoffWorkspace";
 import { MethodWorkspace } from "./MethodWorkspace";
+import { OutcomeContractEditor } from "./OutcomeContractEditor";
 import type {
   CompilePreview,
   EvidenceIngestionPreview,
@@ -404,7 +405,7 @@ function ProbabilityLabel({ route }: { route: Route }) {
   return <strong className="unquantified">Not quantified</strong>;
 }
 
-function Overview({ world }: { world: PlanningWorld }) {
+function Overview({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
   return (
     <div className="workspace-grid">
       <section className="panel panel--outcome">
@@ -414,6 +415,7 @@ function Overview({ world }: { world: PlanningWorld }) {
         <p>{world.outcome.minimumAcceptableResult}</p>
         <ul className="check-list">{world.outcome.successCriteria.map((item) => <li key={item}>{item}</li>)}</ul>
         <div className="resolution-rule"><b>Frozen resolution rule</b><span>{world.outcome.resolutionRule}</span></div>
+        <OutcomeContractEditor world={world} refresh={refresh} />
       </section>
       <section className="panel">
         <div className="panel__label">Current reality</div>
@@ -942,7 +944,7 @@ function History({ world, onRestored }: { world: PlanningWorld; onRestored: () =
 function Workspace({ world, proposals, notifications, refresh, onNew }: { world: PlanningWorld; proposals: EvidenceProposal[]; notifications: NotificationRecord[]; refresh: () => Promise<void>; onNew: () => void }) {
   const [tab, setTab] = useState("overview");
   const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["methods", "Methods"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Forecasts"], ["debt", "Debt payoff"], ["analysis", "Analysis"], ["assistant", "Assistant"], ["history", "History"], ["data", "Data"]];
-  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><NotificationDigest world={world} notifications={notifications} refresh={refresh} /><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "methods" && <MethodWorkspace world={world} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "debt" && <DebtPayoffWorkspace world={world} />}{tab === "analysis" && <AnalysisWorkspace world={world} />}{tab === "assistant" && <AssistantWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}{tab === "data" && <DataOperations world={world} onDeleted={onNew} />}</div></main>;
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><NotificationDigest world={world} notifications={notifications} refresh={refresh} /><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} refresh={refresh} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "methods" && <MethodWorkspace world={world} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "debt" && <DebtPayoffWorkspace world={world} />}{tab === "analysis" && <AnalysisWorkspace world={world} />}{tab === "assistant" && <AssistantWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}{tab === "data" && <DataOperations world={world} onDeleted={onNew} />}</div></main>;
 }
 
 export function App() {

@@ -581,6 +581,30 @@ export type CompilePreview = {
   world?: PlanningWorld;
 };
 
+export type OutcomeContractRevision = {
+  targetOutcome: string;
+  minimumAcceptableResult: string;
+  successCriteria: string[];
+  resolutionRule: string;
+};
+
+export type OutcomeContractRevisionEnvelope = {
+  caseId: string;
+  committed: boolean;
+  proposedChangesRequireApproval: true;
+  versionId?: string;
+  preview: {
+    contractVersion: "1.0";
+    caseId: string;
+    baseWorldHash: string;
+    before: OutcomeContractRevision;
+    after: OutcomeContractRevision;
+    invalidatedRouteAssessmentIds: string[];
+    previewHash: string;
+  };
+  world?: PlanningWorld;
+};
+
 export type ForecastEnvelope = {
   attachedWorldVersionId: string;
   computationRunIds: string[];
