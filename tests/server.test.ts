@@ -1648,6 +1648,47 @@ describe("API mutation integrity", () => {
     expect(await invalid.json()).toMatchObject({ error: { code: "project_corpus_contract_invalid" } });
   });
 
+  it("previews and explicitly approves one project into executable case state", async () => {
+    const created = await post("/api/cases", "project-integration-case", { goal: "Make the deck safely movable" });
+    const { caseId } = await created.json() as { caseId: string };
+    const example = await fetch(`${baseUrl}/api/projects/examples/twenty-projects`);
+    const request = await example.json();
+    const projectId = "third-space-deck-mobility";
+
+    const previewResponse = await post(`/api/cases/${caseId}/projects/preview`, "project-integration-preview", {
+      request,
+      projectId
+    });
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as { previewHash: string; effects: Record<string, unknown> };
+    expect(preview).toMatchObject({
+      effects: { executableTasks: 19, blockedTasks: 1, decisionRecords: 2, replacesPriorProjectLayer: false }
+    });
+
+    const approval = await post(`/api/cases/${caseId}/projects/approve`, "project-integration-approve", {
+      request,
+      projectId,
+      previewHash: preview.previewHash
+    });
+    expect(approval.status).toBe(200);
+    const approved = await approval.json() as { committed: boolean; world: { tasks: Array<{ id: string }>; decisions: Array<{ id: string }>; computationRuns: Array<{ methodUsed: string }> } };
+    expect(approved.committed).toBe(true);
+    expect(approved.world.tasks.filter((task) => task.id.startsWith(`project:${projectId}:task:`))).toHaveLength(19);
+    expect(approved.world.decisions.filter((decision) => decision.id.startsWith(`project:${projectId}:decision:`))).toHaveLength(2);
+    expect(approved.world.computationRuns.at(-1)?.methodUsed).toBe("bounded_exhaustive_project_route_analysis");
+    expect(repository.listVersions(caseId).at(-1)?.changeSummary).toContain(projectId);
+
+    const stale = await post(`/api/cases/${caseId}/projects/approve`, "project-integration-stale", {
+      request,
+      projectId,
+      previewHash: preview.previewHash
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: { code: "project_integration_approval_conflict", message: expect.stringContaining("stale") }
+    });
+  });
+
   it("previews the debt payoff pack without mutating the case", async () => {
     const created = await post("/api/cases", "debt-pack-case", { goal: "Pay off my debt in a year" });
     const { caseId } = await created.json() as { caseId: string };

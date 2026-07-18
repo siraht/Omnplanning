@@ -78,6 +78,7 @@ import { findPackageRoot } from "./runtimePaths.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
+import { applyProjectIntegration, previewProjectIntegration } from "./planning/projectIntegration.js";
 import { applyOutcomeContractRevision, previewOutcomeContractRevision } from "./planning/outcomeRevision.js";
 
 type ActorSource = {
@@ -2226,6 +2227,72 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "project_corpus_contract_invalid",
               message: validationErrorMessage(error, "project corpus contract invalid")
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/cases/:id/projects/preview", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/:id/projects/preview", () => {
+      const world = repository.getWorld(request.params.id);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        return {
+          status: 200,
+          body: previewProjectIntegration(world, request.body.request, String(request.body.projectId ?? ""))
+        };
+      } catch (error) {
+        return {
+          status: 400,
+          body: {
+            error: {
+              code: "project_integration_preview_invalid",
+              message: validationErrorMessage(error, "project integration preview invalid")
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/cases/:id/projects/approve", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/:id/projects/approve", (actorSource) => {
+      const world = repository.getWorld(request.params.id);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      const projectId = String(request.body.projectId ?? "");
+      try {
+        const proposed = applyProjectIntegration(
+          world,
+          request.body.request,
+          projectId,
+          String(request.body.previewHash ?? ""),
+          actorSource
+        );
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "computation",
+          `Approved exhaustive project analysis for ${projectId}.`
+        );
+        return {
+          status: 200,
+          body: {
+            committed: true,
+            caseId: committed.case.id,
+            projectId,
+            approvedPreviewHash: request.body.previewHash,
+            world: committed
+          }
+        };
+      } catch (error) {
+        return {
+          status: 409,
+          body: {
+            error: {
+              code: "project_integration_approval_conflict",
+              message: validationErrorMessage(error, "project integration approval conflict")
             }
           }
         };
