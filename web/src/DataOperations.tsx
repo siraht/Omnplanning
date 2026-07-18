@@ -125,6 +125,8 @@ export function DataOperations({ world, onDeleted }: { world: PlanningWorld; onD
         <div className="data-export__links">
           <a className="button button--primary" href={`/api/cases/${world.case.id}/archive`} download>Download case archive</a>
           <a className="button button--quiet" href={`/api/cases/${world.case.id}/dossier`} download>Download readable dossier</a>
+          <a className="button button--quiet" href={`/api/cases/${world.case.id}/exports/dossier.pdf`} download>Download PDF dossier</a>
+          <a className="button button--quiet" href={`/api/cases/${world.case.id}/exports/dossier.html`} download>Download shareable HTML</a>
           <a className="button button--quiet" href="/api/backups/workspace" download>Back up workspace</a>
         </div>
         <details className="data-export__registers">

@@ -70,6 +70,7 @@ describe("operating guide browser", () => {
     expect(screen.getByRole("heading", { name: "Pilot acceptance evidence" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Guide .md" })).toHaveAttribute("href", "/api/cases/case-1/exports/operating-guide.md");
     expect(screen.getByRole("link", { name: "Graph .mmd" })).toHaveAttribute("href", "/api/cases/case-1/exports/graph.mmd");
+    expect(screen.getByRole("link", { name: "Calendar .ics" })).toHaveAttribute("href", "/api/cases/case-1/exports/calendar.ics");
 
     fireEvent.click(screen.getByRole("button", { name: /Run a partner pilot/ }));
     expect(screen.getByText("Preserve the feasible alternative.")).toBeInTheDocument();

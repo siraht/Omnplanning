@@ -18,6 +18,8 @@ describe("case data operations", () => {
   it("offers portable exports and requires both exact deletion confirmations", () => {
     render(<DataOperations world={world} onDeleted={vi.fn()} />);
     expect(screen.getByRole("link", { name: "Download case archive" })).toHaveAttribute("href", "/api/cases/case-sensitive/archive");
+    expect(screen.getByRole("link", { name: "Download PDF dossier" })).toHaveAttribute("href", "/api/cases/case-sensitive/exports/dossier.pdf");
+    expect(screen.getByRole("link", { name: "Download shareable HTML" })).toHaveAttribute("href", "/api/cases/case-sensitive/exports/dossier.html");
     expect(screen.getByRole("link", { name: "Back up workspace" })).toHaveAttribute("href", "/api/backups/workspace");
     const button = screen.getByRole("button", { name: "Permanently delete case" });
     expect(button).toBeDisabled();
