@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -39,7 +39,7 @@ describe("repository and exports", () => {
   it("applies ordered migrations and enables foreign keys", () => {
     withRepository((repo) => {
       const versions = repo.db.prepare("SELECT version FROM schema_migrations ORDER BY version").all();
-      expect(versions).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
+      expect(versions).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }]);
       expect(repo.db.pragma("foreign_keys", { simple: true })).toBe(1);
       expect(() =>
         repo.appendAuditEvent({
@@ -54,6 +54,27 @@ describe("repository and exports", () => {
     });
   });
 
+  it("restricts the local database directory and files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omnplanning-permissions-"));
+    const nested = join(dir, "private");
+    const path = join(nested, "planning.db");
+    try {
+      const repo = new PlanningRepository(path);
+      try {
+        repo.saveNewWorld(buildSampleWorld());
+        expect(statSync(nested).mode & 0o777).toBe(0o700);
+        expect(statSync(path).mode & 0o777).toBe(0o600);
+        for (const suffix of ["-wal", "-shm"]) {
+          expect(statSync(`${path}${suffix}`).mode & 0o077).toBe(0);
+        }
+      } finally {
+        repo.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("finds migrations independently of the process working directory", () => {
     const originalDirectory = process.cwd();
     const dir = mkdtempSync(join(tmpdir(), "omnplanning-cwd-"));
@@ -61,7 +82,7 @@ describe("repository and exports", () => {
       process.chdir(dir);
       const repo = new PlanningRepository(join(dir, "nested", "test.db"));
       try {
-        expect(repo.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get()).toEqual({ count: 4 });
+        expect(repo.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get()).toEqual({ count: 5 });
       } finally {
         repo.close();
       }

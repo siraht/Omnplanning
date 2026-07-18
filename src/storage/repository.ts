@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -67,12 +67,20 @@ export class PlanningRepository {
   readonly db: Database.Database;
 
   constructor(path = ".omnplanning/omnplanning-v2.db") {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    if (path !== ":memory:") {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      chmodSync(dirname(path), 0o700);
+    }
     this.db = new Database(path);
     this.db.pragma("foreign_keys = ON");
     this.db.pragma("busy_timeout = 5000");
     if (path !== ":memory:") this.db.pragma("journal_mode = WAL");
     this.migrate();
+    if (path !== ":memory:") {
+      for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+        if (existsSync(file)) chmodSync(file, 0o600);
+      }
+    }
   }
 
   close(): void {
