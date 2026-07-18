@@ -186,10 +186,10 @@ const projects = [
     currentState: "A completed implementation and launch record exists, but this benchmark reconstructs the full greenfield process that should have preceded it.",
     successCriteria: ["All approved pages and conversion paths are live", "Client-owned access and sign-offs are recorded", "Launch checklist and production verification pass", "Design tokens and reusable components govern every page"],
     sources: [
-      "/home/travis/Documents/Travis Obsidian/Geringer Construction Website Build.md",
-      "/home/travis/WebDev/Geringer Construction/docs/Website Launch Master Checklist.md",
-      "/home/travis/WebDev/Geringer Construction/docs/geringer-content-architecture.md",
-      "/home/travis/WebDev/Geringer Construction/docs/geringer-construction-pagespec.md"
+      "Geringer Construction Website Build project note",
+      "Geringer Construction Website Launch Master Checklist",
+      "Geringer Construction content architecture",
+      "Geringer Construction page specification"
     ],
     accessRequirements: [{ id: "client-stack", label: "Client repository, hosting, domain, analytics, forms, and search accounts", owner: "Geringer client", status: "pending", acquisitionTaskId: "acquire-access" }],
     tasks: websiteTasks("Geringer client", ["client-stack"]),
@@ -213,9 +213,9 @@ const projects = [
     successCriteria: ["Decision-makers understand the threat and product mechanism", "Every technical claim has approval and provenance", "Restricted inquiries are routed safely", "Launch, legal, accessibility, and security checks pass"],
     nonGoals: ["Publish controlled technical specifications", "Create an e-commerce flow"],
     sources: [
-      "/home/travis/Documents/Travis Obsidian/RockDome.md",
-      "/home/travis/WebDev/RockDome/RockDome Brainstorming.md",
-      "/home/travis/WebDev/RockDome/RockDomeSite/docs/Website Launch Master Checklist.md"
+      "RockDome project note",
+      "RockDome brainstorming artifact",
+      "RockDome Website Launch Master Checklist"
     ],
     accessRequirements: [{ id: "rockdome-authority", label: "Domain, workspace, hosting, patent-language, animation, and executive approval access", owner: "RockDome leadership", status: "pending", acquisitionTaskId: "acquire-access" }],
     tasks: websiteTasks("RockDome leadership", ["rockdome-authority"]),
@@ -238,9 +238,9 @@ const projects = [
     currentState: "A redesigned site exists with content and integration artifacts; the benchmark reconstructs the entire strategy, design, componentization, migration, and launch process.",
     successCriteria: ["Pricing, events, benefits, and policies match operations", "Booking and member-app journeys work", "The visual system is consistent across every page", "Staff can maintain approved content after handoff"],
     sources: [
-      "/home/travis/Documents/Travis Obsidian/Third Space Website rebuild.md",
-      "/home/travis/WebDev/Third Space Co/Website redesign/geminiMockupCodexBuild/docs/third-space-redesign-brief.md",
-      "/home/travis/WebDev/Third Space Co/Website redesign/geminiMockupCodexBuild/docs/page-migration-checklist.md"
+      "Third Space Website Rebuild project note",
+      "Third Space redesign brief",
+      "Third Space page migration checklist"
     ],
     accessRequirements: [{ id: "third-space-stack", label: "Hosting, domain, forms, booking, analytics, member-app, events, and pricing authority", owner: "Third Space owners", status: "pending", acquisitionTaskId: "acquire-access" }],
     tasks: websiteTasks("Third Space owners", ["third-space-stack"]),
@@ -414,9 +414,9 @@ const projects = [
     successCriteria: ["One target market and offer have evidence-backed qualification rules", "Lead and communication stages are observable and reversible", "A real prospect can move from discovery through signed scope", "A client site can move from intake through verified launch and handoff"],
     nonGoals: ["Send unsolicited outreach without legal, deliverability, and human approval controls", "Promise rankings or outcomes without evidence"],
     sources: [
-      "/home/travis/Documents/Travis Obsidian/Done Deal Digital.md",
-      "/home/travis/Projects/Done Deal Digital/Website/docs/done-deal-digital-site-plan-v3.md",
-      "/home/travis/Projects/Done Deal Digital/Website/docs/astro-bookshop-mockup-conversion-checklist.md"
+      "Done Deal Digital project note",
+      "Done Deal Digital site plan v3",
+      "Done Deal Digital mockup conversion checklist"
     ],
     tasks: [
       task("freeze-positioning", "Freeze target client, painful problem, differentiator, offer, exclusions, and proof standard", "Strategy", 5),
@@ -458,7 +458,7 @@ const projects = [
     outcome: "The learner can perform, sequence, arrange, mix, critique, and finish original techno and house tracks using deliberate rhythm and percussion skills.",
     currentState: "A 112-lesson living course exists, but percussion performance, sequencing fluency, practice evidence, and finished-track transfer need a personal execution plan.",
     successCriteria: ["Core rhythm concepts can be explained and performed", "Drum-machine patterns can be played and sequenced intentionally", "Reference techniques transfer into original work", "At least three finished tracks demonstrate improving evidence"],
-    sources: ["/home/travis/Projects/learning-techno-interactive-course/README.md", "/home/travis/Projects/learning-techno-interactive-course/content/living-techno-curriculum.md", "User elicitation on 2026-07-18: percussion, drum-machine playing, sequencing, rhythm, and DAW techniques"],
+    sources: ["Learning Techno interactive course README", "Living Techno curriculum", "User elicitation on 2026-07-18: percussion, drum-machine playing, sequencing, rhythm, and DAW techniques"],
     tasks: [
       task("record-baseline", "Record one unedited rhythm performance and one complete current track as a baseline", "Baseline", 4),
       task("freeze-skill-rubric", "Freeze timing, groove, sound, sequencing, arrangement, mixing, and finishing criteria", "Curriculum", 3),
@@ -571,7 +571,7 @@ const projects = [
     outcome: "Every facility zone reaches a defined cleanliness and safety standard on schedule without incompatible chemicals, missed ownership, or unbounded labor.",
     currentState: "Deep-clean notes exist, but surfaces, methods, chemical compatibility, sequencing, staffing, inspection, and recurring ownership need one controlled program.",
     successCriteria: ["Every zone and surface has an accepted method", "Chemical, PPE, ventilation, and contact-time controls are explicit", "Labor fits the approved operating window", "Inspection failures trigger a specific correction path"],
-    sources: ["/home/travis/Downloads/Third Space Deep Clean.md", "/home/travis/Downloads/Third Space Deep Clean-1.md"],
+    sources: ["Third Space Deep Clean operating note", "Third Space Deep Clean revision"],
     tasks: [
       task("inventory-zones", "Inventory every room, fixture, surface, drain, vent, storage area, and hidden edge", "Scope", 4),
       task("freeze-standard", "Freeze cleanliness, sanitation, appearance, odor, and inspection criteria by zone", "Scope", 3),
@@ -606,7 +606,7 @@ const projects = [
     outcome: "Managers can generate, compare, explain, approve, export, publish, and revise fair schedules from current employee and operating constraints.",
     currentState: "A scheduling core, CLI, API, web UI, live state, and Connecteam export exist, while production calibration, staff rollout, exception operations, and ownership still require acceptance.",
     successCriteria: ["Hard coverage and labor constraints never silently fail", "Preference, fairness, and priority semantics are understandable", "Managers can compare and publish candidates", "Connecteam import and post-publication exceptions have tested procedures"],
-    sources: ["/home/travis/Projects/thirdspace/thirdspace_scheduling/README.md", "/home/travis/Projects/thirdspace/thirdspace_scheduling/docs/employee-priority-execplan.md", "/home/travis/Projects/thirdspace/thirdspace_scheduling/docs/connecteam-export-plan.md"],
+    sources: ["Third Space scheduling README", "Employee-priority execution plan", "Connecteam export plan"],
     tasks: [
       task("freeze-scheduling-policy", "Freeze coverage, operating hours, shifts, skills, rest, fairness, availability, and publication rules", "Policy", 5),
       task("normalize-objective", "Normalize every solver and displayed score term to documented units", "Model", 7),
@@ -645,7 +645,7 @@ const projects = [
     currentState: "A monorepo, calculation engine, widget, app, test plans, and rollout artifacts exist; field validation and release governance remain the controlling gates.",
     successCriteria: ["Engine and UI preserve units and model semantics", "Synthetic and real validation remain clearly separated", "Privacy and health boundaries are visible", "Web and selected app channels pass install, update, rollback, and accessibility checks"],
     nonGoals: ["Diagnose dehydration or prescribe medical treatment", "Claim population accuracy without validation"],
-    sources: ["/home/travis/Projects/sweatlosscalc/README.md", "/home/travis/Projects/sweatlosscalc/docs/plan_v2.md", "/home/travis/Projects/sweatlosscalc/docs/testing/rollout-rollback-plan.md"],
+    sources: ["Sweat Loss Calculator README", "Sweat Loss Calculator plan v2", "Sweat Loss Calculator rollout and rollback plan"],
     tasks: [
       task("freeze-estimand", "Freeze the estimate, population, session boundary, inputs, units, and intended decision", "Model", 4),
       task("audit-equations", "Audit every equation, constant, conversion, clamp, and missing-input rule", "Model", 6),
@@ -682,7 +682,7 @@ const projects = [
     outcome: "Every recoverable note has an inspectable lineage, timestamp-confidence record, duplicate/split/merge decision, and reversible Obsidian patch or explicit unresolved state.",
     currentState: "Three migrated corpora contain exact copies, rewrites, splits, merges, metadata changes, and possibly lost notes.",
     successCriteria: ["Source notes remain read-only", "Exact and fuzzy lineage evidence is reproducible", "Splits, merges, and unresolved cases remain reviewable", "No vault mutation occurs without a verified patch and backup"],
-    sources: ["/home/travis/Projects/AllNotePlatformConsolidation/gptProPlan.md", "/home/travis/Projects/AllNotePlatformConsolidation/provenance-recovery"],
+    sources: ["All Note Platform Consolidation plan", "Note provenance-recovery implementation"],
     tasks: [
       task("freeze-source-roots", "Freeze read-only Keep, Evernote, and Obsidian source roots and snapshot hashes", "Safety", 4),
       task("build-manifest", "Build the SQLite manifest with raw text, normalized views, metadata, hashes, and timestamps", "Index", 8),
@@ -718,7 +718,7 @@ const projects = [
     outcome: "The workstation boots, secures data, restores daily tools, runs agent and creative workloads, and can recover from migration failure without losing source state.",
     currentState: "A migration project exists, but the complete machine inventory, clean-versus-in-place route, selective restoration, acceptance matrix, and rollback drill need one plan.",
     successCriteria: ["Data and configuration backups restore", "Disk encryption, accounts, updates, and secrets are controlled", "Agent, development, browser, audio, and peripheral workflows pass", "Rollback remains possible until acceptance"],
-    sources: ["/home/travis/Projects/Omarchy Migration", "User-owned workstation migration context recovered from the project corpus"],
+    sources: ["Omarchy Migration project", "User-owned workstation migration context recovered from the project corpus"],
     tasks: [
       task("inventory-machine", "Inventory hardware, partitions, firmware, encryption, accounts, applications, services, containers, and peripherals", "Discovery", 6),
       task("inventory-data", "Inventory user data, repositories, notes, media, secrets references, caches, and generated state", "Discovery", 6),
@@ -755,7 +755,7 @@ const projects = [
     outcome: "Transactions, recurring charges, scheduled payments, and evidence enrichment produce reconciled, privacy-bounded reports and a sustainable monthly review loop.",
     currentState: "A terminal-first finance CLI supports YNAB and optional Proton Bridge enrichment, but live setup, reconciliation, rules, backups, and operating acceptance remain user-specific.",
     successCriteria: ["Every source sync is attributable and deduplicated", "Reports reconcile to source-of-truth accounts", "Recurring and upcoming charges have explainable evidence", "Secrets and raw email content remain outside persisted reports"],
-    sources: ["/home/travis/Projects/finance-tracking/README.md", "/home/travis/Projects/finance-tracking/docs/cli-plan.md"],
+    sources: ["Finance Tracking README", "Finance Tracking CLI plan"],
     tasks: [
       task("inventory-accounts", "Inventory included accounts, budgets, currencies, transfers, liabilities, and exclusions", "Scope", 4),
       task("freeze-source-authority", "Freeze money-movement source of truth and enrichment-only sources", "Scope", 3),
@@ -791,7 +791,7 @@ const projects = [
     outcome: "The music archive remains read-only while identity, discovery, playlists, acquisition handoff, playback, and guarded DJ exports operate through authenticated, backed-up workflows.",
     currentState: "The repository implements a mature local control plane with sibling dependencies and deployment runbooks, but the user's actual archive, provider, security, and DJ workflow still require rollout acceptance.",
     successCriteria: ["Master audio bytes are never mutated", "Identity and playlist changes are previewed and attributable", "Owner recovery and backups verify", "Rekordbox or Traktor exports preserve source identity and rollback"],
-    sources: ["/home/travis/Projects/plex_music_management/README.md", "/home/travis/Projects/plex_music_management/docs/product-architecture-vnext.md", "/home/travis/Projects/plex_music_management/docs/decision-register.md"],
+    sources: ["Plex Music Management README", "MetaMusic product architecture", "MetaMusic decision register"],
     tasks: [
       task("verify-siblings", "Verify pinned ERR and IWantIt sibling revisions and capability compatibility", "Foundation", 4),
       task("freeze-archive-roots", "Freeze read-only archive roots, staging destinations, and excluded media", "Safety", 4),
@@ -828,7 +828,7 @@ const projects = [
     outcome: "A well-matched role reaches accepted offer or an evidence-backed campaign revision through attributable applications, relationships, interviews, and decisions.",
     currentState: "A resume-builder evidence corpus exists, but target selection, positioning, portfolio proof, application operations, interview preparation, and offer evaluation need one campaign.",
     successCriteria: ["Target roles and employers match stated constraints", "Every claim traces to career evidence", "Applications and follow-ups are tailored and tracked", "Interview and offer decisions use explicit criteria"],
-    sources: ["/home/travis/Projects/Resume Builder/docs/plan.md", "/home/travis/Projects/Resume Builder/career-record/README.md"],
+    sources: ["Resume Builder plan", "Career record README"],
     tasks: [
       task("freeze-role-outcome", "Freeze role family, level, work mode, location, compensation, mission, and exclusion criteria", "Strategy", 4),
       task("inventory-career-evidence", "Inventory roles, projects, accomplishments, skills, artifacts, and references with provenance", "Evidence", 6),
@@ -866,7 +866,7 @@ const projects = [
     outcome: "Non-rebuildable personal and project data meets declared recovery-point and recovery-time objectives through encrypted, monitored, independently restorable copies.",
     currentState: "Data spans projects, notes, databases, media, devices, and services without one frozen inventory, retention policy, or recurring restore proof.",
     successCriteria: ["Every protected data class has an owner, source, destination, retention, and recovery objective", "At least three copies span two media with one offsite", "Encryption and key recovery verify", "Automated backups and recurring restore drills produce receipts"],
-    sources: ["/home/travis/Projects/KeepBackup", "/home/travis/Projects/EvernoteBackup", "User-owned project corpus and daily workstation context"],
+    sources: ["Keep Backup project", "Evernote Backup project", "User-owned project corpus and daily workstation context"],
     tasks: [
       task("inventory-data-classes", "Inventory projects, notes, databases, media, devices, cloud services, secrets, and generated state", "Scope", 7),
       task("classify-data", "Classify sensitivity, authority, rebuildability, size, churn, owner, and legal retention", "Scope", 5),

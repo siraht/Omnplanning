@@ -19,10 +19,10 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Documents/Travis Obsidian/Geringer Construction Website Build.md",
-        "/home/travis/WebDev/Geringer Construction/docs/Website Launch Master Checklist.md",
-        "/home/travis/WebDev/Geringer Construction/docs/geringer-content-architecture.md",
-        "/home/travis/WebDev/Geringer Construction/docs/geringer-construction-pagespec.md"
+        "Geringer Construction Website Build project note",
+        "Geringer Construction Website Launch Master Checklist",
+        "Geringer Construction content architecture",
+        "Geringer Construction page specification"
       ],
       "scenarios": [
         {
@@ -1003,9 +1003,9 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Documents/Travis Obsidian/RockDome.md",
-        "/home/travis/WebDev/RockDome/RockDome Brainstorming.md",
-        "/home/travis/WebDev/RockDome/RockDomeSite/docs/Website Launch Master Checklist.md"
+        "RockDome project note",
+        "RockDome brainstorming artifact",
+        "RockDome Website Launch Master Checklist"
       ],
       "scenarios": [
         {
@@ -1987,9 +1987,9 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Documents/Travis Obsidian/Third Space Website rebuild.md",
-        "/home/travis/WebDev/Third Space Co/Website redesign/geminiMockupCodexBuild/docs/third-space-redesign-brief.md",
-        "/home/travis/WebDev/Third Space Co/Website redesign/geminiMockupCodexBuild/docs/page-migration-checklist.md"
+        "Third Space Website Rebuild project note",
+        "Third Space redesign brief",
+        "Third Space page migration checklist"
       ],
       "scenarios": [
         {
@@ -6366,9 +6366,9 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Documents/Travis Obsidian/Done Deal Digital.md",
-        "/home/travis/Projects/Done Deal Digital/Website/docs/done-deal-digital-site-plan-v3.md",
-        "/home/travis/Projects/Done Deal Digital/Website/docs/astro-bookshop-mockup-conversion-checklist.md"
+        "Done Deal Digital project note",
+        "Done Deal Digital site plan v3",
+        "Done Deal Digital mockup conversion checklist"
       ],
       "scenarios": [
         {
@@ -7386,8 +7386,8 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/learning-techno-interactive-course/README.md",
-        "/home/travis/Projects/learning-techno-interactive-course/content/living-techno-curriculum.md",
+        "Learning Techno interactive course README",
+        "Living Techno curriculum",
         "User elicitation on 2026-07-18: percussion, drum-machine playing, sequencing, rhythm, and DAW techniques"
       ],
       "scenarios": [
@@ -10185,8 +10185,8 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Downloads/Third Space Deep Clean.md",
-        "/home/travis/Downloads/Third Space Deep Clean-1.md"
+        "Third Space Deep Clean operating note",
+        "Third Space Deep Clean revision"
       ],
       "scenarios": [
         {
@@ -11019,9 +11019,9 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/thirdspace/thirdspace_scheduling/README.md",
-        "/home/travis/Projects/thirdspace/thirdspace_scheduling/docs/employee-priority-execplan.md",
-        "/home/travis/Projects/thirdspace/thirdspace_scheduling/docs/connecteam-export-plan.md"
+        "Third Space scheduling README",
+        "Employee-priority execution plan",
+        "Connecteam export plan"
       ],
       "scenarios": [
         {
@@ -11927,9 +11927,9 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/sweatlosscalc/README.md",
-        "/home/travis/Projects/sweatlosscalc/docs/plan_v2.md",
-        "/home/travis/Projects/sweatlosscalc/docs/testing/rollout-rollback-plan.md"
+        "Sweat Loss Calculator README",
+        "Sweat Loss Calculator plan v2",
+        "Sweat Loss Calculator rollout and rollback plan"
       ],
       "scenarios": [
         {
@@ -12811,8 +12811,8 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/AllNotePlatformConsolidation/gptProPlan.md",
-        "/home/travis/Projects/AllNotePlatformConsolidation/provenance-recovery"
+        "All Note Platform Consolidation plan",
+        "Note provenance-recovery implementation"
       ],
       "scenarios": [
         {
@@ -13696,7 +13696,7 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/Omarchy Migration",
+        "Omarchy Migration project",
         "User-owned workstation migration context recovered from the project corpus"
       ],
       "scenarios": [
@@ -14585,8 +14585,8 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/finance-tracking/README.md",
-        "/home/travis/Projects/finance-tracking/docs/cli-plan.md"
+        "Finance Tracking README",
+        "Finance Tracking CLI plan"
       ],
       "scenarios": [
         {
@@ -15479,9 +15479,9 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/plex_music_management/README.md",
-        "/home/travis/Projects/plex_music_management/docs/product-architecture-vnext.md",
-        "/home/travis/Projects/plex_music_management/docs/decision-register.md"
+        "Plex Music Management README",
+        "MetaMusic product architecture",
+        "MetaMusic decision register"
       ],
       "scenarios": [
         {
@@ -16386,8 +16386,8 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/Resume Builder/docs/plan.md",
-        "/home/travis/Projects/Resume Builder/career-record/README.md"
+        "Resume Builder plan",
+        "Career record README"
       ],
       "scenarios": [
         {
@@ -17296,8 +17296,8 @@
         "Scenario and option scores are elicited decision values, not calibrated probabilities."
       ],
       "sourceArtifacts": [
-        "/home/travis/Projects/KeepBackup",
-        "/home/travis/Projects/EvernoteBackup",
+        "Keep Backup project",
+        "Evernote Backup project",
         "User-owned project corpus and daily workstation context"
       ],
       "scenarios": [
