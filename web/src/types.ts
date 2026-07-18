@@ -133,6 +133,7 @@ export type PlanningWorld = {
 export type RoutePlanningResult = {
   contractVersion: "1.0";
   requestHash: string;
+  requestSnapshot?: RoutePlanningRequestSnapshot;
   semantics: string;
   preferenceContract: {
     confirmed: true;
@@ -163,6 +164,38 @@ export type RoutePlanningResult = {
     reversalConditions: Array<{ weights: Record<string, number>; winner: string }>;
   };
   diagnostics: string[];
+};
+
+export type RoutePlanningRequestSnapshot = {
+  periods: number;
+  periodLabel: string;
+  resources: Array<{
+    id: string;
+    label: string;
+    capacityPerPeriod: number;
+    capacityByPeriod?: Record<string, number>;
+  }>;
+  preferences: {
+    confirmed: true;
+    decisionRule: "max_net_utility" | "minimax_regret" | "maximin";
+    terms: Array<{ id: string; weight: number }>;
+    riskAversion: number;
+  };
+  routes: Array<{
+    routeId: string;
+    workItems: Array<{
+      id: string;
+      kind: "task" | "maintenance" | "evidence";
+      label: string;
+      resourceRequirements: Record<string, number>;
+    }>;
+    risks: Array<{ label: string }>;
+    evidenceNeeds: Array<{ label: string }>;
+    stopLosses: Array<{ trigger: string }>;
+    utilityTermScores: Record<string, number>;
+    downsideExposure: number;
+    softConstraintValues: Record<string, number>;
+  }>;
 };
 
 export type RoutePlanningEnvelope = {

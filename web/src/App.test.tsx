@@ -118,6 +118,7 @@ describe("Omnplanning browser workspace", () => {
       planVersions: []
     } as unknown as PlanningWorld;
     const calls: Array<Record<string, unknown>> = [];
+    let latestResult: Record<string, unknown> | undefined;
     vi.stubGlobal("fetch", vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       calls.push(body);
@@ -126,6 +127,7 @@ describe("Omnplanning browser workspace", () => {
       const result = {
         contractVersion: "1.0",
         requestHash: "abcdef1234567890",
+        requestSnapshot: routePlanning,
         semantics: "constraint-first route comparison; measures are utility/loss quantities, never probabilities",
         preferenceContract: { confirmed: true, terms: [], riskAversion: 0.2 },
         plans: requestedRoutes.map((route, index) => ({
@@ -149,6 +151,7 @@ describe("Omnplanning browser workspace", () => {
         },
         diagnostics: []
       };
+      latestResult = result;
       return new Response(JSON.stringify({
         caseId: world.case.id,
         committed: body.approve === true,
@@ -159,6 +162,11 @@ describe("Omnplanning browser workspace", () => {
     const refresh = vi.fn(async () => undefined);
     render(<RoutePlanner world={world} refresh={refresh} />);
 
+    fireEvent.change(screen.getByLabelText("Planning weeks"), { target: { value: "9" } });
+    fireEvent.change(screen.getByLabelText("Focus hours / week"), { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText(/Unavailable weeks/i), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Decision rule"), { target: { value: "minimax_regret" } });
+    fireEvent.change(screen.getByLabelText("Outcome-value weight"), { target: { value: "70" } });
     fireEvent.click(screen.getByLabelText(/I reviewed these planning assumptions/i));
     fireEvent.click(screen.getByRole("button", { name: /preview route plan/i }));
     expect(await screen.findByText(/constraint-first route comparison/i)).toBeInTheDocument();
@@ -168,5 +176,22 @@ describe("Omnplanning browser workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: /approve route plan/i }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(calls[1]).toMatchObject({ approve: true, routePlanning: calls[0].routePlanning });
+
+    cleanup();
+    const persistedWorld = {
+      ...world,
+      computationRuns: [{
+        id: "route-run",
+        methodUsed: "omnplanning:backwards_route_planner",
+        outputs: { routePlanning: latestResult }
+      }]
+    } as unknown as PlanningWorld;
+    render(<RoutePlanner world={persistedWorld} refresh={refresh} />);
+    expect(screen.getByLabelText("Planning weeks")).toHaveValue(9);
+    expect(screen.getByLabelText("Focus hours / week")).toHaveValue(7);
+    expect(screen.getByLabelText(/Unavailable weeks/i)).toHaveValue("4");
+    expect(screen.getByLabelText("Decision rule")).toHaveValue("minimax_regret");
+    expect(screen.getByLabelText("Outcome-value weight")).toHaveValue(70);
+    expect(screen.getByText(/Loaded the assumptions from the last approved route plan/i)).toBeInTheDocument();
   });
 });

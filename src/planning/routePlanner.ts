@@ -264,6 +264,7 @@ export type RoutePlanAnalysis = {
 export type RoutePlanningResult = {
   contractVersion: "1.0";
   requestHash: string;
+  requestSnapshot: RoutePlanningRequest;
   semantics: "constraint-first route comparison; measures are utility/loss quantities, never probabilities";
   preferenceContract: {
     confirmed: true;
@@ -543,6 +544,7 @@ export function planRoutes(world: PlanningWorld, input: unknown): RoutePlanningR
   return {
     contractVersion: "1.0",
     requestHash: hashJson(request),
+    requestSnapshot: request,
     semantics: "constraint-first route comparison; measures are utility/loss quantities, never probabilities",
     preferenceContract: {
       confirmed: true,

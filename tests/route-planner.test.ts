@@ -155,6 +155,7 @@ describe("backwards route planning and decision comparison", () => {
     (template) => {
       const world = twoRouteWorld(template);
       const result = planRoutes(world, request(world));
+      expect(hashJson(result.requestSnapshot)).toBe(result.requestHash);
       expect(result.plans.every((plan) => plan.feasibility === "feasible")).toBe(true);
       expect(result.plans[0].schedule.schedulingDirection).toBe("backward");
       expect(result.plans[0].nodes.map((node) => node.kind)).toEqual(expect.arrayContaining([
@@ -198,6 +199,9 @@ describe("backwards route planning and decision comparison", () => {
     expect(validatePlanningWorld(applied)).toMatchObject({ ok: true });
     expect(applied.tasks).toHaveLength(6);
     expect(applied.computationRuns.at(-1)?.methodUsed).toBe("omnplanning:backwards_route_planner");
+    expect(applied.computationRuns.at(-1)?.outputs.routePlanning).toMatchObject({
+      requestSnapshot: { periods: 6, preferences: { decisionRule: "max_net_utility" } }
+    });
     expect(applied.routes.every((route) => route.utility.terms.every((term) => !term.defaulted))).toBe(true);
     for (const route of applied.routes) {
       expect(hashJson(route.outcomeProbabilityAssessment)).toBe(result.comparison.preservedProbabilityAssessmentHashes[route.id]);

@@ -10,6 +10,7 @@ import type {
   RecentCase,
   Route,
   RoutePlanningEnvelope,
+  RoutePlanningRequestSnapshot,
   RoutePlanningResult
 } from "./types";
 
@@ -404,22 +405,58 @@ function initialRouteWorksheet(route: Route): RouteWorksheet {
   };
 }
 
+function restoredRouteWorksheet(route: Route, request?: RoutePlanningRequestSnapshot): RouteWorksheet {
+  const fallback = initialRouteWorksheet(route);
+  const saved = request?.routes.find((candidate) => candidate.routeId === route.id);
+  if (!saved) return fallback;
+  const resourceId = request?.resources.find((resource) => resource.id === "focus-hours")?.id ?? request?.resources[0]?.id;
+  const tasks = saved.workItems.filter((item) => item.kind === "task");
+  const reversible = saved.workItems.find((item) => item.id === `task-test:${route.id}`) ?? tasks[0];
+  const outcome = saved.workItems.find((item) => item.id === `task-outcome:${route.id}`) ?? tasks[1];
+  const maintenance = saved.workItems.find((item) => item.kind === "maintenance");
+  const hours = (item: RoutePlanningRequestSnapshot["routes"][number]["workItems"][number] | undefined) =>
+    resourceId && item ? item.resourceRequirements[resourceId] : undefined;
+  return {
+    reversibleTask: reversible?.label ?? fallback.reversibleTask,
+    outcomeTask: outcome?.label ?? fallback.outcomeTask,
+    maintenance: maintenance?.label ?? fallback.maintenance,
+    risk: saved.risks[0]?.label ?? fallback.risk,
+    evidence: saved.evidenceNeeds[0]?.label ?? fallback.evidence,
+    stopLoss: saved.stopLosses[0]?.trigger ?? fallback.stopLoss,
+    testHours: hours(reversible) ?? fallback.testHours,
+    outcomeHours: hours(outcome) ?? fallback.outcomeHours,
+    maintenanceHours: hours(maintenance) ?? fallback.maintenanceHours,
+    estimatedWeeklyLoad: saved.softConstraintValues.preferred_weekly_load ?? fallback.estimatedWeeklyLoad,
+    outcomeValue: saved.utilityTermScores.outcome_value ?? fallback.outcomeValue,
+    reversibility: saved.utilityTermScores.reversibility ?? fallback.reversibility,
+    downside: saved.downsideExposure
+  };
+}
+
 export function RoutePlanner({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
   const previous = [...(world.computationRuns ?? [])]
     .reverse()
     .find((run) => run.methodUsed === "omnplanning:backwards_route_planner")?.outputs.routePlanning;
+  const previousRequest = previous?.requestSnapshot;
+  const previousResource = previousRequest?.resources.find((resource) => resource.id === "focus-hours") ?? previousRequest?.resources[0];
+  const previousWeight = (id: string, fallback: number) =>
+    (previousRequest?.preferences.terms.find((term) => term.id === id)?.weight ?? fallback / 100) * 100;
   const horizonDays = world.case.horizon.startsAt && world.case.horizon.endsAt
     ? Math.ceil((new Date(world.case.horizon.endsAt).getTime() - new Date(world.case.horizon.startsAt).getTime()) / 86_400_000)
     : 42;
-  const [periods, setPeriods] = useState(Math.max(2, Math.min(52, Math.ceil(horizonDays / 7))));
-  const [weeklyCapacity, setWeeklyCapacity] = useState(10);
-  const [unavailableWeeks, setUnavailableWeeks] = useState("");
-  const [outcomeWeight, setOutcomeWeight] = useState(60);
-  const [reversibilityWeight, setReversibilityWeight] = useState(40);
-  const [riskAversion, setRiskAversion] = useState(0.2);
-  const [decisionRule, setDecisionRule] = useState<"max_net_utility" | "minimax_regret" | "maximin">("max_net_utility");
+  const [periods, setPeriods] = useState(previousRequest?.periods ?? Math.max(2, Math.min(52, Math.ceil(horizonDays / 7))));
+  const [weeklyCapacity, setWeeklyCapacity] = useState(previousResource?.capacityPerPeriod ?? 10);
+  const [unavailableWeeks, setUnavailableWeeks] = useState(() => Object.entries(previousResource?.capacityByPeriod ?? {})
+    .filter(([, capacity]) => capacity === 0)
+    .map(([period]) => period)
+    .sort((left, right) => Number(left) - Number(right))
+    .join(", "));
+  const [outcomeWeight, setOutcomeWeight] = useState(previousWeight("outcome_value", 60));
+  const [reversibilityWeight, setReversibilityWeight] = useState(previousWeight("reversibility", 40));
+  const [riskAversion, setRiskAversion] = useState(previousRequest?.preferences.riskAversion ?? 0.2);
+  const [decisionRule, setDecisionRule] = useState<"max_net_utility" | "minimax_regret" | "maximin">(previousRequest?.preferences.decisionRule ?? "max_net_utility");
   const [worksheets, setWorksheets] = useState<Record<string, RouteWorksheet>>(() =>
-    Object.fromEntries(world.routes.map((route) => [route.id, initialRouteWorksheet(route)]))
+    Object.fromEntries(world.routes.map((route) => [route.id, restoredRouteWorksheet(route, previousRequest)]))
   );
   const [confirmed, setConfirmed] = useState(false);
   const [result, setResult] = useState<RoutePlanningResult | undefined>(previous);
@@ -543,6 +580,7 @@ export function RoutePlanner({ world, refresh }: { world: PlanningWorld; refresh
         <div className="panel__label">Constraint-first worksheet</div>
         <h2>Build backwards from the outcome</h2>
         <p>Review every proposed task and score. This worksheet creates a preview; nothing changes until you approve that exact preview.</p>
+        {previousRequest && <p className="field-hint">Loaded the assumptions from the last approved route plan. Any edit requires a new preview and approval.</p>}
         {world.routes.length < 2 && <p className="inline-error" role="alert">Add at least two distinct routes through the interview before comparing a plan.</p>}
         <div className="planner-controls">
           <label>Planning weeks<input type="number" min="2" max="52" value={periods} onChange={(event) => setPeriods(Number(event.target.value))} /></label>
@@ -551,7 +589,7 @@ export function RoutePlanner({ world, refresh }: { world: PlanningWorld; refresh
           <label>Decision rule<select value={decisionRule} onChange={(event) => setDecisionRule(event.target.value as typeof decisionRule)}><option value="max_net_utility">Max net utility</option><option value="minimax_regret">Minimize maximum regret</option><option value="maximin">Maximize worst-state utility</option></select></label>
           <label>Outcome-value weight<input type="number" min="0" max="100" value={outcomeWeight} onChange={(event) => setOutcomeWeight(Number(event.target.value))} /></label>
           <label>Reversibility weight<input type="number" min="0" max="100" value={reversibilityWeight} onChange={(event) => setReversibilityWeight(Number(event.target.value))} /></label>
-          <label>Downside multiplier<input type="number" min="0" max="5" step="0.1" value={riskAversion} onChange={(event) => setRiskAversion(Number(event.target.value))} /></label>
+          <label>Downside multiplier<input type="number" min="0" max="5" step="0.01" value={riskAversion} onChange={(event) => setRiskAversion(Number(event.target.value))} /></label>
         </div>
         <p className="field-hint">Weights are normalized. Sensitivity checks vary each by ±30 percentage points and report when the preferred route reverses.</p>
         <div className="route-worksheets">{world.routes.map((route, index) => {
