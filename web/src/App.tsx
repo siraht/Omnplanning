@@ -185,16 +185,23 @@ function AnswerField({ question, onSubmit, busy }: { question: Question; onSubmi
           ))}
         </fieldset>
       ) : question.answerType === "date" ? (
-        <input
-          className="answer-input"
-          aria-label={question.prompt}
-          type="date"
-          value={text}
-          min={new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}
-          onChange={(event) => setText(event.target.value)}
-          required
-          autoFocus
-        />
+        <>
+          <input
+            className="answer-input"
+            aria-label={question.prompt}
+            aria-describedby="date-answer-hint"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            pattern="\d{4}-\d{2}-\d{2}"
+            placeholder="YYYY-MM-DD"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            required
+            autoFocus
+          />
+          <p className="field-hint" id="date-answer-hint">Use four digits for the year, then month and day, for example 2026-10-31.</p>
+        </>
       ) : (
         <textarea
           className="answer-textarea"

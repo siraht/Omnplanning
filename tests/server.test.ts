@@ -561,6 +561,30 @@ describe("API mutation integrity", () => {
     ]);
   });
 
+  it("returns a human-readable interview validation error", async () => {
+    const created = await post("/api/cases", "invalid-date-case", {
+      goal: "Plan against a real deadline",
+      template: "business_launch"
+    });
+    const { caseId } = (await created.json()) as { caseId: string };
+    const started = await post("/api/interview/start", "invalid-date-start", { caseId });
+    const { interviewId } = (await started.json()) as { interviewId: string };
+
+    const response = await post("/api/interview/answer", "invalid-date-answer", {
+      interviewId,
+      questionId: "horizon_end",
+      answer: "61031-02-02"
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "invalid_interview_answer",
+        message: "Enter a future date in YYYY-MM-DD format."
+      }
+    });
+  });
+
   it("previews and commits a complete adaptive interview only after approval", async () => {
     const created = await post("/api/cases", "interview-case", {
       goal: "Launch a sustainable consulting offer",

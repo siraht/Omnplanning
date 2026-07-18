@@ -2,6 +2,7 @@ import express, { type Express, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { z } from "zod";
 import { validatePlanningWorld } from "./domain/validation.js";
 import { EngineClient, type EngineResponse } from "./engine/client.js";
 import { dossierMarkdown, flatTaskList } from "./export/exporters.js";
@@ -305,12 +306,19 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           }
         };
       } catch (error) {
+        const message = error instanceof z.ZodError
+          ? questionId === "horizon_end"
+            ? "Enter a future date in YYYY-MM-DD format."
+            : error.issues[0]?.message ?? "This answer is not valid."
+          : error instanceof Error
+            ? error.message
+            : "invalid interview answer";
         return {
           status: 422,
           body: {
             error: {
               code: "invalid_interview_answer",
-              message: error instanceof Error ? error.message : "invalid interview answer"
+              message
             }
           }
         };
