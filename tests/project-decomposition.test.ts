@@ -145,4 +145,77 @@ describe("deep project decomposition", () => {
     expect(left.summary).toMatchObject({ projects: 2, completed: 2, routeCombinations: 8 });
     expect(left.projects.map((project) => project.projectId)).toEqual(["physical-upgrade", "second-project"]);
   });
+
+  it("models long-horizon life conditions, character practices, supports, tensions, and sustainable effort", () => {
+    const fixture = structuredClone(projectFixture()) as any;
+    const byId = new Map<string, any>(fixture.tasks.map((task: any) => [task.id, task]));
+    const recurring = (taskId: string, occurrencesPerYear: number, traitIds: string[] = [], supportingIds: string[] = []) => {
+      Object.assign(byId.get(taskId), {
+        executionPattern: "recurring",
+        cadence: { occurrencesPerYear, startsInYear: 1, endsInYear: 10, reviewEvidence: [`Review ${taskId} usefulness`] },
+        identityTraitIds: traitIds,
+        supportingConditionIds: supportingIds
+      });
+    };
+    recurring("measure", 12, ["consistent"], ["support-a", "support-d"]);
+    recurring("load-check", 4, ["discerning"], ["support-b", "support-e"]);
+    recurring("verify-access", 1, ["adaptive"], ["support-c"]);
+    Object.assign(byId.get("compare"), { supportingConditionIds: ["support-c"] });
+    Object.assign(byId.get("prototype"), { supportingConditionIds: ["support-d"] });
+    Object.assign(byId.get("document"), { lifeConditionIds: ["condition-a"] });
+    Object.assign(byId.get("approve"), { lifeConditionIds: ["condition-b"] });
+    Object.assign(byId.get("move-test"), { lifeConditionIds: ["condition-c"] });
+    fixture.lifeGoalProfile = {
+      horizonYears: 10,
+      values: ["care", "agency", "stewardship"],
+      desiredConditions: [
+        { id: "condition-a", label: "Stable daily life", domain: "wellbeing", currentEvidence: ["Baseline recorded"], desiredEvidence: ["Stable quarterly review"], targetYear: 2 },
+        { id: "condition-b", label: "Trusted relationships", domain: "relationships", currentEvidence: ["Relationship inventory"], desiredEvidence: ["Mutual support receipts"], targetYear: 5 },
+        { id: "condition-c", label: "Meaningful contribution", domain: "work", currentEvidence: ["Current contribution log"], desiredEvidence: ["Beneficiary feedback"], targetYear: 8 }
+      ],
+      protectedConditions: [
+        { id: "protect-health", label: "Protect health", failureSignal: "Recovery capacity declines", responseTaskIds: ["document"] },
+        { id: "protect-integrity", label: "Protect integrity", failureSignal: "Commitments and actions diverge", responseTaskIds: ["approve"] }
+      ],
+      identityTraits: [
+        { id: "consistent", label: "Consistent", rationale: "Compounding requires repetition", behavioralEvidence: ["Monthly practice completed", "Misses repaired"], contradictionSignals: ["Repeated avoidance"], practiceTaskIds: ["measure"] },
+        { id: "discerning", label: "Discerning", rationale: "Tradeoffs require judgment", behavioralEvidence: ["Quarterly tradeoff reviewed", "A low-value commitment declined"], contradictionSignals: ["Default yes"], practiceTaskIds: ["load-check"] },
+        { id: "adaptive", label: "Adaptive", rationale: "Life conditions change", behavioralEvidence: ["Annual plan revised", "Invalid assumptions retired"], contradictionSignals: ["Stale plan defended"], practiceTaskIds: ["verify-access"] }
+      ],
+      supportingConditions: [
+        { id: "support-a", label: "Protected reflection time", kind: "environmental", status: "established", indicators: ["Calendar block retained"], acquisitionTaskIds: [], maintenanceTaskIds: ["measure"] },
+        { id: "support-b", label: "Honest feedback", kind: "relational", status: "developing", indicators: ["Feedback received"], acquisitionTaskIds: [], maintenanceTaskIds: ["load-check"] },
+        { id: "support-c", label: "Annual planning system", kind: "system", status: "absent", indicators: ["Review completed"], acquisitionTaskIds: ["compare"], maintenanceTaskIds: ["verify-access"] },
+        { id: "support-d", label: "Usable life environment", kind: "environmental", status: "unknown", indicators: ["Environment audit"], acquisitionTaskIds: ["prototype"], maintenanceTaskIds: ["measure"] },
+        { id: "support-e", label: "Decision skill", kind: "skill", status: "established", indicators: ["Tradeoffs recorded"], acquisitionTaskIds: [], maintenanceTaskIds: ["load-check"] }
+      ],
+      persistentTensions: [
+        { id: "tension-growth-rest", label: "Growth and rest", between: ["growth", "recovery"], resolutionRule: "Recovery floors dominate optional growth", reviewTaskId: "load-check" },
+        { id: "tension-self-others", label: "Self and others", between: ["agency", "care"], resolutionRule: "Seek consent and preserve minimum self-care", reviewTaskId: "verify-access" }
+      ],
+      reviewSystem: {
+        monthlyTaskIds: ["measure"],
+        quarterlyTaskIds: ["load-check"],
+        annualTaskIds: ["verify-access"],
+        replanTriggers: ["A protected condition fails", "A major role changes", "A route assumption is disproven"]
+      }
+    };
+    fixture.decisionRule.weights.sustainability = 15;
+    fixture.decisionRule.recurringTimeScaleHours = 100;
+    fixture.decisionRule.maxAnnualRecurringHours = 50;
+
+    const result = analyzeDecomposedProject(fixture);
+    expect(result.status).toBe("completed");
+    expect(result.lifeGoalProfile?.horizonYears).toBe(10);
+    expect(result.selectedRoute).toMatchObject({
+      peakAnnualRecurringHours: 34,
+      peakRecurringYear: 1,
+      lifeGoalCoverage: {
+        desiredConditions: { covered: 3, total: 3, uncoveredIds: [] },
+        identityTraits: { covered: 3, total: 3, uncoveredIds: [] },
+        supportingConditions: { covered: 5, total: 5, uncoveredIds: [] }
+      }
+    });
+    expect(result.selectedRoute!.lifecycleTaskHours).toBeGreaterThan(result.selectedRoute!.totalTaskHours);
+  });
 });

@@ -16,6 +16,17 @@ const approvalGateSchema = z.object({
   evidenceRequired: z.array(nonEmpty).min(1).max(20).describe("Artifacts required before approval can be claimed.")
 });
 
+const taskCadenceSchema = z.object({
+  occurrencesPerYear: z.number().int().min(1).max(366).describe("Declared annual frequency; not an adherence forecast."),
+  startsInYear: z.number().int().min(1).max(20).default(1),
+  endsInYear: z.number().int().min(1).max(20).optional(),
+  reviewEvidence: z.array(nonEmpty).min(1).max(20).describe("Evidence reviewed to decide whether the recurring practice remains useful.")
+}).superRefine((cadence, context) => {
+  if (cadence.endsInYear !== undefined && cadence.endsInYear < cadence.startsInYear) {
+    context.addIssue({ code: "custom", path: ["endsInYear"], message: "endsInYear must be at or after startsInYear" });
+  }
+});
+
 const projectTaskSchema = z.object({
   id: identifier.describe("Stable task identifier."),
   parentId: identifier.optional().describe("Summary task containing this task."),
@@ -23,6 +34,8 @@ const projectTaskSchema = z.object({
   kind: z.enum(["summary", "atomic"]).describe("Summary tasks organize work; atomic tasks are independently completable leaves."),
   workstream: nonEmpty.describe("Named workstream used to group related tasks."),
   owner: nonEmpty.describe("Person or role responsible for advancing the task."),
+  executionPattern: z.enum(["one_time", "milestone", "recurring"]).default("one_time").describe("Whether estimatedHours applies once or to each declared recurring occurrence."),
+  cadence: taskCadenceSchema.optional(),
   dependencies: z.array(identifier).max(100).default([]).describe("Atomic tasks that must complete first."),
   dependencyGroups: z.array(z.array(identifier).min(2).max(20)).max(20).default([]).describe("Alternative prerequisite groups; exactly one member must be active on a valid route."),
   activeWhen: z.array(taskConditionSchema).max(20).default([]).describe("AND conditions selecting route-specific work."),
@@ -32,6 +45,9 @@ const projectTaskSchema = z.object({
   singleOutcome: z.boolean().optional().describe("Human confirmation that an atomic task produces one outcome."),
   independentlyCompletable: z.boolean().optional().describe("Human confirmation that the task can be completed and verified independently."),
   accessRequirementIds: z.array(identifier).max(50).default([]).describe("Access records required before execution."),
+  lifeConditionIds: z.array(identifier).max(50).default([]).describe("Long-horizon life conditions this task advances or protects."),
+  identityTraitIds: z.array(identifier).max(50).default([]).describe("Declared character traits for which this task can produce behavioral evidence."),
+  supportingConditionIds: z.array(identifier).max(50).default([]).describe("Environmental, relational, financial, health, skill, or system conditions this task establishes or maintains."),
   approvalGate: approvalGateSchema.optional().describe("Explicit blocking approval owned outside ordinary task completion.")
 }).superRefine((task, context) => {
   if (task.kind === "atomic") {
@@ -40,6 +56,8 @@ const projectTaskSchema = z.object({
     if (!task.completionEvidence.length) context.addIssue({ code: "custom", path: ["completionEvidence"], message: "atomic tasks require completion evidence" });
     if (task.singleOutcome !== true) context.addIssue({ code: "custom", path: ["singleOutcome"], message: "atomic tasks require an explicit singleOutcome confirmation" });
     if (task.independentlyCompletable !== true) context.addIssue({ code: "custom", path: ["independentlyCompletable"], message: "atomic tasks require an explicit independentlyCompletable confirmation" });
+    if (task.executionPattern === "recurring" && !task.cadence) context.addIssue({ code: "custom", path: ["cadence"], message: "recurring tasks require a cadence" });
+    if (task.executionPattern !== "recurring" && task.cadence) context.addIssue({ code: "custom", path: ["cadence"], message: "only recurring tasks may declare a cadence" });
   } else if (task.estimatedHours !== undefined || task.deliverable || task.completionEvidence.length || task.singleOutcome !== undefined || task.independentlyCompletable !== undefined) {
     context.addIssue({ code: "custom", message: "summary tasks organize child tasks and cannot masquerade as executable leaves" });
   }
@@ -83,7 +101,8 @@ const decisionWeightsSchema = z.object({
   time: z.number().nonnegative().default(10),
   risk: z.number().nonnegative().default(15),
   evidence: z.number().nonnegative().default(10),
-  reversibility: z.number().nonnegative().default(5)
+  reversibility: z.number().nonnegative().default(5),
+  sustainability: z.number().nonnegative().default(0)
 }).superRefine((weights, context) => {
   if (Object.values(weights).every((value) => value === 0)) context.addIssue({ code: "custom", message: "at least one decision weight must be positive" });
 });
@@ -93,9 +112,73 @@ const decisionRuleSchema = z.object({
   weights: decisionWeightsSchema,
   costScale: z.number().positive().describe("Cost at which the cost contribution reaches zero."),
   timeScaleHours: z.number().positive().describe("Critical-path hours at which the time contribution reaches zero."),
+  recurringTimeScaleHours: z.number().positive().optional().describe("Peak annual recurring hours at which the sustainability contribution reaches zero."),
   maxTotalCost: z.number().nonnegative().optional(),
   maxCriticalPathHours: z.number().nonnegative().optional(),
+  maxAnnualRecurringHours: z.number().nonnegative().optional(),
   maxRouteRisk: score.optional()
+});
+
+const lifeConditionSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  domain: nonEmpty,
+  currentEvidence: z.array(nonEmpty).min(1).max(20),
+  desiredEvidence: z.array(nonEmpty).min(1).max(20),
+  targetYear: z.number().int().min(1).max(20)
+});
+
+const protectedLifeConditionSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  failureSignal: nonEmpty,
+  responseTaskIds: z.array(identifier).min(1).max(20)
+});
+
+const identityTraitSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  rationale: nonEmpty,
+  behavioralEvidence: z.array(nonEmpty).min(2).max(20),
+  contradictionSignals: z.array(nonEmpty).min(1).max(20),
+  practiceTaskIds: z.array(identifier).min(1).max(20)
+});
+
+const supportingLifeConditionSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  kind: z.enum(["environmental", "relational", "financial", "health", "skill", "system", "external"]),
+  status: z.enum(["established", "developing", "absent", "unknown"]),
+  indicators: z.array(nonEmpty).min(1).max(20),
+  acquisitionTaskIds: z.array(identifier).max(20).default([]),
+  maintenanceTaskIds: z.array(identifier).min(1).max(20)
+});
+
+const persistentTensionSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  between: z.tuple([nonEmpty, nonEmpty]),
+  resolutionRule: nonEmpty,
+  reviewTaskId: identifier
+});
+
+const lifeReviewSystemSchema = z.object({
+  monthlyTaskIds: z.array(identifier).min(1).max(20),
+  quarterlyTaskIds: z.array(identifier).min(1).max(20),
+  annualTaskIds: z.array(identifier).min(1).max(20),
+  replanTriggers: z.array(nonEmpty).min(3).max(50)
+});
+
+/** Longitudinal conditions, identity evidence, supports, tensions, and review controls for a life direction. */
+export const lifeGoalProfileSchema = z.object({
+  horizonYears: z.number().int().min(1).max(20),
+  values: z.array(nonEmpty).min(3).max(20),
+  desiredConditions: z.array(lifeConditionSchema).min(3).max(30),
+  protectedConditions: z.array(protectedLifeConditionSchema).min(2).max(30),
+  identityTraits: z.array(identityTraitSchema).min(3).max(20),
+  supportingConditions: z.array(supportingLifeConditionSchema).min(5).max(40),
+  persistentTensions: z.array(persistentTensionSchema).min(2).max(20),
+  reviewSystem: lifeReviewSystemSchema
 });
 
 /** Public contract for one deeply decomposed project and its complete bounded route tree. */
@@ -109,6 +192,7 @@ export const decomposedProjectSchema = z.object({
   nonGoals: z.array(nonEmpty).max(100).default([]),
   assumptions: z.array(nonEmpty).max(100).default([]),
   sourceArtifacts: z.array(nonEmpty).max(100).default([]).describe("User-owned artifacts or elicitation statements that informed the model."),
+  lifeGoalProfile: lifeGoalProfileSchema.optional().describe("Optional longitudinal ontology for a one-to-twenty-year life direction."),
   scenarios: z.array(scenarioSchema).min(1).max(10),
   decisions: z.array(decisionSchema).min(1).max(8),
   accessRequirements: z.array(accessRequirementSchema).max(100).default([]),
@@ -183,6 +267,62 @@ export const decomposedProjectSchema = z.object({
       context.addIssue({ code: "custom", path: ["accessRequirements", index, "acquisitionTaskId"], message: "access acquisition must reference an atomic task" });
     }
   }
+  const profile = project.lifeGoalProfile;
+  if (project.decisionRule.weights.sustainability > 0 && project.decisionRule.recurringTimeScaleHours === undefined) {
+    context.addIssue({ code: "custom", path: ["decisionRule", "recurringTimeScaleHours"], message: "a positive sustainability weight requires recurringTimeScaleHours" });
+  }
+  if (profile) {
+    unique("desired life condition", profile.desiredConditions.map((item) => item.id), ["lifeGoalProfile", "desiredConditions"]);
+    unique("protected life condition", profile.protectedConditions.map((item) => item.id), ["lifeGoalProfile", "protectedConditions"]);
+    unique("identity trait", profile.identityTraits.map((item) => item.id), ["lifeGoalProfile", "identityTraits"]);
+    unique("supporting condition", profile.supportingConditions.map((item) => item.id), ["lifeGoalProfile", "supportingConditions"]);
+    unique("persistent tension", profile.persistentTensions.map((item) => item.id), ["lifeGoalProfile", "persistentTensions"]);
+    const desiredIds = new Set(profile.desiredConditions.map((item) => item.id));
+    const traitIds = new Set(profile.identityTraits.map((item) => item.id));
+    const supportingIds = new Set(profile.supportingConditions.map((item) => item.id));
+    const atomicTask = (taskId: string) => taskById.get(taskId)?.kind === "atomic" ? taskById.get(taskId) : undefined;
+    for (const [taskIndex, task] of project.tasks.entries()) {
+      for (const conditionId of task.lifeConditionIds) if (!desiredIds.has(conditionId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "lifeConditionIds"], message: `unknown desired life condition ${conditionId}` });
+      for (const traitId of task.identityTraitIds) if (!traitIds.has(traitId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "identityTraitIds"], message: `unknown identity trait ${traitId}` });
+      for (const conditionId of task.supportingConditionIds) if (!supportingIds.has(conditionId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "supportingConditionIds"], message: `unknown supporting condition ${conditionId}` });
+      if (task.cadence?.endsInYear !== undefined && task.cadence.endsInYear > profile.horizonYears) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "endsInYear"], message: "recurring cadence cannot extend beyond the life-goal horizon" });
+      if (task.cadence && task.cadence.startsInYear > profile.horizonYears) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "startsInYear"], message: "recurring cadence cannot start beyond the life-goal horizon" });
+    }
+    for (const [index, condition] of profile.desiredConditions.entries()) {
+      if (condition.targetYear > profile.horizonYears) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "desiredConditions", index, "targetYear"], message: "targetYear cannot exceed horizonYears" });
+      if (!project.tasks.some((task) => task.kind === "atomic" && task.lifeConditionIds.includes(condition.id))) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "desiredConditions", index], message: `desired condition ${condition.id} requires at least one tagged atomic task` });
+    }
+    for (const [index, condition] of profile.protectedConditions.entries()) for (const taskId of condition.responseTaskIds) {
+      if (!atomicTask(taskId)) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "protectedConditions", index, "responseTaskIds"], message: `protected-condition response ${taskId} must reference an atomic task` });
+    }
+    for (const [index, trait] of profile.identityTraits.entries()) for (const taskId of trait.practiceTaskIds) {
+      const task = atomicTask(taskId);
+      if (!task) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "identityTraits", index, "practiceTaskIds"], message: `trait practice ${taskId} must reference an atomic task` });
+      else if (task.executionPattern !== "recurring") context.addIssue({ code: "custom", path: ["lifeGoalProfile", "identityTraits", index, "practiceTaskIds"], message: `trait practice ${taskId} must be recurring` });
+      else if (!task.identityTraitIds.includes(trait.id)) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "identityTraits", index, "practiceTaskIds"], message: `trait practice ${taskId} must be tagged with ${trait.id}` });
+    }
+    for (const [index, condition] of profile.supportingConditions.entries()) {
+      if (["absent", "unknown"].includes(condition.status) && condition.acquisitionTaskIds.length === 0) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "supportingConditions", index, "acquisitionTaskIds"], message: `${condition.status} supporting conditions require an acquisition task` });
+      for (const taskId of [...condition.acquisitionTaskIds, ...condition.maintenanceTaskIds]) {
+        const task = atomicTask(taskId);
+        if (!task) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "supportingConditions", index], message: `supporting-condition task ${taskId} must reference an atomic task` });
+        else if (!task.supportingConditionIds.includes(condition.id)) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "supportingConditions", index], message: `supporting-condition task ${taskId} must be tagged with ${condition.id}` });
+      }
+    }
+    for (const [index, tension] of profile.persistentTensions.entries()) {
+      const task = atomicTask(tension.reviewTaskId);
+      if (!task || task.executionPattern !== "recurring") context.addIssue({ code: "custom", path: ["lifeGoalProfile", "persistentTensions", index, "reviewTaskId"], message: "persistent tensions require a recurring review task" });
+    }
+    const cadenceGroups: Array<[string, string[], number]> = [
+      ["monthlyTaskIds", profile.reviewSystem.monthlyTaskIds, 12],
+      ["quarterlyTaskIds", profile.reviewSystem.quarterlyTaskIds, 4],
+      ["annualTaskIds", profile.reviewSystem.annualTaskIds, 1]
+    ];
+    for (const [field, taskIds, minimumFrequency] of cadenceGroups) for (const taskId of taskIds) {
+      const task = atomicTask(taskId);
+      if (!task || task.executionPattern !== "recurring" || (task.cadence?.occurrencesPerYear ?? 0) < minimumFrequency) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "reviewSystem", field], message: `${taskId} must be recurring at least ${minimumFrequency} times per year` });
+    }
+  }
 });
 
 /** Batch contract used to dogfood many heterogeneous projects under one frozen request hash. */
@@ -199,6 +339,15 @@ export const projectCorpusRequestSchema = z.object({
 export type DecomposedProject = z.infer<typeof decomposedProjectSchema>;
 export type ProjectCorpusRequest = z.infer<typeof projectCorpusRequestSchema>;
 
+export type LifeGoalCoverage = {
+  desiredConditions: { covered: number; total: number; uncoveredIds: string[] };
+  identityTraits: { covered: number; total: number; uncoveredIds: string[] };
+  supportingConditions: { covered: number; total: number; uncoveredIds: string[] };
+  protectedConditions: { covered: number; total: number; uncoveredIds: string[] };
+  persistentTensions: { covered: number; total: number; uncoveredIds: string[] };
+  reviewCadences: { covered: number; total: number; uncoveredTaskIds: string[] };
+};
+
 export type ProjectRouteAnalysis = {
   routeId: string;
   selections: Record<string, string>;
@@ -207,6 +356,9 @@ export type ProjectRouteAnalysis = {
   activeAtomicTaskIds: string[];
   atomicTaskCount: number;
   totalTaskHours: number;
+  lifecycleTaskHours: number;
+  peakAnnualRecurringHours: number;
+  peakRecurringYear: number | null;
   criticalPathHours: number;
   criticalPathTaskIds: string[];
   totalCost: number;
@@ -218,6 +370,7 @@ export type ProjectRouteAnalysis = {
   expectedUtility: number;
   worstStateUtility: number;
   maximumRegret: number;
+  lifeGoalCoverage?: LifeGoalCoverage;
 };
 
 export type DecomposedProjectAnalysis = {
@@ -227,6 +380,7 @@ export type DecomposedProjectAnalysis = {
   semantics: string;
   diagnostics: string[];
   sourceArtifacts: string[];
+  lifeGoalProfile?: DecomposedProject["lifeGoalProfile"];
   hierarchyDepth: number;
   declaredTaskCount: number;
   declaredAtomicTaskCount: number;
@@ -252,6 +406,9 @@ export type ProjectCorpusAnalysis = {
     declaredAtomicTasks: number;
     routeCombinations: number;
     feasibleRoutes: number;
+    lifeGoals: number;
+    declaredIdentityTraits: number;
+    declaredSupportingConditions: number;
   };
   projects: DecomposedProjectAnalysis[];
 };
@@ -336,6 +493,8 @@ function workBreakdown(project: DecomposedProject): Array<Record<string, unknown
       kind: task.kind,
       workstream: task.workstream,
       owner: task.owner,
+      ...(task.executionPattern !== "one_time" ? { executionPattern: task.executionPattern } : {}),
+      ...(task.cadence ? { cadence: task.cadence } : {}),
       activeWhen: task.activeWhen,
       estimatedHours: task.estimatedHours,
       deliverable: task.deliverable,
@@ -343,10 +502,67 @@ function workBreakdown(project: DecomposedProject): Array<Record<string, unknown
       dependencies: task.dependencies,
       dependencyGroups: task.dependencyGroups,
       accessRequirementIds: task.accessRequirementIds,
+      ...(task.lifeConditionIds.length ? { lifeConditionIds: task.lifeConditionIds } : {}),
+      ...(task.identityTraitIds.length ? { identityTraitIds: task.identityTraitIds } : {}),
+      ...(task.supportingConditionIds.length ? { supportingConditionIds: task.supportingConditionIds } : {}),
       approvalGate: task.approvalGate,
       children: build(task.id)
     }));
   return build();
+}
+
+function longitudinalEffort(project: DecomposedProject, active: DecomposedProject["tasks"]): {
+  lifecycleTaskHours: number;
+  peakAnnualRecurringHours: number;
+  peakRecurringYear: number | null;
+} {
+  const recurring = active.filter((task) => task.executionPattern === "recurring");
+  const horizon = project.lifeGoalProfile?.horizonYears ?? Math.max(1, ...recurring.map((task) => task.cadence?.endsInYear ?? task.cadence?.startsInYear ?? 1));
+  const annual = Array.from({ length: horizon }, (_, index) => {
+    const year = index + 1;
+    return recurring
+      .filter((task) => year >= (task.cadence?.startsInYear ?? 1) && year <= (task.cadence?.endsInYear ?? horizon))
+      .reduce((sum, task) => sum + (task.estimatedHours ?? 0) * (task.cadence?.occurrencesPerYear ?? 0), 0);
+  });
+  const peakAnnualRecurringHours = Math.max(0, ...annual);
+  const peakRecurringYear = peakAnnualRecurringHours > 0 ? annual.findIndex((hours) => hours === peakAnnualRecurringHours) + 1 : null;
+  const oneTimeHours = active.filter((task) => task.executionPattern !== "recurring").reduce((sum, task) => sum + (task.estimatedHours ?? 0), 0);
+  return {
+    lifecycleTaskHours: round(oneTimeHours + annual.reduce((sum, hours) => sum + hours, 0)),
+    peakAnnualRecurringHours: round(peakAnnualRecurringHours),
+    peakRecurringYear
+  };
+}
+
+function lifeGoalCoverage(project: DecomposedProject, activeIds: Set<string>): LifeGoalCoverage | undefined {
+  const profile = project.lifeGoalProfile;
+  if (!profile) return undefined;
+  const activeTasks = project.tasks.filter((task) => task.kind === "atomic" && activeIds.has(task.id));
+  const desiredUncovered = profile.desiredConditions.filter((condition) => !activeTasks.some((task) => task.lifeConditionIds.includes(condition.id))).map((item) => item.id);
+  const traitUncovered = profile.identityTraits.filter((trait) => !trait.practiceTaskIds.some((taskId) => activeIds.has(taskId))).map((item) => item.id);
+  const supportingUncovered = profile.supportingConditions.filter((condition) => {
+    const maintenance = condition.maintenanceTaskIds.some((taskId) => activeIds.has(taskId));
+    const acquisition = condition.status === "absent" || condition.status === "unknown"
+      ? condition.acquisitionTaskIds.some((taskId) => activeIds.has(taskId))
+      : true;
+    return !maintenance || !acquisition;
+  }).map((item) => item.id);
+  const protectedUncovered = profile.protectedConditions.filter((condition) => !condition.responseTaskIds.some((taskId) => activeIds.has(taskId))).map((item) => item.id);
+  const tensionUncovered = profile.persistentTensions.filter((tension) => !activeIds.has(tension.reviewTaskId)).map((item) => item.id);
+  const cadenceIds = [...new Set([
+    ...profile.reviewSystem.monthlyTaskIds,
+    ...profile.reviewSystem.quarterlyTaskIds,
+    ...profile.reviewSystem.annualTaskIds
+  ])];
+  const cadenceUncovered = cadenceIds.filter((taskId) => !activeIds.has(taskId));
+  return {
+    desiredConditions: { covered: profile.desiredConditions.length - desiredUncovered.length, total: profile.desiredConditions.length, uncoveredIds: desiredUncovered },
+    identityTraits: { covered: profile.identityTraits.length - traitUncovered.length, total: profile.identityTraits.length, uncoveredIds: traitUncovered },
+    supportingConditions: { covered: profile.supportingConditions.length - supportingUncovered.length, total: profile.supportingConditions.length, uncoveredIds: supportingUncovered },
+    protectedConditions: { covered: profile.protectedConditions.length - protectedUncovered.length, total: profile.protectedConditions.length, uncoveredIds: protectedUncovered },
+    persistentTensions: { covered: profile.persistentTensions.length - tensionUncovered.length, total: profile.persistentTensions.length, uncoveredIds: tensionUncovered },
+    reviewCadences: { covered: cadenceIds.length - cadenceUncovered.length, total: cadenceIds.length, uncoveredTaskIds: cadenceUncovered }
+  };
 }
 
 function analyzeRoute(project: DecomposedProject, selections: Record<string, string>): ProjectRouteAnalysis {
@@ -364,14 +580,25 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     }
   }
   if (active.length < project.minimumAtomicTasks) reasons.push(`Route has ${active.length} atomic tasks; at least ${project.minimumAtomicTasks} are required.`);
+  const coverage = lifeGoalCoverage(project, activeIds);
+  if (coverage) {
+    if (coverage.desiredConditions.uncoveredIds.length) reasons.push(`Life conditions lack active work: ${coverage.desiredConditions.uncoveredIds.join(", ")}.`);
+    if (coverage.identityTraits.uncoveredIds.length) reasons.push(`Identity traits lack active recurring practice: ${coverage.identityTraits.uncoveredIds.join(", ")}.`);
+    if (coverage.supportingConditions.uncoveredIds.length) reasons.push(`Supporting conditions lack active acquisition or maintenance: ${coverage.supportingConditions.uncoveredIds.join(", ")}.`);
+    if (coverage.protectedConditions.uncoveredIds.length) reasons.push(`Protected conditions lack active response work: ${coverage.protectedConditions.uncoveredIds.join(", ")}.`);
+    if (coverage.persistentTensions.uncoveredIds.length) reasons.push(`Persistent tensions lack active review: ${coverage.persistentTensions.uncoveredIds.join(", ")}.`);
+    if (coverage.reviewCadences.uncoveredTaskIds.length) reasons.push(`Life review cadence tasks are inactive: ${coverage.reviewCadences.uncoveredTaskIds.join(", ")}.`);
+  }
   const path = criticalPath(project.tasks, activeIds);
   if (path.cycle.length) reasons.push(`Active task dependency cycle: ${path.cycle.join(", ")}.`);
   const totalCost = selectedOptions.reduce((sum, option) => sum + option.fixedCost, 0);
   const routeRisk = Math.max(...selectedOptions.map((option) => option.risk));
   const evidenceStrength = Math.min(...selectedOptions.map((option) => option.evidenceStrength));
   const reversibility = Math.min(...selectedOptions.map((option) => option.reversibility));
+  const effort = longitudinalEffort(project, active);
   if (project.decisionRule.maxTotalCost !== undefined && totalCost > project.decisionRule.maxTotalCost) reasons.push(`Route cost ${totalCost} exceeds the hard cap ${project.decisionRule.maxTotalCost}.`);
   if (project.decisionRule.maxCriticalPathHours !== undefined && path.duration > project.decisionRule.maxCriticalPathHours) reasons.push(`Critical path ${path.duration}h exceeds the hard cap ${project.decisionRule.maxCriticalPathHours}h.`);
+  if (project.decisionRule.maxAnnualRecurringHours !== undefined && effort.peakAnnualRecurringHours > project.decisionRule.maxAnnualRecurringHours) reasons.push(`Peak annual recurring effort ${effort.peakAnnualRecurringHours}h exceeds the hard cap ${project.decisionRule.maxAnnualRecurringHours}h.`);
   if (project.decisionRule.maxRouteRisk !== undefined && routeRisk > project.decisionRule.maxRouteRisk) reasons.push(`Route risk ${routeRisk} exceeds the hard cap ${project.decisionRule.maxRouteRisk}.`);
 
   const accessById = new Map(project.accessRequirements.map((item) => [item.id, item]));
@@ -391,9 +618,11 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
   const weights = Object.fromEntries(Object.entries(rawWeights).map(([key, value]) => [key, value / weightTotal])) as typeof rawWeights;
   const costScore = Math.max(0, 100 * (1 - totalCost / project.decisionRule.costScale));
   const timeScore = Math.max(0, 100 * (1 - path.duration / project.decisionRule.timeScaleHours));
+  const sustainabilityScale = project.decisionRule.recurringTimeScaleHours ?? Math.max(1, effort.peakAnnualRecurringHours);
+  const sustainabilityScore = Math.max(0, 100 * (1 - effort.peakAnnualRecurringHours / sustainabilityScale));
   const scenarioUtilities = Object.fromEntries(project.scenarios.map((scenario) => {
     const outcome = selectedOptions.reduce((sum, option) => sum + option.outcomeByScenario[scenario.id], 0) / selectedOptions.length;
-    const utility = outcome * weights.outcome + costScore * weights.cost + timeScore * weights.time + (100 - routeRisk) * weights.risk + evidenceStrength * weights.evidence + reversibility * weights.reversibility;
+    const utility = outcome * weights.outcome + costScore * weights.cost + timeScore * weights.time + (100 - routeRisk) * weights.risk + evidenceStrength * weights.evidence + reversibility * weights.reversibility + sustainabilityScore * weights.sustainability;
     return [scenario.id, round(utility)];
   }));
   const scenarioWeightTotal = project.scenarios.reduce((sum, scenario) => sum + scenario.weight, 0);
@@ -406,6 +635,7 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     activeAtomicTaskIds: active.map((task) => task.id).sort(),
     atomicTaskCount: active.length,
     totalTaskHours: round(active.reduce((sum, task) => sum + (task.estimatedHours ?? 0), 0)),
+    ...effort,
     criticalPathHours: round(path.duration),
     criticalPathTaskIds: path.path,
     totalCost: round(totalCost),
@@ -416,7 +646,8 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     scenarioUtilities,
     expectedUtility: round(expectedUtility),
     worstStateUtility: round(Math.min(...Object.values(scenarioUtilities))),
-    maximumRegret: 0
+    maximumRegret: 0,
+    lifeGoalCoverage: coverage
   };
 }
 
@@ -451,6 +682,7 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
     title: project.title,
     semantics: "exhaustive declared route analysis; task hours, utility, risk, evidence, reversibility, and scenario weights are decision quantities, not probabilities",
     sourceArtifacts: project.sourceArtifacts,
+    lifeGoalProfile: project.lifeGoalProfile,
     hierarchyDepth: hierarchyDepth(project),
     declaredTaskCount: project.tasks.length,
     declaredAtomicTaskCount: project.tasks.filter((task) => task.kind === "atomic").length,
@@ -477,7 +709,8 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
       ? [
           `Analyzed all ${combinationCount} declared route combinations; ${feasibleCount} satisfy every hard constraint.`,
           `Selected ${selected.routeId} using ${project.decisionRule.mode}.`,
-          `${selected.atomicTaskCount} atomic tasks remain after route conditions; ${selected.gates.length} access or approval gates are explicit.`
+          `${selected.atomicTaskCount} atomic tasks remain after route conditions; ${selected.gates.length} access or approval gates are explicit.`,
+          ...(project.lifeGoalProfile ? [`Longitudinal effort is ${selected.lifecycleTaskHours}h across ${project.lifeGoalProfile.horizonYears} years with a peak recurring load of ${selected.peakAnnualRecurringHours}h/year.`] : [])
         ]
       : [`None of ${combinationCount} declared route combinations satisfy every hard constraint. Inspect each route's infeasibility reasons.`],
     feasibleRouteCount: feasibleCount,
@@ -504,7 +737,10 @@ export function analyzeProjectCorpus(input: unknown): ProjectCorpusAnalysis {
       budgetExhausted: projects.filter((project) => project.status === "budget_exhausted").length,
       declaredAtomicTasks: projects.reduce((sum, project) => sum + project.declaredAtomicTaskCount, 0),
       routeCombinations: projects.reduce((sum, project) => sum + project.routeCombinationCount, 0),
-      feasibleRoutes: projects.reduce((sum, project) => sum + project.feasibleRouteCount, 0)
+      feasibleRoutes: projects.reduce((sum, project) => sum + project.feasibleRouteCount, 0),
+      lifeGoals: projects.filter((project) => project.lifeGoalProfile).length,
+      declaredIdentityTraits: projects.reduce((sum, project) => sum + (project.lifeGoalProfile?.identityTraits.length ?? 0), 0),
+      declaredSupportingConditions: projects.reduce((sum, project) => sum + (project.lifeGoalProfile?.supportingConditions.length ?? 0), 0)
     },
     projects
   };
