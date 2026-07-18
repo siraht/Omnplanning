@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { post } from "./api";
 import type { PlanningWorld } from "./types";
+import { activateTabFromKeyboard } from "./tabKeyboard";
 
 type Kernel = "robust_route_scoring" | "finite_state_viability" | "evidence_selection";
 
@@ -106,8 +107,8 @@ export function AnalysisWorkspace({ world }: { world: PlanningWorld }) {
         <h2>Run only the analysis you can actually specify</h2>
         <p>These kernels never infer samples, dynamics, probabilities, costs, or guarantees from prose. Edit the JSON contract, confirm its values, and inspect a preview; no result mutates the planning world.</p>
       </header>
-      <div className="analysis-kernel-tabs" role="tablist" aria-label="Advanced analysis kernel">
-        {(Object.keys(descriptions) as Kernel[]).map((id) => <button key={id} role="tab" aria-selected={kernel === id} onClick={() => select(id)}>{descriptions[id].label}</button>)}
+      <div className="analysis-kernel-tabs" role="tablist" aria-label="Advanced analysis kernel" onKeyDown={activateTabFromKeyboard}>
+        {(Object.keys(descriptions) as Kernel[]).map((id) => <button key={id} role="tab" tabIndex={kernel === id ? 0 : -1} aria-selected={kernel === id} onClick={() => select(id)}>{descriptions[id].label}</button>)}
       </div>
       <div className="analysis-layout">
         <section className="analysis-contract">

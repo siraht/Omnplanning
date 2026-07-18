@@ -11,6 +11,7 @@ import type {
   PlanningWorld,
   ServiceCapacityOutput
 } from "./types";
+import { activateTabFromKeyboard } from "./tabKeyboard";
 
 type ForecastMode = "runway" | "capacity" | "history";
 
@@ -39,10 +40,10 @@ export function ForecastWorkspace({ world, refresh }: { world: PlanningWorld; re
   const openCount = attached.filter((item) => !item.resolution && item.forecast.prediction.prediction_type !== "scenario_distribution").length;
   return <div className="forecast-workspace">
     <header className="forecast-heading"><div><p className="eyebrow">Policy-conditioned forecasting</p><h2>Test the plan against a frozen scenario</h2><p>Each run is attached to this case with its inputs, assumptions, evidence snapshot, model version, and immutable hashes.</p></div><div className="forecast-ledger-count"><b>{(world.computationRuns ?? []).filter(isForecastRun).length}</b><span>attached policy runs</span></div></header>
-    <div className="capture-tabs forecast-domain-tabs" role="tablist" aria-label="Forecast workflow">
-      <button type="button" role="tab" aria-selected={mode === "runway"} onClick={() => setMode("runway")}>Financial runway</button>
-      <button type="button" role="tab" aria-selected={mode === "capacity"} onClick={() => setMode("capacity")}>Service capacity</button>
-      <button type="button" role="tab" aria-selected={mode === "history"} onClick={() => setMode("history")}>Run history{openCount ? ` (${openCount} scoreable)` : ""}</button>
+    <div className="capture-tabs forecast-domain-tabs" role="tablist" aria-label="Forecast workflow" onKeyDown={activateTabFromKeyboard}>
+      <button type="button" role="tab" tabIndex={mode === "runway" ? 0 : -1} aria-selected={mode === "runway"} onClick={() => setMode("runway")}>Financial runway</button>
+      <button type="button" role="tab" tabIndex={mode === "capacity" ? 0 : -1} aria-selected={mode === "capacity"} onClick={() => setMode("capacity")}>Service capacity</button>
+      <button type="button" role="tab" tabIndex={mode === "history" ? 0 : -1} aria-selected={mode === "history"} onClick={() => setMode("history")}>Run history{openCount ? ` (${openCount} scoreable)` : ""}</button>
     </div>
     {mode === "runway" && <RunwayPanel world={world} refresh={refresh} onInspect={() => setMode("history")} />}
     {mode === "capacity" && <CapacityPanel world={world} refresh={refresh} onInspect={() => setMode("history")} />}
