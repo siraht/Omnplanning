@@ -6,6 +6,18 @@ const isoDateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "answer must use YYY
 const textAnswer = z.string().trim().min(1).max(10_000);
 const listAnswer = z.array(z.string().trim().min(1).max(1_000)).max(50);
 
+function normalizeRouteIdeas(values: string[]): string[] {
+  const expanded = values.length === 1
+    ? values[0].split(/\s+(?:against|versus|vs\.?)\s+|\s*;\s*/iu)
+    : values;
+  const distinct = new Map<string, string>();
+  for (const value of expanded) {
+    const cleaned = value.trim().replace(/^(?:route\s+)?[a-z0-9]+[.):\-]\s+/iu, "");
+    if (cleaned) distinct.set(cleaned.toLocaleLowerCase(), cleaned);
+  }
+  return [...distinct.values()];
+}
+
 export const questionIds = [
   "safety_domains",
   "success_criteria",
@@ -233,7 +245,7 @@ export function answerInterview(
     answer = [...new Set(flags)];
   } else {
     const values = listAnswer.min(question.requiredForCompile ? 1 : 0).parse(rawAnswer);
-    answer = [...new Set(values)];
+    answer = questionId === "route_ideas" ? normalizeRouteIdeas(values) : [...new Set(values)];
   }
 
   const answers = { ...session.answers, [questionId]: answer };

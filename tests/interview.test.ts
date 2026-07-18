@@ -56,6 +56,18 @@ describe("adaptive interview workflow", () => {
     );
   });
 
+  it("separates a natural-language route comparison into distinct policies", () => {
+    const session = answerInterview(
+      startInterview("case-1"),
+      "route_ideas",
+      ["A fixed-scope workshop against a four-week implementation pilot"]
+    );
+    expect(session.answers.route_ideas).toEqual([
+      "A fixed-scope workshop",
+      "a four-week implementation pilot"
+    ]);
+  });
+
   it("compiles a valid sparse world without inventing outcome probabilities", () => {
     const world = seedWorldFromTemplate("business_launch", "Launch a sustainable consulting offer");
     const session = completeRequiredInterview(world.case.id);
