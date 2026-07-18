@@ -1,0 +1,264 @@
+import { describe, expect, it } from "vitest";
+import { analyzePlanningMethods, planningMethodRequestSchema } from "../src/planning/methodEngine.js";
+
+const action = (
+  id: string,
+  preconditions: string[],
+  addEffects: string[],
+  cost = 1,
+  deleteEffects: string[] = []
+) => ({ id, label: id.replaceAll("-", " "), preconditions, addEffects, deleteEffects, cost });
+
+function request(method: string, payload: Record<string, unknown>) {
+  return {
+    contractVersion: "1.0",
+    requestId: `test-${method}`,
+    methods: [method],
+    ...payload
+  };
+}
+
+describe("planning method engine", () => {
+  it("finds the minimum-cost action plan by backward goal regression", () => {
+    const result = analyzePlanningMethods(request("goal_regression", {
+      goalRegression: {
+        initialFacts: [],
+        goalFacts: ["delivered"],
+        actions: [
+          action("collect", [], ["materials"], 1),
+          action("build", ["materials"], ["built"], 2),
+          action("deliver", ["built"], ["delivered"], 1),
+          action("expedite", [], ["delivered"], 10)
+        ],
+        algorithm: "a_star",
+        maxExpandedStates: 100
+      }
+    }));
+    expect(result.results[0]).toMatchObject({
+      status: "completed",
+      guarantee: "exact",
+      output: { actionIds: ["collect", "build", "deliver"], totalCost: 4 }
+    });
+    expect(result.semantics).toContain("not probabilities");
+  });
+
+  it("fails goal regression explicitly for an unachievable fact or exhausted budget", () => {
+    const impossible = analyzePlanningMethods(request("goal_regression", {
+      goalRegression: {
+        initialFacts: [], goalFacts: ["impossible"], actions: [action("irrelevant", [], ["other"])], maxExpandedStates: 10
+      }
+    }));
+    expect(impossible.results[0]).toMatchObject({ status: "infeasible", output: { impossibleFacts: ["impossible"] } });
+    expect(impossible.results[0].diagnostics[0]).toContain("No action can establish");
+
+    const bounded = analyzePlanningMethods(request("goal_regression", {
+      goalRegression: {
+        initialFacts: [], goalFacts: ["done"],
+        actions: [action("finish", ["ready"], ["done"]), action("prepare", [], ["ready"])],
+        maxExpandedStates: 1
+      }
+    }));
+    expect(bounded.results[0].status).toBe("budget_exhausted");
+  });
+
+  it("expands an ordered HTN through declared applicable methods and effects", () => {
+    const result = analyzePlanningMethods(request("htn_decomposition", {
+      htn: {
+        initialFacts: [],
+        rootTasks: ["launch"],
+        tasks: [
+          { id: "launch", label: "Launch", kind: "compound" },
+          { id: "research-task", label: "Research", kind: "primitive", actionId: "research" },
+          { id: "ship-task", label: "Ship", kind: "primitive", actionId: "ship" }
+        ],
+        methods: [{ id: "launch-validated", taskId: "launch", label: "Validated launch", preconditions: [], orderedSubtasks: ["research-task", "ship-task"], priority: 0 }],
+        actions: [action("research", [], ["evidence"]), action("ship", ["evidence"], ["launched"])],
+        maxExpandedTasks: 20
+      }
+    }));
+    expect(result.results[0]).toMatchObject({
+      status: "completed",
+      output: {
+        selectedMethodIds: ["launch-validated"],
+        primitiveTaskIds: ["research-task", "ship-task"],
+        finalFacts: ["evidence", "launched"]
+      }
+    });
+  });
+
+  it("reports unsupported HTN preconditions instead of fabricating a primitive step", () => {
+    const result = analyzePlanningMethods(request("htn_decomposition", {
+      htn: {
+        initialFacts: [], rootTasks: ["ship-task"],
+        tasks: [{ id: "ship-task", label: "Ship", kind: "primitive", actionId: "ship" }],
+        methods: [], actions: [action("ship", ["approval"], ["shipped"])], maxExpandedTasks: 10
+      }
+    }));
+    expect(result.results[0].status).toBe("infeasible");
+    expect(result.results[0].diagnostics[0]).toContain("unsupported preconditions: approval");
+    expect(result.results[0].additions).toEqual([]);
+  });
+
+  it("selects the least-cost feasible OR branch while preserving every AND requirement", () => {
+    const result = analyzePlanningMethods(request("and_or", {
+      andOr: {
+        rootId: "goal",
+        nodes: [
+          { id: "goal", label: "Goal", kind: "and", children: ["permit", "delivery"] },
+          { id: "permit", label: "Permit", kind: "leaf", children: [], available: true, cost: 3 },
+          { id: "delivery", label: "Delivery", kind: "or", children: ["slow", "fast"] },
+          { id: "slow", label: "Slow", kind: "leaf", children: [], available: true, cost: 2 },
+          { id: "fast", label: "Fast", kind: "leaf", children: [], available: true, cost: 8 }
+        ]
+      }
+    }));
+    expect(result.results[0]).toMatchObject({
+      status: "completed",
+      output: { minimumCost: 5, selectedLeafIds: ["permit", "slow"], selectedAlternatives: { delivery: "slow" } }
+    });
+  });
+
+  it("returns actionable infeasibility for AND/OR and critical-path cycles", () => {
+    const andOr = analyzePlanningMethods(request("and_or", {
+      andOr: {
+        rootId: "a",
+        nodes: [
+          { id: "a", label: "A", kind: "and", children: ["b"] },
+          { id: "b", label: "B", kind: "or", children: ["a"] }
+        ]
+      }
+    }));
+    expect(andOr.results[0].status).toBe("infeasible");
+    expect(andOr.results[0].diagnostics[0]).toContain("AND/OR cycle");
+
+    const critical = analyzePlanningMethods(request("critical_path", {
+      criticalPath: {
+        tasks: [
+          { id: "a", label: "A", dependencies: ["b"], optimisticDuration: 1, mostLikelyDuration: 1, pessimisticDuration: 1 },
+          { id: "b", label: "B", dependencies: ["a"], optimisticDuration: 1, mostLikelyDuration: 1, pessimisticDuration: 1 }
+        ]
+      }
+    }));
+    expect(critical.results[0]).toMatchObject({ status: "infeasible", output: { cyclicTaskIds: ["a", "b"] } });
+  });
+
+  it("matches analytic PERT/CPM earliest, latest, slack, and critical path values", () => {
+    const result = analyzePlanningMethods(request("critical_path", {
+      criticalPath: {
+        durationUnit: "week",
+        targetDeadline: 7,
+        tasks: [
+          { id: "a", label: "A", dependencies: [], optimisticDuration: 1, mostLikelyDuration: 2, pessimisticDuration: 3 },
+          { id: "b", label: "B", dependencies: ["a"], optimisticDuration: 2, mostLikelyDuration: 3, pessimisticDuration: 4 },
+          { id: "c", label: "C", dependencies: ["a"], optimisticDuration: 1, mostLikelyDuration: 1, pessimisticDuration: 1 },
+          { id: "d", label: "D", dependencies: ["b", "c"], optimisticDuration: 2, mostLikelyDuration: 2, pessimisticDuration: 2 }
+        ]
+      }
+    }));
+    expect(result.results[0]).toMatchObject({
+      status: "completed",
+      guarantee: "bounded_approximation",
+      output: { projectExpectedDuration: 7, criticalPathTaskIds: ["a", "b", "d"], deadlineProbability: 0.5 }
+    });
+    const tasks = result.results[0].output.tasks as Array<{ taskId: string; slack: number; critical: boolean }>;
+    expect(tasks.find((task) => task.taskId === "c")).toMatchObject({ slack: 2, critical: false });
+    expect(tasks.filter((task) => task.critical).map((task) => task.taskId)).toEqual(["a", "b", "d"]);
+  });
+
+  it("detects partial-order causal threats and accepts an ordering that resolves them", () => {
+    const base = {
+      initialFacts: [],
+      steps: [
+        { id: "produce", label: "Produce", preconditions: [], addEffects: ["token"], deleteEffects: [] },
+        { id: "consume", label: "Consume", preconditions: ["token"], addEffects: ["done"], deleteEffects: [] },
+        { id: "disrupt", label: "Disrupt", preconditions: [], addEffects: [], deleteEffects: ["token"] }
+      ],
+      orderings: [{ before: "produce", after: "consume" }],
+      causalLinks: [{ producer: "produce", consumer: "consume", condition: "token" }]
+    };
+    const threatened = analyzePlanningMethods(request("partial_order", { partialOrder: base }));
+    expect(threatened.results[0]).toMatchObject({ status: "infeasible" });
+    expect((threatened.results[0].output.threats as unknown[])).toHaveLength(1);
+
+    const resolved = analyzePlanningMethods(request("partial_order", {
+      partialOrder: { ...base, orderings: [...base.orderings, { before: "consume", after: "disrupt" }] }
+    }));
+    expect(resolved.results[0]).toMatchObject({ status: "completed", output: { threats: [] } });
+  });
+
+  it("propagates exact simple-temporal-network bounds and rejects negative cycles", () => {
+    const feasible = analyzePlanningMethods(request("temporal_network", {
+      temporalNetwork: {
+        events: ["start", "review", "finish"],
+        anchorEvent: "start",
+        constraints: [
+          { fromEvent: "start", toEvent: "review", minimumLag: 2, maximumLag: 4 },
+          { fromEvent: "review", toEvent: "finish", minimumLag: 1, maximumLag: 2 }
+        ]
+      }
+    }));
+    expect(feasible.results[0]).toMatchObject({ status: "completed" });
+    expect(feasible.results[0].output.bounds).toEqual([
+      { event: "start", earliest: 0, latest: 0 },
+      { event: "review", earliest: 2, latest: 4 },
+      { event: "finish", earliest: 3, latest: 6 }
+    ]);
+
+    const inconsistent = analyzePlanningMethods(request("temporal_network", {
+      temporalNetwork: {
+        events: ["start", "a"], anchorEvent: "start",
+        constraints: [
+          { fromEvent: "start", toEvent: "a", minimumLag: 1, maximumLag: 1 },
+          { fromEvent: "a", toEvent: "start", minimumLag: 0, maximumLag: 0 }
+        ]
+      }
+    }));
+    expect(inconsistent.results[0].status).toBe("infeasible");
+  });
+
+  it("finds the lowest-cost path through an explicit finite state machine", () => {
+    const result = analyzePlanningMethods(request("state_reachability", {
+      stateReachability: {
+        states: ["new", "tested", "ready", "done"],
+        initialState: "new",
+        goalStates: ["done"],
+        transitions: [
+          { id: "direct", label: "Direct", fromState: "new", toState: "done", cost: 9 },
+          { id: "test", label: "Test", fromState: "new", toState: "tested", cost: 1 },
+          { id: "prepare", label: "Prepare", fromState: "tested", toState: "ready", cost: 1 },
+          { id: "complete", label: "Complete", fromState: "ready", toState: "done", cost: 1 }
+        ],
+        maxExpandedStates: 20
+      }
+    }));
+    expect(result.results[0]).toMatchObject({
+      status: "completed",
+      output: { statePath: ["new", "tested", "ready", "done"], transitionIds: ["test", "prepare", "complete"], totalCost: 3 }
+    });
+  });
+
+  it("runs selected methods in order without blending their semantics", () => {
+    const parsed = planningMethodRequestSchema.safeParse({ requestId: "missing", methods: ["and_or"] });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) expect(parsed.error.issues[0].message).toContain("requires its matching input contract");
+
+    const result = analyzePlanningMethods({
+      requestId: "composed",
+      methods: ["and_or", "state_reachability"],
+      andOr: {
+        rootId: "leaf",
+        nodes: [{ id: "leaf", label: "Leaf", kind: "leaf", available: true, cost: 1 }]
+      },
+      stateReachability: {
+        states: ["start", "goal"], initialState: "start", goalStates: ["goal"],
+        transitions: [{ id: "move", label: "Move", fromState: "start", toState: "goal", cost: 1 }]
+      }
+    });
+    expect(result.results.map((item) => item.method)).toEqual(["and_or", "state_reachability"]);
+    expect(result.composition).toEqual([
+      "and_or: 1 explicit graph additions; exact",
+      "state_reachability: 1 explicit graph additions; exact"
+    ]);
+    expect(result.requestHash).toHaveLength(64);
+  });
+});
