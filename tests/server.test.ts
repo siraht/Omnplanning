@@ -1323,6 +1323,38 @@ describe("API mutation integrity", () => {
     });
     expect(invalid.status).toBe(422);
     expect(await invalid.json()).toMatchObject({ error: { code: "analysis_contract_invalid", message: expect.stringContaining("user-confirmed threshold") } });
+
+    const malformed = await post("/api/analysis/preview", "analysis-malformed", {
+      caseId,
+      request: {
+        contractVersion: "1.0",
+        kernel: "robust_route_scoring",
+        sampleSetId: "declared-set",
+        lossSemantics: "higher loss is worse",
+        tailAlpha: 0.9,
+        ambiguityRadii: [0.1],
+        lossLipschitzConstant: 1,
+        comparability: {
+          sameResolutionRule: true,
+          sameHorizon: true,
+          sampleUnit: "scenario",
+          samplingProcess: "declared paired samples",
+          iidLikeDeclared: true,
+          radiusRule: "declared sensitivity radius"
+        },
+        routes: [
+          { routeId: "route-a", lossSamples: [] },
+          { routeId: "route-b", lossSamples: [] }
+        ]
+      }
+    });
+    expect(malformed.status).toBe(422);
+    expect(await malformed.json()).toMatchObject({
+      error: {
+        code: "analysis_contract_invalid",
+        message: expect.stringMatching(/^routes\.0\.lossSamples: .+; routes\.1\.lossSamples: /)
+      }
+    });
   });
 
   it("versions task transitions and refuses evidence-free completion", async () => {

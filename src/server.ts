@@ -144,6 +144,14 @@ function unavailable(capability: string, plannedMilestone: string): StoredIdempo
   };
 }
 
+function validationErrorMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof z.ZodError)) return error instanceof Error ? error.message : fallback;
+  return error.issues.map((issue) => {
+    const location = issue.path.length > 0 ? issue.path.map(String).join(".") : "request";
+    return `${location}: ${issue.message}`;
+  }).join("; ");
+}
+
 function isTemplateId(value: string): value is TemplateId {
   return templateCatalog.some((template) => template.id === value);
 }
@@ -1964,7 +1972,15 @@ export function createApp(dependencies: AppDependencies = {}): Express {
           }
         };
       } catch (error) {
-        return { status: 422, body: { error: { code: "analysis_contract_invalid", message: error instanceof Error ? error.message : "analysis contract invalid" } } };
+        return {
+          status: 422,
+          body: {
+            error: {
+              code: "analysis_contract_invalid",
+              message: validationErrorMessage(error, "analysis contract invalid")
+            }
+          }
+        };
       }
     });
   });
