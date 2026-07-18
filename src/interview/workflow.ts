@@ -457,7 +457,8 @@ export function compileInterview(
     affectedUncertainty: question.affectedFields.join(", "),
     expectedDecisionImpact: "high",
     urgency: "medium",
-    answerSchema: { answerType: question.answerType }
+    answerSchema: { answerType: question.answerType },
+    status: "pending"
   }));
   return {
     ...current,
@@ -522,7 +523,8 @@ export function compileInterview(
       tripwires: ["A hard constraint changes", "New evidence could reverse the preferred route"],
       reinterviewCadence: "At each decision trigger or material evidence update.",
       driftMetrics: [],
-      stopLosses: ["Do not make irreversible commitments from unconfirmed utility weights or unquantified forecasts."]
+      stopLosses: ["Do not make irreversible commitments from unconfirmed utility weights or unquantified forecasts."],
+      checks: []
     },
     computationRuns: []
   };

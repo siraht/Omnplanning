@@ -257,6 +257,7 @@ export function seedWorldFromTemplate(
       reinterviewCadence: "At the next planning session until the minimum ontology is complete.",
       driftMetrics: [],
       stopLosses: ["Do not make irreversible commitments from unconfirmed template defaults."],
+      checks: [],
       notificationPreferences: { onLaunchDigest: true, osNotifications: false, highUrgencyOnly: true }
     },
     computationRuns: []

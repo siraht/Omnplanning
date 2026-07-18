@@ -273,7 +273,28 @@ export const reinterviewPromptSchema = baseRecordSchema.extend({
   affectedUncertainty: nonEmpty,
   expectedDecisionImpact: z.enum(["low", "medium", "high"]),
   urgency: z.enum(["low", "medium", "high"]),
-  answerSchema: z.record(z.string(), z.unknown())
+  answerSchema: z.record(z.string(), z.unknown()),
+  status: z.enum(["pending", "answered", "dismissed"]).default("pending"),
+  response: z.object({
+    answer: z.union([nonEmpty, z.array(nonEmpty).min(1)]),
+    rationale: nonEmpty,
+    respondedAt: isoDate,
+    previewHash: nonEmpty
+  }).optional(),
+  dismissal: z.object({ rationale: nonEmpty, dismissedAt: isoDate }).optional()
+}).superRefine((prompt, context) => {
+  if (prompt.status === "answered" && !prompt.response) {
+    context.addIssue({ code: "custom", path: ["response"], message: "answered prompts require a response" });
+  }
+  if (prompt.status === "dismissed" && !prompt.dismissal) {
+    context.addIssue({ code: "custom", path: ["dismissal"], message: "dismissed prompts require a dismissal rationale" });
+  }
+  if (prompt.status !== "answered" && prompt.response) {
+    context.addIssue({ code: "custom", path: ["response"], message: "only answered prompts may carry a response" });
+  }
+  if (prompt.status !== "dismissed" && prompt.dismissal) {
+    context.addIssue({ code: "custom", path: ["dismissal"], message: "only dismissed prompts may carry dismissal metadata" });
+  }
 });
 
 export const computationRunSchema = baseRecordSchema.extend({
@@ -300,11 +321,27 @@ export const computationRunSchema = baseRecordSchema.extend({
   }).optional()
 });
 
+export const monitoringCheckSchema = baseRecordSchema.extend({
+  kind: z.enum(["tripwire", "stop_loss"]),
+  label: nonEmpty,
+  condition: nonEmpty,
+  dueAt: isoDate.optional(),
+  status: z.enum(["watching", "overdue", "triggered", "cleared"]),
+  statusReason: nonEmpty.optional(),
+  lastEvaluatedAt: isoDate.optional(),
+  triggeredAt: isoDate.optional(),
+  clearedAt: isoDate.optional(),
+  routeIds: z.array(nonEmpty).default([]),
+  taskIds: z.array(nonEmpty).default([]),
+  evidenceIds: z.array(nonEmpty).default([])
+});
+
 export const monitoringContractSchema = baseRecordSchema.extend({
   tripwires: z.array(nonEmpty),
   reinterviewCadence: nonEmpty,
   driftMetrics: z.array(nonEmpty),
   stopLosses: z.array(nonEmpty),
+  checks: z.array(monitoringCheckSchema).default([]),
   notificationPreferences: z.object({
     onLaunchDigest: z.boolean(),
     osNotifications: z.boolean(),
@@ -380,7 +417,9 @@ export const planningWorldSchema = baseRecordSchema.extend({
 
 export type PlanningWorld = z.infer<typeof planningWorldSchema>;
 export type PlanningCase = z.infer<typeof planningCaseSchema>;
+export type ActorSource = z.infer<typeof actorSourceSchema>;
 export type ProbabilityAssessment = z.infer<typeof probabilityAssessmentSchema>;
 export type RouteScenario = z.infer<typeof routeScenarioSchema>;
 export type EvidenceRecord = z.infer<typeof evidenceRecordSchema>;
 export type PlanVersion = z.infer<typeof planVersionSchema>;
+export type MonitoringCheck = z.infer<typeof monitoringCheckSchema>;

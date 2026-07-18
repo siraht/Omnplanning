@@ -132,6 +132,7 @@ export function buildSampleWorld(): PlanningWorld {
       reinterviewCadence: "weekly",
       driftMetrics: ["reply rate", "calls booked"],
       stopLosses: ["Pause outreach script if negative replies exceed useful feedback."],
+      checks: [],
       notificationPreferences: { onLaunchDigest: true, osNotifications: false, highUrgencyOnly: true }
     },
     planVersions: [],
