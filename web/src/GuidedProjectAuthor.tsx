@@ -16,6 +16,7 @@ type OptionDraft = {
 type DecisionDraft = { id: string; question: string; options: OptionDraft[] };
 type AccessDraft = { id: string; label: string; owner: string; status: "available" | "pending" | "unavailable"; acquisitionTaskId: string };
 type ResourceDraft = { id: string; label: string; capacityPerPeriod: number; capacityByPeriod: string };
+type LifecycleStatus = "proposed" | "piloting" | "active" | "paused" | "retired" | "superseded";
 type TaskDraft = {
   id: string;
   kind: "summary" | "atomic";
@@ -28,6 +29,24 @@ type TaskDraft = {
   deliverable: string;
   completionEvidence: string;
   dependencies: string;
+  dependencyGroups: string;
+  executionPattern: "one_time" | "milestone" | "recurring";
+  occurrencesPerYear: number;
+  startsInYear: number;
+  endsInYear: string;
+  lifecycleStatus: LifecycleStatus;
+  lifecycleRationale: string;
+  supersededByTaskId: string;
+  recurrenceReviewEvidence: string;
+  seasonalWindows: string;
+  missedCycles: string;
+  rollingPeriods: string;
+  rollingMaxOccurrences: string;
+  rollingMaxHours: string;
+  reviewEveryOccurrences: number;
+  continueWhen: string;
+  pauseWhen: string;
+  stopWhen: string;
   activeDecisionId: string;
   activeOptionId: string;
   accessRequirementIds: string[];
@@ -64,17 +83,48 @@ type ProjectDraft = {
   scheduleEnabled: boolean;
   periods: number;
   periodLabel: string;
+  periodsPerYear: number;
   schedulingDirection: "forward" | "backward";
   resources: ResourceDraft[];
   tasks: TaskDraft[];
   decisionMode: "max_expected_utility" | "minimax_regret" | "maximin";
+  weights: { outcome: number; cost: number; time: number; risk: number; evidence: number; reversibility: number; sustainability: number };
+  costScale: string;
+  timeScaleHours: string;
+  recurringTimeScaleHours: string;
   maxTotalCost: string;
   maxCriticalPathHours: string;
+  maxAnnualRecurringHours: string;
   maxRouteRisk: string;
 };
 
 function list(value: string): string[] {
   return value.split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean);
+}
+
+function alternativeGroups(value: string): string[][] {
+  return value.split(/\r?\n/).map((line) => list(line)).filter((group) => group.length > 0);
+}
+
+function seasonalWindows(value: string): { values: Array<{ label: string; startsInPeriod: number; endsInPeriod: number; occurrences: number }>; issues: string[] } {
+  const issues: string[] = [];
+  const values = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line, index) => {
+    const [label = "", starts = "", ends = "", occurrences = "", ...extra] = line.split("|").map((item) => item.trim());
+    const parsed = { label, startsInPeriod: Number(starts), endsInPeriod: Number(ends), occurrences: Number(occurrences) };
+    if (extra.length || !label || !Number.isInteger(parsed.startsInPeriod) || !Number.isInteger(parsed.endsInPeriod) || parsed.startsInPeriod < 1 || parsed.endsInPeriod < parsed.startsInPeriod || !Number.isInteger(parsed.occurrences) || parsed.occurrences < 0) issues.push(`Seasonal window row ${index + 1} must use label | start period | end period | occurrences.`);
+    return parsed;
+  });
+  return { values, issues };
+}
+
+function missedCycles(value: string): { values: Array<{ year: number; occurrence: number; disposition: "completed" | "missed" | "excused"; evidence: string[] }>; issues: string[] } {
+  const issues: string[] = [];
+  const values = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line, index) => {
+    const [year = "", occurrence = "", disposition = "", evidence = "", ...extra] = line.split("|").map((item) => item.trim());
+    if (extra.length || !Number.isInteger(Number(year)) || Number(year) < 1 || !Number.isInteger(Number(occurrence)) || Number(occurrence) < 1 || !["completed", "missed", "excused"].includes(disposition) || !list(evidence).length) issues.push(`Cycle evidence row ${index + 1} must use year | occurrence | completed, missed, or excused | evidence.`);
+    return { year: Number(year), occurrence: Number(occurrence), disposition: disposition as "completed" | "missed" | "excused", evidence: list(evidence) };
+  });
+  return { values, issues };
 }
 
 function capacityCalendar(value: string): { values: Record<string, number>; issues: string[] } {
@@ -108,6 +158,24 @@ function emptyTask(index: number): TaskDraft {
     deliverable: "",
     completionEvidence: "",
     dependencies: "",
+    dependencyGroups: "",
+    executionPattern: "one_time",
+    occurrencesPerYear: 1,
+    startsInYear: 1,
+    endsInYear: "",
+    lifecycleStatus: "proposed",
+    lifecycleRationale: "Not yet approved for ongoing operation.",
+    supersededByTaskId: "",
+    recurrenceReviewEvidence: "",
+    seasonalWindows: "",
+    missedCycles: "",
+    rollingPeriods: "",
+    rollingMaxOccurrences: "",
+    rollingMaxHours: "",
+    reviewEveryOccurrences: 1,
+    continueWhen: "",
+    pauseWhen: "",
+    stopWhen: "",
     activeDecisionId: "",
     activeOptionId: "",
     accessRequirementIds: [],
@@ -182,12 +250,18 @@ function initialDraft(world?: PlanningWorld): ProjectDraft {
     scheduleEnabled: false,
     periods: 12,
     periodLabel: "week",
+    periodsPerYear: 52,
     schedulingDirection: "forward",
     resources: [{ id: "operator", label: "Primary operator capacity", capacityPerPeriod: 1, capacityByPeriod: "" }],
     tasks: Array.from({ length: 10 }, (_, index) => emptyTask(index)),
     decisionMode: "max_expected_utility",
+    weights: { outcome: 50, cost: 10, time: 10, risk: 15, evidence: 10, reversibility: 5, sustainability: 0 },
+    costScale: "",
+    timeScaleHours: "",
+    recurringTimeScaleHours: "",
     maxTotalCost: "",
     maxCriticalPathHours: "",
+    maxAnnualRecurringHours: "",
     maxRouteRisk: ""
   };
 }
@@ -220,7 +294,7 @@ function readiness(draft: ProjectDraft): string[] {
       const calendar = capacityCalendar(resource.capacityByPeriod);
       if (calendar.issues.length || Object.keys(calendar.values).some((period) => Number(period) > draft.periods)) issues.push(`Fix the capacity calendar for ${resource.id || "the unnamed resource"}; every period must be inside the project horizon.`);
     }
-    if (!Number.isInteger(draft.periods) || draft.periods < 1 || draft.periods > 520 || !draft.periodLabel.trim()) issues.push("Use a one-to-520-period schedule horizon with a named period unit.");
+    if (!Number.isInteger(draft.periods) || draft.periods < 1 || draft.periods > 10_400 || !draft.periodLabel.trim()) issues.push("Use a one-to-10,400-period schedule horizon with a named period unit.");
   }
   const taskIds = new Set(draft.tasks.map((task) => task.id));
   if (taskIds.size !== draft.tasks.length || draft.tasks.some((task) => !identifier(task.id))) issues.push("Give every task a unique valid ID.");
@@ -244,6 +318,7 @@ function readiness(draft: ProjectDraft): string[] {
   if (draft.tasks.some((task) => task.parentId && taskById.get(task.parentId)?.kind !== "summary")) issues.push("A parent reference must point to a summary task.");
   if (draft.tasks.some((task) => task.kind === "summary" && !draft.tasks.some((candidate) => candidate.parentId === task.id))) issues.push("Every summary task needs at least one child.");
   if (draft.tasks.some((task) => list(task.dependencies).some((dependency) => taskById.get(dependency)?.kind !== "atomic"))) issues.push("Every dependency must point to a declared atomic task.");
+  if (draft.tasks.some((task) => alternativeGroups(task.dependencyGroups).some((group) => group.length < 2 || group.some((dependency) => taskById.get(dependency)?.kind !== "atomic")))) issues.push("Every alternative prerequisite group needs at least two declared atomic task IDs.");
   if (draft.tasks.some((task) => task.accessRequirementIds.some((id) => !accessIds.has(id)))) issues.push("Every task access reference must point to a declared requirement.");
   if (draft.access.some((item) => item.acquisitionTaskId && taskById.get(item.acquisitionTaskId)?.kind !== "atomic")) issues.push("Every access-acquisition reference must point to an atomic task.");
   for (const task of draft.tasks) {
@@ -261,7 +336,27 @@ function readiness(draft: ProjectDraft): string[] {
   if (draft.tasks.some((task) => Boolean(task.activeDecisionId) !== Boolean(task.activeOptionId))) issues.push("Every route condition needs both a decision and an option.");
   if (draft.tasks.some((task) => task.activeDecisionId && !decisionById.get(task.activeDecisionId)?.options.some((option) => option.id === task.activeOptionId))) issues.push("Every route condition must reference a declared decision option.");
   if (draft.tasks.some((task) => task.approvalRequired && (!task.approvalApprover.trim() || !task.approvalCriterion.trim() || !list(task.approvalEvidence).length))) issues.push("Every enabled approval gate needs an approver, criterion, and required evidence.");
-  if ([draft.maxTotalCost, draft.maxCriticalPathHours, draft.maxRouteRisk].some((value) => value.trim() && (!Number.isFinite(Number(value)) || Number(value) < 0))) issues.push("Every hard limit must be a non-negative number or remain blank.");
+  const recurringTasks = draft.tasks.filter((task) => task.kind === "atomic" && task.executionPattern === "recurring");
+  if (recurringTasks.length && !draft.scheduleEnabled) issues.push("Enable the hard resource schedule so recurring work can be expanded into real capacity windows.");
+  if (recurringTasks.length && (!Number.isInteger(draft.periodsPerYear) || draft.periodsPerYear < 1 || draft.periodsPerYear > 366)) issues.push("Recurring schedules need one to 366 named periods per year.");
+  for (const task of recurringTasks) {
+    const windows = seasonalWindows(task.seasonalWindows);
+    const cycles = missedCycles(task.missedCycles);
+    if (!Number.isInteger(task.occurrencesPerYear) || task.occurrencesPerYear < 1 || task.occurrencesPerYear > 366 || !Number.isInteger(task.startsInYear) || task.startsInYear < 1 || (task.endsInYear.trim() && (!Number.isInteger(Number(task.endsInYear)) || Number(task.endsInYear) < task.startsInYear))) issues.push(`Recurring task ${task.id} needs valid annual frequency and start/end years.`);
+    if (!task.lifecycleRationale.trim() || (task.lifecycleStatus === "superseded" && !task.supersededByTaskId) || (task.lifecycleStatus !== "superseded" && task.supersededByTaskId)) issues.push(`Recurring task ${task.id} needs a coherent lifecycle state and rationale.`);
+    if (task.supersededByTaskId && taskById.get(task.supersededByTaskId)?.executionPattern !== "recurring") issues.push(`Recurring task ${task.id} must name another recurring task as its replacement.`);
+    if (!list(task.recurrenceReviewEvidence).length || !list(task.continueWhen).length || !list(task.pauseWhen).length || !list(task.stopWhen).length || !Number.isInteger(task.reviewEveryOccurrences) || task.reviewEveryOccurrences < 1) issues.push(`Recurring task ${task.id} needs review evidence and explicit continue, pause, and stop rules.`);
+    if (windows.issues.length || (windows.values.length > 0 && windows.values.reduce((sum, window) => sum + window.occurrences, 0) !== task.occurrencesPerYear) || windows.values.some((window) => window.endsInPeriod > draft.periodsPerYear)) issues.push(`Fix the seasonal occurrence windows for recurring task ${task.id}.`);
+    if (cycles.issues.length || cycles.values.some((cycle) => cycle.occurrence > task.occurrencesPerYear || cycle.year < task.startsInYear || (task.endsInYear.trim() && cycle.year > Number(task.endsInYear)))) issues.push(`Fix the observed cycle evidence for recurring task ${task.id}.`);
+    const rollingValues = [task.rollingPeriods, task.rollingMaxOccurrences, task.rollingMaxHours];
+    if (rollingValues.some((value) => value.trim()) && (!task.rollingPeriods.trim() || !task.rollingMaxOccurrences.trim() || !Number.isInteger(Number(task.rollingPeriods)) || Number(task.rollingPeriods) < 1 || !Number.isInteger(Number(task.rollingMaxOccurrences)) || Number(task.rollingMaxOccurrences) < 1 || (task.rollingMaxHours.trim() && (!Number.isFinite(Number(task.rollingMaxHours)) || Number(task.rollingMaxHours) <= 0)))) issues.push(`Recurring task ${task.id} has an incomplete rolling capacity limit.`);
+    const endYear = task.endsInYear.trim() ? Number(task.endsInYear) : task.startsInYear;
+    if (draft.scheduleEnabled && endYear * draft.periodsPerYear > draft.periods) issues.push(`The schedule horizon does not contain every occurrence year for recurring task ${task.id}.`);
+  }
+  if (Object.values(draft.weights).some((weight) => !Number.isFinite(weight) || weight < 0) || Object.values(draft.weights).every((weight) => weight === 0)) issues.push("Decision weights must be non-negative and at least one must be positive.");
+  if ([draft.costScale, draft.timeScaleHours, draft.recurringTimeScaleHours].some((value) => value.trim() && (!Number.isFinite(Number(value)) || Number(value) <= 0))) issues.push("Decision scales must be positive numbers or remain blank for an explicit generated baseline.");
+  if (draft.weights.sustainability > 0 && !draft.recurringTimeScaleHours.trim()) issues.push("A positive sustainability weight needs a peak recurring-hours scale.");
+  if ([draft.maxTotalCost, draft.maxCriticalPathHours, draft.maxAnnualRecurringHours, draft.maxRouteRisk].some((value) => value.trim() && (!Number.isFinite(Number(value)) || Number(value) < 0))) issues.push("Every hard limit must be a non-negative number or remain blank.");
   if (draft.maxRouteRisk.trim() && Number(draft.maxRouteRisk) > 100) issues.push("Maximum route risk cannot exceed 100.");
   return [...new Set(issues)];
 }
@@ -270,7 +365,9 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
   const limits: Record<string, number> = {};
   if (draft.maxTotalCost.trim()) limits.maxTotalCost = Number(draft.maxTotalCost);
   if (draft.maxCriticalPathHours.trim()) limits.maxCriticalPathHours = Number(draft.maxCriticalPathHours);
+  if (draft.maxAnnualRecurringHours.trim()) limits.maxAnnualRecurringHours = Number(draft.maxAnnualRecurringHours);
   if (draft.maxRouteRisk.trim()) limits.maxRouteRisk = Number(draft.maxRouteRisk);
+  const hasRecurringWork = draft.tasks.some((task) => task.kind === "atomic" && task.executionPattern === "recurring");
   return {
     contractVersion: "1.0",
     corpusId: draft.corpusId,
@@ -287,6 +384,7 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
       ...(draft.scheduleEnabled ? { executionModel: {
         periods: draft.periods,
         periodLabel: draft.periodLabel.trim(),
+        ...(hasRecurringWork ? { periodsPerYear: draft.periodsPerYear } : {}),
         schedulingDirection: draft.schedulingDirection,
         resources: draft.resources.map((resource) => ({
           id: resource.id,
@@ -325,10 +423,10 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
         kind: task.kind,
         workstream: task.workstream.trim(),
         owner: task.owner.trim(),
-        executionPattern: "one_time",
+        executionPattern: task.kind === "atomic" ? task.executionPattern : "one_time",
         taskExpense: task.kind === "atomic" ? task.taskExpense : 0,
         dependencies: list(task.dependencies),
-        dependencyGroups: [],
+        dependencyGroups: alternativeGroups(task.dependencyGroups),
         activeWhen: task.activeDecisionId ? [{ decisionId: task.activeDecisionId, optionId: task.activeOptionId }] : [],
         accessRequirementIds: task.accessRequirementIds,
         lifeConditionIds: [],
@@ -340,6 +438,31 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
           deliverable: task.deliverable.trim(),
           singleOutcome: true,
           independentlyCompletable: true,
+          ...(task.executionPattern === "recurring" ? { cadence: {
+            occurrencesPerYear: task.occurrencesPerYear,
+            startsInYear: task.startsInYear,
+            ...(task.endsInYear.trim() ? { endsInYear: Number(task.endsInYear) } : {}),
+            reviewEvidence: list(task.recurrenceReviewEvidence),
+            lifecycle: {
+              status: task.lifecycleStatus,
+              asOfYear: task.startsInYear,
+              rationale: task.lifecycleRationale.trim(),
+              ...(task.supersededByTaskId ? { supersededByTaskId: task.supersededByTaskId } : {})
+            },
+            seasonalWindows: seasonalWindows(task.seasonalWindows).values,
+            ...(task.rollingPeriods.trim() ? { rollingLimit: {
+              periods: Number(task.rollingPeriods),
+              maxOccurrences: Number(task.rollingMaxOccurrences),
+              ...(task.rollingMaxHours.trim() ? { maxHours: Number(task.rollingMaxHours) } : {})
+            } } : {}),
+            missedCycles: missedCycles(task.missedCycles).values,
+            continuationRule: {
+              reviewEveryOccurrences: task.reviewEveryOccurrences,
+              continueWhen: list(task.continueWhen),
+              pauseWhen: list(task.pauseWhen),
+              stopWhen: list(task.stopWhen)
+            }
+          } } : {}),
           ...(draft.scheduleEnabled ? { schedule: {
             resourceRequirements: Object.fromEntries(Object.entries(task.resourceRequirements).filter(([, amount]) => amount > 0)),
             durationPeriods: task.durationPeriods,
@@ -352,14 +475,16 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
       })),
       decisionRule: {
         mode: draft.decisionMode,
-        weights: { outcome: 50, cost: 10, time: 10, risk: 15, evidence: 10, reversibility: 5, sustainability: 0 },
-        costScale: Math.max(1, (draft.decisions.flatMap((decision) => decision.options).reduce((sum, option) => sum + option.fixedCost, 0) + draft.tasks.reduce((sum, task) => sum + task.taskExpense, 0)) * 2 || 1_000),
-        timeScaleHours: Math.max(1, draft.tasks.reduce((sum, task) => sum + (task.kind === "atomic" ? task.estimatedHours : 0), 0)),
+        weights: draft.weights,
+        costScale: draft.costScale.trim() ? Number(draft.costScale) : Math.max(1, (draft.decisions.flatMap((decision) => decision.options).reduce((sum, option) => sum + option.fixedCost, 0) + draft.tasks.reduce((sum, task) => sum + task.taskExpense, 0)) * 2 || 1_000),
+        timeScaleHours: draft.timeScaleHours.trim() ? Number(draft.timeScaleHours) : Math.max(1, draft.tasks.reduce((sum, task) => sum + (task.kind === "atomic" ? task.estimatedHours : 0), 0)),
+        ...(draft.recurringTimeScaleHours.trim() ? { recurringTimeScaleHours: Number(draft.recurringTimeScaleHours) } : {}),
         ...limits
       },
       atomicHourLimit: Math.max(8, ...draft.tasks.filter((task) => task.kind === "atomic").map((task) => task.estimatedHours)),
       minimumAtomicTasks: 10,
-      maxRouteCombinations: 4_096
+      maxRouteCombinations: 4_096,
+      maxOccurrenceExpansions: 20_000
     }]
   };
 }
@@ -517,8 +642,9 @@ export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorl
           <label className="check-row"><input type="checkbox" checked={draft.scheduleEnabled} onChange={(event) => toggleSchedule(event.target.checked)} />Schedule every route against shared capacity</label>
           {draft.scheduleEnabled && <>
             <div className="guided-resource-model__horizon">
-              <label>Planning periods<input type="number" min="1" max="520" value={draft.periods} onChange={(event) => update("periods", Number(event.target.value))} /></label>
+              <label>Planning periods<input type="number" min="1" max="10400" value={draft.periods} onChange={(event) => update("periods", Number(event.target.value))} /></label>
               <label>Period unit<input value={draft.periodLabel} onChange={(event) => update("periodLabel", event.target.value)} /></label>
+              {draft.tasks.some((task) => task.executionPattern === "recurring") && <label>Periods per year<input type="number" min="1" max="366" value={draft.periodsPerYear} onChange={(event) => update("periodsPerYear", Number(event.target.value))} /></label>}
               <label>Scheduling direction<select value={draft.schedulingDirection} onChange={(event) => update("schedulingDirection", event.target.value as ProjectDraft["schedulingDirection"])}><option value="forward">Forward from earliest work</option><option value="backward">Backward from deadlines</option></select></label>
               <button className="button button--quiet" onClick={() => update("resources", [...draft.resources, { id: `resource-${draft.resources.length + 1}`, label: "", capacityPerPeriod: 1, capacityByPeriod: "" }])}>Add resource pool</button>
             </div>
@@ -567,10 +693,29 @@ export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorl
             <label>Workstream<input value={task.workstream} onChange={(event) => updateTask(index, { ...task, workstream: event.target.value })} /></label>
             <label>Owner<input value={task.owner} onChange={(event) => updateTask(index, { ...task, owner: event.target.value })} /></label>
             <label>Parent summary<select value={task.parentId} onChange={(event) => updateTask(index, { ...task, parentId: event.target.value })}><option value="">Top level</option>{draft.tasks.filter((candidate, candidateIndex) => candidate.kind === "summary" && candidateIndex !== index).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.id} · {candidate.label || "Unnamed summary"}</option>)}</select></label>
-            {task.kind === "atomic" && <><label>Focused hours<input type="number" min="0.1" step="0.1" value={task.estimatedHours} onChange={(event) => updateTask(index, { ...task, estimatedHours: Number(event.target.value) })} /></label><label>Task expense<input type="number" min="0" step="0.01" value={task.taskExpense} onChange={(event) => updateTask(index, { ...task, taskExpense: Number(event.target.value) })} /></label><label>One deliverable<input value={task.deliverable} onChange={(event) => updateTask(index, { ...task, deliverable: event.target.value })} /></label><Lines id={`guided-evidence-${index}`} label="Completion evidence" value={task.completionEvidence} onChange={(value) => updateTask(index, { ...task, completionEvidence: value })} hint="One proof item per line." /><label>Dependency task IDs<input value={task.dependencies} onChange={(event) => updateTask(index, { ...task, dependencies: event.target.value })} placeholder="task-01, task-02" /></label></>}
+            {task.kind === "atomic" && <><label>Execution pattern<select value={task.executionPattern} onChange={(event) => updateTask(index, { ...task, executionPattern: event.target.value as TaskDraft["executionPattern"] })}><option value="one_time">One time</option><option value="milestone">Milestone</option><option value="recurring">Recurring practice</option></select></label><label>Focused hours<input type="number" min="0.1" step="0.1" value={task.estimatedHours} onChange={(event) => updateTask(index, { ...task, estimatedHours: Number(event.target.value) })} /></label><label>Task expense<input type="number" min="0" step="0.01" value={task.taskExpense} onChange={(event) => updateTask(index, { ...task, taskExpense: Number(event.target.value) })} /></label><label>One deliverable<input value={task.deliverable} onChange={(event) => updateTask(index, { ...task, deliverable: event.target.value })} /></label><Lines id={`guided-evidence-${index}`} label="Completion evidence" value={task.completionEvidence} onChange={(value) => updateTask(index, { ...task, completionEvidence: value })} hint="One proof item per line." /><label>Dependency task IDs<input aria-label="Dependency task IDs" value={task.dependencies} onChange={(event) => updateTask(index, { ...task, dependencies: event.target.value })} placeholder="task-01, task-02" /><small>Every listed task must complete.</small></label><Lines id={`guided-alternative-dependencies-${index}`} label="Alternative prerequisite groups" value={task.dependencyGroups} onChange={(value) => updateTask(index, { ...task, dependencyGroups: value })} hint="One group per line with two or more comma-separated atomic IDs. Exactly one must be active." /></>}
             <label>Active for decision<select value={task.activeDecisionId} onChange={(event) => updateTask(index, { ...task, activeDecisionId: event.target.value, activeOptionId: "" })}><option value="">Every route</option>{draft.decisions.map((decision) => <option key={decision.id} value={decision.id}>{decision.question || decision.id}</option>)}</select></label>
             {task.activeDecisionId && <label>Active for option<select value={task.activeOptionId} onChange={(event) => updateTask(index, { ...task, activeOptionId: event.target.value })}><option value="">Choose an option</option>{draft.decisions.find((decision) => decision.id === task.activeDecisionId)?.options.map((option) => <option key={option.id} value={option.id}>{option.label || option.id}</option>)}</select></label>}
           </div>
+          {task.kind === "atomic" && task.executionPattern === "recurring" && <fieldset className="guided-recurring-task"><legend>Recurring lifecycle and continuation</legend><div>
+            <label>Occurrences per year<input type="number" min="1" max="366" value={task.occurrencesPerYear} onChange={(event) => updateTask(index, { ...task, occurrencesPerYear: Number(event.target.value) })} /></label>
+            <label>Starts in year<input type="number" min="1" max="20" value={task.startsInYear} onChange={(event) => updateTask(index, { ...task, startsInYear: Number(event.target.value) })} /></label>
+            <label>Ends in year<input type="number" min="1" max="20" value={task.endsInYear} onChange={(event) => updateTask(index, { ...task, endsInYear: event.target.value })} /></label>
+            <label>Lifecycle state<select value={task.lifecycleStatus} onChange={(event) => updateTask(index, { ...task, lifecycleStatus: event.target.value as LifecycleStatus, supersededByTaskId: event.target.value === "superseded" ? task.supersededByTaskId : "" })}>{(["proposed", "piloting", "active", "paused", "retired", "superseded"] as const).map((status) => <option key={status} value={status}>{status}</option>)}</select></label>
+            <label>Lifecycle rationale<input value={task.lifecycleRationale} onChange={(event) => updateTask(index, { ...task, lifecycleRationale: event.target.value })} /></label>
+            {task.lifecycleStatus === "superseded" && <label>Replacement recurring task<select value={task.supersededByTaskId} onChange={(event) => updateTask(index, { ...task, supersededByTaskId: event.target.value })}><option value="">Choose replacement</option>{draft.tasks.filter((candidate, candidateIndex) => candidateIndex !== index && candidate.kind === "atomic" && candidate.executionPattern === "recurring").map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.label || candidate.id}</option>)}</select></label>}
+            <Lines id={`guided-recurrence-review-${index}`} label="Evidence reviewed for continuation" value={task.recurrenceReviewEvidence} onChange={(value) => updateTask(index, { ...task, recurrenceReviewEvidence: value })} />
+            <label>Review every occurrences<input type="number" min="1" max="366" value={task.reviewEveryOccurrences} onChange={(event) => updateTask(index, { ...task, reviewEveryOccurrences: Number(event.target.value) })} /></label>
+            <Lines id={`guided-continue-${index}`} label="Continue when" value={task.continueWhen} onChange={(value) => updateTask(index, { ...task, continueWhen: value })} />
+            <Lines id={`guided-pause-${index}`} label="Pause when" value={task.pauseWhen} onChange={(value) => updateTask(index, { ...task, pauseWhen: value })} />
+            <Lines id={`guided-stop-${index}`} label="Stop when" value={task.stopWhen} onChange={(value) => updateTask(index, { ...task, stopWhen: value })} />
+          </div><div>
+            <Lines id={`guided-seasonal-windows-${index}`} label="Seasonal occurrence windows" value={task.seasonalWindows} onChange={(value) => updateTask(index, { ...task, seasonalWindows: value })} hint="Optional: label | start period | end period | occurrences. Rows must total the annual frequency." />
+            <Lines id={`guided-missed-cycles-${index}`} label="Observed cycle evidence" value={task.missedCycles} onChange={(value) => updateTask(index, { ...task, missedCycles: value })} hint="Optional: year | occurrence | completed, missed, or excused | evidence." />
+            <label>Rolling window periods<input type="number" min="1" max="366" value={task.rollingPeriods} onChange={(event) => updateTask(index, { ...task, rollingPeriods: event.target.value })} /></label>
+            <label>Maximum occurrences in window<input type="number" min="1" max="366" value={task.rollingMaxOccurrences} onChange={(event) => updateTask(index, { ...task, rollingMaxOccurrences: event.target.value })} /></label>
+            <label>Maximum focused hours in window<input type="number" min="0.1" step="0.1" value={task.rollingMaxHours} onChange={(event) => updateTask(index, { ...task, rollingMaxHours: event.target.value })} /></label>
+          </div></fieldset>}
           {task.kind === "atomic" && draft.scheduleEnabled && <fieldset className="guided-task-schedule"><legend>Hard schedule inputs</legend><div>
             <label>Duration periods<input type="number" min="1" max="520" value={task.durationPeriods} onChange={(event) => updateTask(index, { ...task, durationPeriods: Number(event.target.value) })} /></label>
             <label>Earliest period<input type="number" min="1" max={draft.periods} value={task.earliestPeriod} onChange={(event) => updateTask(index, { ...task, earliestPeriod: Number(event.target.value) })} /></label>
@@ -586,8 +731,13 @@ export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorl
         <div><h3>Decision rule and hard limits</h3><p>Hard limits remove routes before utility ranking. Leave a limit blank when it is genuinely unknown.</p></div>
         <div className="guided-project__limits">
           <label>Decision rule<select value={draft.decisionMode} onChange={(event) => update("decisionMode", event.target.value as ProjectDraft["decisionMode"])}><option value="max_expected_utility">Maximum declared utility</option><option value="minimax_regret">Minimize maximum regret</option><option value="maximin">Maximize worst scenario</option></select></label>
+          {(Object.keys(draft.weights) as Array<keyof ProjectDraft["weights"]>).map((weight) => <label key={weight}>{weight} weight<input type="number" min="0" step="1" value={draft.weights[weight]} onChange={(event) => update("weights", { ...draft.weights, [weight]: Number(event.target.value) })} /></label>)}
+          <label>Cost score reaches zero at<input type="number" min="0.01" step="0.01" value={draft.costScale} onChange={(event) => update("costScale", event.target.value)} /><small>Blank uses twice the currently declared route costs.</small></label>
+          <label>Time score reaches zero at hours<input type="number" min="0.1" step="0.1" value={draft.timeScaleHours} onChange={(event) => update("timeScaleHours", event.target.value)} /><small>Blank uses the current atomic task total.</small></label>
+          <label>Sustainability score reaches zero at annual hours<input type="number" min="0.1" step="0.1" value={draft.recurringTimeScaleHours} onChange={(event) => update("recurringTimeScaleHours", event.target.value)} /></label>
           <label>Maximum total cost<input type="number" min="0" value={draft.maxTotalCost} onChange={(event) => update("maxTotalCost", event.target.value)} /></label>
           <label>Maximum critical-path hours<input type="number" min="0" value={draft.maxCriticalPathHours} onChange={(event) => update("maxCriticalPathHours", event.target.value)} /></label>
+          <label>Maximum annual recurring hours<input type="number" min="0" value={draft.maxAnnualRecurringHours} onChange={(event) => update("maxAnnualRecurringHours", event.target.value)} /></label>
           <label>Maximum route risk / 100<input type="number" min="0" max="100" value={draft.maxRouteRisk} onChange={(event) => update("maxRouteRisk", event.target.value)} /></label>
         </div>
         <section className={`guided-readiness${issues.length ? " guided-readiness--blocked" : ""}`} aria-live="polite">

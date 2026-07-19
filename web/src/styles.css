@@ -424,6 +424,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .guided-tasks > article > .check-row { margin: 0 .9rem .9rem !important; }
 .guided-task-schedule { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; background: var(--paper-light); }
 .guided-task-schedule > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+.guided-recurring-task { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; background: #f3f0e8; }
+.guided-recurring-task > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start; gap: .65rem; }
 .guided-tasks__approval { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .7rem; margin: 0 .9rem .9rem; padding: .8rem; border: 1px solid var(--signal-dark); background: var(--signal-pale); }
 .guided-project__review > div:first-child { padding-bottom: 1rem; border-bottom: 1px solid var(--ink); }
 .guided-project__limits { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .75rem; margin-top: 1rem; }
@@ -633,7 +635,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .topbar { height: auto; min-height: 72px; align-items: flex-start; gap: .8rem; padding-top: .85rem; padding-bottom: .85rem; }
   .topbar__actions { align-items: flex-end; flex-direction: column-reverse; gap: .6rem; }
   .project-results__header, .critical-chain li > div { align-items: flex-start; flex-direction: column; }
-  .project-results__metrics, .project-atlas__list, .selection-ledger, .gate-ledger, .life-architecture__masthead, .life-architecture__conditions, .life-architecture__grid, .life-architecture__review, .route-controls, .guided-project--closed, .guided-project__outcome, .guided-scenarios, .guided-access, .guided-options, .guided-options__scores, .guided-tasks__grid, .guided-tasks__approval, .guided-project__limits, .guided-resource-model__horizon, .guided-resources, .guided-resources article, .guided-task-schedule, .guided-task-schedule > div { grid-template-columns: 1fr; }
+  .project-results__metrics, .project-atlas__list, .selection-ledger, .gate-ledger, .life-architecture__masthead, .life-architecture__conditions, .life-architecture__grid, .life-architecture__review, .route-controls, .guided-project--closed, .guided-project__outcome, .guided-scenarios, .guided-access, .guided-options, .guided-options__scores, .guided-tasks__grid, .guided-tasks__approval, .guided-project__limits, .guided-resource-model__horizon, .guided-resources, .guided-resources article, .guided-task-schedule, .guided-task-schedule > div, .guided-recurring-task, .guided-recurring-task > div { grid-template-columns: 1fr; }
   .guided-project > header, .guided-project__section-heading { align-items: flex-start; flex-direction: column; }
   .guided-project__steps { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .guided-project__steps button:nth-child(2) { border-right: 0; }

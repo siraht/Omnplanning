@@ -55,8 +55,20 @@ describe("guided project authoring", () => {
       fireEvent.change(deliverables[index], { target: { value: `Accepted artifact ${index + 1}` } });
       fireEvent.change(evidence[index], { target: { value: `Reviewer acceptance record ${index + 1}` } });
     }
+    fireEvent.change(screen.getByLabelText("Planning periods"), { target: { value: "52" } });
+    fireEvent.change(screen.getAllByLabelText("Execution pattern")[0], { target: { value: "recurring" } });
+    fireEvent.change(screen.getByLabelText("Occurrences per year"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Ends in year"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Lifecycle state"), { target: { value: "piloting" } });
+    fireEvent.change(screen.getByLabelText("Lifecycle rationale"), { target: { value: "Run a reversible quarterly pilot." } });
+    fireEvent.change(screen.getByLabelText("Evidence reviewed for continuation"), { target: { value: "Quarterly outcome review" } });
+    fireEvent.change(screen.getByLabelText("Continue when"), { target: { value: "The practice produces useful evidence" } });
+    fireEvent.change(screen.getByLabelText("Pause when"), { target: { value: "Protected delivery capacity is threatened" } });
+    fireEvent.change(screen.getByLabelText("Stop when"), { target: { value: "Two reviews show no useful effect" } });
+    fireEvent.change(screen.getAllByLabelText(/^Alternative prerequisite groups/)[9], { target: { value: "task-01, task-02" } });
 
     fireEvent.click(screen.getByRole("button", { name: "4 · Review" }));
+    fireEvent.change(screen.getByLabelText("cost weight"), { target: { value: "20" } });
     expect(screen.getByRole("heading", { name: "Ready to enumerate routes" })).toBeInTheDocument();
     const analyze = screen.getByRole("button", { name: /Build and analyze project/ });
     expect(analyze).toBeEnabled();
@@ -72,9 +84,11 @@ describe("guided project authoring", () => {
         successCriteria: ["Client accepts production", "All launch checks pass"],
         decisions: [{ question: "How should content be delivered?" }],
         executionModel: {
-          periods: 12,
+          periods: 52,
+          periodsPerYear: 52,
           resources: [{ id: "operator", capacityPerPeriod: 1 }]
         },
+        decisionRule: { weights: { cost: 20 } },
         minimumAtomicTasks: 10
       }]
     });
@@ -86,5 +100,14 @@ describe("guided project authoring", () => {
       schedule: { resourceRequirements: { operator: 1 }, durationPeriods: 1 },
       completionEvidence: ["Reviewer acceptance record 1"]
     });
+    expect((corpus.projects[0].tasks as Array<Record<string, any>>)[0]).toMatchObject({
+      executionPattern: "recurring",
+      cadence: {
+        occurrencesPerYear: 4,
+        lifecycle: { status: "piloting", rationale: "Run a reversible quarterly pilot." },
+        continuationRule: { reviewEveryOccurrences: 1 }
+      }
+    });
+    expect((corpus.projects[0].tasks as Array<Record<string, any>>)[9]).toMatchObject({ dependencyGroups: [["task-01", "task-02"]] });
   });
 });
