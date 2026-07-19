@@ -5,16 +5,51 @@ const identifier = z.string().trim().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]*$
 const nonEmpty = z.string().trim().min(1);
 const factList = z.array(identifier).default([]);
 
+const numericConditionSchema = z.object({
+  variable: identifier,
+  operator: z.enum(["gte", "lte", "eq"]),
+  value: z.number().finite()
+});
+
+const numericEffectSchema = z.object({
+  variable: identifier,
+  operation: z.enum(["set", "increase", "decrease"]),
+  value: z.number().finite()
+});
+
+const conditionalEffectSchema = z.object({
+  id: identifier,
+  whenFacts: factList,
+  whenNumeric: z.array(numericConditionSchema).max(50).default([]),
+  addEffects: factList,
+  deleteEffects: factList,
+  numericEffects: z.array(numericEffectSchema).max(50).default([])
+}).superRefine((effect, context) => {
+  const overlap = effect.addEffects.filter((fact) => effect.deleteEffects.includes(fact));
+  if (overlap.length) context.addIssue({ code: "custom", message: `conditional effect cannot add and delete the same facts: ${overlap.join(", ")}` });
+  const variables = effect.numericEffects.map((item) => item.variable);
+  if (new Set(variables).size !== variables.length) context.addIssue({ code: "custom", path: ["numericEffects"], message: "one conditional branch may update each numeric variable at most once" });
+});
+
 const actionSchema = z.object({
   id: identifier.describe("Stable action identifier."),
   label: nonEmpty.describe("Human-readable action."),
   preconditions: factList.describe("Facts required immediately before the action."),
   addEffects: factList.describe("Facts made true by the action."),
   deleteEffects: factList.describe("Facts made false by the action."),
-  cost: z.number().nonnegative().default(1).describe("Declared deterministic search cost; not a probability.")
+  numericPreconditions: z.array(numericConditionSchema).max(50).default([]).describe("Numeric conditions supported by forward HTN execution."),
+  numericEffects: z.array(numericEffectSchema).max(50).default([]).describe("Deterministic numeric changes supported by forward HTN execution."),
+  conditionalEffects: z.array(conditionalEffectSchema).max(50).default([]).describe("Effects whose conditions are evaluated against the pre-action HTN state."),
+  cost: z.number().nonnegative().default(1).describe("Declared deterministic search cost; not a probability."),
+  duration: z.number().nonnegative().optional().describe("Declared sequential duration retained by HTN output; no scheduling guarantee."),
+  resourceRequirements: z.record(identifier, z.number().positive()).default({}).describe("Declared resource units retained for accounting; HTN does not prove calendar feasibility.")
 }).superRefine((action, context) => {
   const overlap = action.addEffects.filter((fact) => action.deleteEffects.includes(fact));
   if (overlap.length) context.addIssue({ code: "custom", message: `action cannot add and delete the same facts: ${overlap.join(", ")}` });
+  const variables = action.numericEffects.map((effect) => effect.variable);
+  if (new Set(variables).size !== variables.length) context.addIssue({ code: "custom", path: ["numericEffects"], message: "an action may update each numeric variable at most once outside conditional branches" });
+  const conditionalIds = action.conditionalEffects.map((effect) => effect.id);
+  if (new Set(conditionalIds).size !== conditionalIds.length) context.addIssue({ code: "custom", path: ["conditionalEffects"], message: "conditional-effect ids must be unique within an action" });
 });
 
 const goalRegressionSchema = z.object({
@@ -24,6 +59,9 @@ const goalRegressionSchema = z.object({
   algorithm: z.enum(["a_star", "beam"]).default("a_star"),
   beamWidth: z.number().int().min(1).max(1_000).default(20),
   maxExpandedStates: z.number().int().min(1).max(100_000).default(10_000)
+}).superRefine((input, context) => {
+  const richer = input.actions.filter((action) => action.numericPreconditions.length || action.numericEffects.length || action.conditionalEffects.length);
+  if (richer.length) context.addIssue({ code: "custom", path: ["actions"], message: `Boolean goal regression cannot soundly regress numeric or conditional effects; use HTN forward execution for: ${richer.map((action) => action.id).join(", ")}` });
 });
 
 const htnTaskSchema = z.object({
@@ -51,11 +89,37 @@ const htnMethodSchema = z.object({
 
 const htnSchema = z.object({
   initialFacts: factList,
+  initialNumericState: z.record(identifier, z.number().finite()).default({}),
+  durationUnit: nonEmpty.default("period"),
+  numericBounds: z.array(z.object({
+    variable: identifier,
+    minimum: z.number().finite().optional(),
+    maximum: z.number().finite().optional()
+  }).superRefine((bound, context) => {
+    if (bound.minimum === undefined && bound.maximum === undefined) context.addIssue({ code: "custom", message: "numeric bounds require a minimum, maximum, or both" });
+    if (bound.minimum !== undefined && bound.maximum !== undefined && bound.minimum > bound.maximum) context.addIssue({ code: "custom", message: "numeric minimum cannot exceed maximum" });
+  })).max(200).default([]),
   rootTasks: z.array(identifier).min(1),
   tasks: z.array(htnTaskSchema).min(1).max(1_000),
   methods: z.array(htnMethodSchema).max(2_000),
   actions: z.array(actionSchema).min(1).max(1_000),
   maxExpandedTasks: z.number().int().min(1).max(100_000).default(10_000)
+}).superRefine((input, context) => {
+  const variables = new Set(Object.keys(input.initialNumericState));
+  const referenced = input.actions.flatMap((action) => [
+    ...action.numericPreconditions.map((condition) => condition.variable),
+    ...action.numericEffects.map((effect) => effect.variable),
+    ...action.conditionalEffects.flatMap((effect) => [...effect.whenNumeric.map((condition) => condition.variable), ...effect.numericEffects.map((numeric) => numeric.variable)])
+  ]);
+  const unknown = [...new Set(referenced.filter((variable) => !variables.has(variable)))].sort();
+  if (unknown.length) context.addIssue({ code: "custom", path: ["initialNumericState"], message: `every numeric variable must have an explicit initial value: ${unknown.join(", ")}` });
+  const boundVariables = input.numericBounds.map((bound) => bound.variable);
+  if (new Set(boundVariables).size !== boundVariables.length) context.addIssue({ code: "custom", path: ["numericBounds"], message: "numeric bounds must name unique variables" });
+  for (const bound of input.numericBounds) {
+    if (!variables.has(bound.variable)) context.addIssue({ code: "custom", path: ["numericBounds"], message: `numeric bound refers to unknown variable ${bound.variable}` });
+    const initial = input.initialNumericState[bound.variable];
+    if (initial !== undefined && ((bound.minimum !== undefined && initial < bound.minimum) || (bound.maximum !== undefined && initial > bound.maximum))) context.addIssue({ code: "custom", path: ["initialNumericState", bound.variable], message: `initial value violates the declared bound for ${bound.variable}` });
+  }
 });
 
 const andOrNodeSchema = z.object({
@@ -215,6 +279,25 @@ function subset(required: Iterable<string>, available: Set<string>) {
   return [...required].every((fact) => available.has(fact));
 }
 
+function numericConditionHolds(condition: z.infer<typeof numericConditionSchema>, state: Record<string, number>): boolean {
+  const current = state[condition.variable];
+  if (current === undefined) return false;
+  if (condition.operator === "gte") return current >= condition.value;
+  if (condition.operator === "lte") return current <= condition.value;
+  return Math.abs(current - condition.value) <= 1e-9;
+}
+
+function numericConditionLabel(condition: z.infer<typeof numericConditionSchema>): string {
+  const operator = condition.operator === "gte" ? ">=" : condition.operator === "lte" ? "<=" : "=";
+  return `${condition.variable} ${operator} ${condition.value}`;
+}
+
+function applyNumericEffect(current: number, effect: z.infer<typeof numericEffectSchema>): number {
+  if (effect.operation === "set") return effect.value;
+  if (effect.operation === "increase") return current + effect.value;
+  return current - effect.value;
+}
+
 function sortedKey(values: Iterable<string>) {
   return [...new Set(values)].sort().join("|");
 }
@@ -305,10 +388,25 @@ function decomposeHtn(input: z.infer<typeof htnSchema>): MethodResult {
   for (const task of input.tasks) {
     if (task.actionId && !actionById.has(task.actionId)) throw new Error(`HTN task ${task.id} refers to unknown action ${task.actionId}`);
   }
-  type HtnState = { facts: Set<string>; selectedMethods: string[]; primitiveTasks: string[] };
+  type HtnState = {
+    facts: Set<string>;
+    numeric: Record<string, number>;
+    selectedMethods: string[];
+    primitiveTasks: string[];
+    actionIds: string[];
+    triggeredConditionalEffects: Array<{ taskId: string; actionId: string; effectId: string }>;
+  };
   type HtnFailure = { kind: "budget" | "infeasible"; message: string };
   type HtnExpansion = { state?: HtnState; failure?: HtnFailure };
-  let state: HtnState = { facts: new Set(input.initialFacts), selectedMethods: [], primitiveTasks: [] };
+  let state: HtnState = {
+    facts: new Set(input.initialFacts),
+    numeric: { ...input.initialNumericState },
+    selectedMethods: [],
+    primitiveTasks: [],
+    actionIds: [],
+    triggeredConditionalEffects: []
+  };
+  const numericBounds = new Map(input.numericBounds.map((bound) => [bound.variable, bound]));
   let expanded = 0;
   let backtrackedBranches = 0;
   const rejectedMethods: Array<{ methodId: string; reason: string }> = [];
@@ -321,17 +419,54 @@ function decomposeHtn(input: z.infer<typeof htnSchema>): MethodResult {
       const action = actionById.get(task.actionId!)!;
       const missing = action.preconditions.filter((fact) => !current.facts.has(fact));
       if (missing.length) return { failure: { kind: "infeasible", message: `primitive task ${taskId} has unsupported preconditions: ${missing.join(", ")}` } };
+      const failedNumeric = action.numericPreconditions.filter((condition) => !numericConditionHolds(condition, current.numeric));
+      if (failedNumeric.length) return { failure: { kind: "infeasible", message: `primitive task ${taskId} has unsupported numeric preconditions: ${failedNumeric.map(numericConditionLabel).join(", ")}` } };
+      const triggered = action.conditionalEffects.filter((effect) => subset(effect.whenFacts, current.facts) && effect.whenNumeric.every((condition) => numericConditionHolds(condition, current.numeric)));
+      const addEffects = [...action.addEffects, ...triggered.flatMap((effect) => effect.addEffects)];
+      const deleteEffects = [...action.deleteEffects, ...triggered.flatMap((effect) => effect.deleteEffects)];
+      const factConflicts = [...new Set(addEffects.filter((fact) => deleteEffects.includes(fact)))].sort();
+      if (factConflicts.length) return { failure: { kind: "infeasible", message: `primitive task ${taskId} triggers conflicting fact effects: ${factConflicts.join(", ")}` } };
+      const numericEffects = [...action.numericEffects, ...triggered.flatMap((effect) => effect.numericEffects)];
+      const numericTargets = numericEffects.map((effect) => effect.variable);
+      const conflictingNumericTargets = [...new Set(numericTargets.filter((variable, index) => numericTargets.indexOf(variable) !== index))].sort();
+      if (conflictingNumericTargets.length) return { failure: { kind: "infeasible", message: `primitive task ${taskId} triggers multiple numeric effects for: ${conflictingNumericTargets.join(", ")}` } };
       const nextFacts = new Set(current.facts);
-      for (const fact of action.deleteEffects) nextFacts.delete(fact);
-      for (const fact of action.addEffects) nextFacts.add(fact);
-      return { state: { ...current, facts: nextFacts, primitiveTasks: [...current.primitiveTasks, taskId] } };
+      for (const fact of deleteEffects) nextFacts.delete(fact);
+      for (const fact of addEffects) nextFacts.add(fact);
+      const nextNumeric = { ...current.numeric };
+      for (const effect of numericEffects) nextNumeric[effect.variable] = applyNumericEffect(nextNumeric[effect.variable], effect);
+      const violatedBounds = Object.entries(nextNumeric).flatMap(([variable, value]) => {
+        const bound = numericBounds.get(variable);
+        if (!bound || (bound.minimum === undefined || value >= bound.minimum) && (bound.maximum === undefined || value <= bound.maximum)) return [];
+        return [`${variable}=${value} outside ${bound.minimum ?? "-∞"}..${bound.maximum ?? "+∞"}`];
+      });
+      if (violatedBounds.length) return { failure: { kind: "infeasible", message: `primitive task ${taskId} violates numeric bounds: ${violatedBounds.join(", ")}` } };
+      return { state: {
+        ...current,
+        facts: nextFacts,
+        numeric: nextNumeric,
+        primitiveTasks: [...current.primitiveTasks, taskId],
+        actionIds: [...current.actionIds, action.id],
+        triggeredConditionalEffects: [
+          ...current.triggeredConditionalEffects,
+          ...triggered.map((effect) => ({ taskId, actionId: action.id, effectId: effect.id }))
+        ]
+      } };
     }
     const methods = input.methods
       .filter((method) => method.taskId === taskId && subset(method.preconditions, current.facts))
       .sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
     if (!methods.length) return { failure: { kind: "infeasible", message: `compound task ${taskId} has no method whose preconditions hold` } };
     for (const method of methods) {
-      let branch: HtnState = { ...current, facts: new Set(current.facts), selectedMethods: [...current.selectedMethods, method.id], primitiveTasks: [...current.primitiveTasks] };
+      let branch: HtnState = {
+        ...current,
+        facts: new Set(current.facts),
+        numeric: { ...current.numeric },
+        selectedMethods: [...current.selectedMethods, method.id],
+        primitiveTasks: [...current.primitiveTasks],
+        actionIds: [...current.actionIds],
+        triggeredConditionalEffects: [...current.triggeredConditionalEffects]
+      };
       let failure: HtnFailure | undefined;
       for (const subtask of method.orderedSubtasks) {
         const result = expand(subtask, branch, [...stack, taskId]);
@@ -345,6 +480,22 @@ function decomposeHtn(input: z.infer<typeof htnSchema>): MethodResult {
     }
     return { failure: { kind: "infeasible", message: `compound task ${taskId} exhausted ${methods.length} applicable method branch(es): ${methods.map((method) => method.id).join(", ")}` } };
   };
+  const actionAccounting = (current: HtnState) => {
+    const executed = current.actionIds.map((id) => actionById.get(id)!);
+    const missingDurationActionIds = executed.filter((action) => action.duration === undefined).map((action) => action.id);
+    const durationComplete = missingDurationActionIds.length === 0;
+    const resourceUnitPeriods = durationComplete ? executed.reduce<Record<string, number>>((totals, action) => {
+      for (const [resourceId, units] of Object.entries(action.resourceRequirements)) totals[resourceId] = (totals[resourceId] ?? 0) + units * action.duration!;
+      return totals;
+    }, {}) : null;
+    return {
+      totalDeclaredCost: executed.reduce((sum, action) => sum + action.cost, 0),
+      sequentialDuration: durationComplete ? executed.reduce((sum, action) => sum + action.duration!, 0) : null,
+      durationUnit: input.durationUnit,
+      resourceUnitPeriods,
+      missingDurationActionIds
+    };
+  };
   for (const root of input.rootTasks) {
     const result = expand(root, state, []);
     if (result.failure) {
@@ -355,7 +506,16 @@ function decomposeHtn(input: z.infer<typeof htnSchema>): MethodResult {
         semantics: "deterministic priority-ordered HTN search with state rollback and explicit method preconditions",
         additions: state.primitiveTasks.map((taskId) => `Expanded primitive task: ${taskId}`),
         diagnostics: [result.failure.message, `Backtracked across ${backtrackedBranches} failed method branch(es).`],
-        output: { selectedMethodIds: state.selectedMethods, primitiveTaskIds: state.primitiveTasks, expandedTasks: expanded, rejectedMethods }
+        output: {
+          selectedMethodIds: state.selectedMethods,
+          primitiveTaskIds: state.primitiveTasks,
+          finalFacts: [...state.facts].sort(),
+          finalNumericState: state.numeric,
+          triggeredConditionalEffects: state.triggeredConditionalEffects,
+          actionAccounting: actionAccounting(state),
+          expandedTasks: expanded,
+          rejectedMethods
+        }
       };
     }
     state = result.state!;
@@ -364,10 +524,19 @@ function decomposeHtn(input: z.infer<typeof htnSchema>): MethodResult {
     method: "htn_decomposition",
     status: "completed",
     guarantee: "exact",
-    semantics: "first feasible declared decomposition under priority and ID order; failed branches roll back state, and priorities are choices, not probabilities",
+    semantics: "first feasible declared decomposition under priority and ID order with Boolean/numeric state, pre-state conditional effects, invariant checks, and branch rollback; priorities and costs are not probabilities",
     additions: state.primitiveTasks.map((taskId) => `Expanded primitive task: ${taskId}`),
     diagnostics: [`Expanded ${expanded} attempted tasks through ${state.selectedMethods.length} selected methods.`, `Backtracked across ${backtrackedBranches} failed method branch(es).`],
-    output: { selectedMethodIds: state.selectedMethods, primitiveTaskIds: state.primitiveTasks, finalFacts: [...state.facts].sort(), expandedTasks: expanded, rejectedMethods }
+    output: {
+      selectedMethodIds: state.selectedMethods,
+      primitiveTaskIds: state.primitiveTasks,
+      finalFacts: [...state.facts].sort(),
+      finalNumericState: state.numeric,
+      triggeredConditionalEffects: state.triggeredConditionalEffects,
+      actionAccounting: actionAccounting(state),
+      expandedTasks: expanded,
+      rejectedMethods
+    }
   };
 }
 

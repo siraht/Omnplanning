@@ -134,6 +134,80 @@ describe("planning method engine", () => {
     expect(result.results[0].diagnostics.join(" ")).toContain("Backtracked across 1 failed method branch");
   });
 
+  it("executes numeric state, conditional effects, invariants, duration, and resource accounting in HTN order", () => {
+    const result = analyzePlanningMethods(request("htn_decomposition", {
+      htn: {
+        initialFacts: ["authorized"],
+        initialNumericState: { energy: 0, budget: 5 },
+        numericBounds: [{ variable: "energy", minimum: 0, maximum: 5 }, { variable: "budget", minimum: 0 }],
+        durationUnit: "hour",
+        rootTasks: ["operate"],
+        tasks: [
+          { id: "operate", label: "Operate", kind: "compound" },
+          { id: "prepare-task", label: "Prepare", kind: "primitive", actionId: "prepare" },
+          { id: "execute-task", label: "Execute", kind: "primitive", actionId: "execute" }
+        ],
+        methods: [{ id: "authorized-operation", taskId: "operate", label: "Authorized operation", preconditions: ["authorized"], orderedSubtasks: ["prepare-task", "execute-task"], priority: 0 }],
+        actions: [
+          {
+            id: "prepare", label: "Prepare", preconditions: ["authorized"], addEffects: [], deleteEffects: [], cost: 1,
+            numericEffects: [{ variable: "energy", operation: "increase", value: 3 }],
+            conditionalEffects: [{
+              id: "authorized-clearance", whenFacts: ["authorized"], whenNumeric: [{ variable: "budget", operator: "gte", value: 2 }],
+              addEffects: ["clearance"], deleteEffects: [], numericEffects: [{ variable: "budget", operation: "decrease", value: 2 }]
+            }],
+            duration: 1, resourceRequirements: { operator: 0.5 }
+          },
+          {
+            id: "execute", label: "Execute", preconditions: ["clearance"], addEffects: ["done"], deleteEffects: [], cost: 2,
+            numericPreconditions: [{ variable: "energy", operator: "gte", value: 3 }, { variable: "budget", operator: "gte", value: 3 }],
+            numericEffects: [{ variable: "energy", operation: "decrease", value: 3 }],
+            duration: 2, resourceRequirements: { operator: 1 }
+          }
+        ],
+        maxExpandedTasks: 20
+      }
+    }));
+
+    expect(result.results[0]).toMatchObject({
+      status: "completed",
+      guarantee: "exact",
+      output: {
+        finalFacts: ["authorized", "clearance", "done"],
+        finalNumericState: { energy: 0, budget: 3 },
+        triggeredConditionalEffects: [{ taskId: "prepare-task", actionId: "prepare", effectId: "authorized-clearance" }],
+        actionAccounting: {
+          totalDeclaredCost: 3,
+          sequentialDuration: 3,
+          durationUnit: "hour",
+          resourceUnitPeriods: { operator: 2.5 },
+          missingDurationActionIds: []
+        }
+      }
+    });
+  });
+
+  it("fails HTN branches on numeric preconditions or invariant violations and refuses unsound regression", () => {
+    const bounded = analyzePlanningMethods(request("htn_decomposition", {
+      htn: {
+        initialFacts: [], initialNumericState: { energy: 1 }, numericBounds: [{ variable: "energy", minimum: 0, maximum: 5 }],
+        rootTasks: ["overcharge-task"],
+        tasks: [{ id: "overcharge-task", label: "Overcharge", kind: "primitive", actionId: "overcharge" }],
+        methods: [],
+        actions: [{ id: "overcharge", label: "Overcharge", preconditions: [], addEffects: [], deleteEffects: [], numericEffects: [{ variable: "energy", operation: "increase", value: 10 }] }],
+        maxExpandedTasks: 10
+      }
+    }));
+    expect(bounded.results[0]).toMatchObject({ status: "infeasible", diagnostics: expect.arrayContaining([expect.stringContaining("violates numeric bounds")]) });
+
+    expect(() => analyzePlanningMethods(request("goal_regression", {
+      goalRegression: {
+        initialFacts: [], goalFacts: ["done"],
+        actions: [{ id: "finish", label: "Finish", preconditions: [], addEffects: ["done"], deleteEffects: [], numericEffects: [{ variable: "energy", operation: "decrease", value: 1 }] }]
+      }
+    }))).toThrow(/cannot soundly regress numeric or conditional effects/);
+  });
+
   it("selects the least-cost feasible OR branch while preserving every AND requirement", () => {
     const result = analyzePlanningMethods(request("and_or", {
       andOr: {
