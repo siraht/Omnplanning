@@ -39,7 +39,25 @@ const item = (id, label, profile) => ({ id, label, profile });
 const decision = (id, question, options) => ({ id, question, options });
 
 function cadence(occurrencesPerYear, horizonYears, reviewEvidence, startsInYear = 1) {
-  return { occurrencesPerYear, startsInYear, endsInYear: horizonYears, reviewEvidence: [reviewEvidence] };
+  return {
+    occurrencesPerYear,
+    startsInYear,
+    endsInYear: horizonYears,
+    reviewEvidence: [reviewEvidence],
+    lifecycle: {
+      status: "proposed",
+      asOfYear: startsInYear,
+      rationale: "Illustrative recurring work remains proposed until the responsible person explicitly approves the practice."
+    },
+    seasonalWindows: [],
+    missedCycles: [],
+    continuationRule: {
+      reviewEveryOccurrences: Math.max(1, Math.min(occurrencesPerYear, 12)),
+      continueWhen: ["Current evidence shows that the practice advances its declared condition without violating a protected floor"],
+      pauseWhen: ["Capacity, consent, health, or another protected condition requires the load to stop temporarily"],
+      stopWhen: ["Two consecutive reviews show harm, no useful effect, or a materially better replacement"]
+    }
+  };
 }
 
 function atomic(id, parentId, label, workstream, hours, extra = {}) {
@@ -148,7 +166,8 @@ function makeProject(spec) {
       rationale: `${label} is treated as a learnable behavior pattern that supports this goal, not a fixed personality claim.`,
       behavioralEvidence: [`A dated action demonstrates ${label}`, `A difficult tradeoff was handled consistently with ${label}`],
       contradictionSignals: [`Repeated actions contradict ${label} without repair or re-evaluation`],
-      practiceTaskIds: [taskId]
+      practiceTaskIds: [taskId],
+      choiceEvidence: "Illustrative candidate only; a real person must explicitly choose or reject this practice during authoring."
     };
   });
 
@@ -255,10 +274,52 @@ function makeProject(spec) {
     lifeGoalProfile: {
       horizonYears: spec.horizon,
       values: spec.values,
+      antiGoals: ["Sacrifice protected health, consent, relationships, integrity, or present-life viability to pursue the nominal goal", "Treat an illustrative trait, route, score, or practice as a fixed identity or obligation"],
       desiredConditions,
       protectedConditions,
       identityTraits,
       supportingConditions,
+      affectedPeople: [{
+        id: "affected-people",
+        nameOrRole: "People materially affected by the chosen route",
+        affectedAreas: ["Time, care, money, place, household, or relationship obligations"],
+        consentStatus: "not_requested",
+        consentEvidence: [],
+        obligationTaskIds: [],
+        reviewTrigger: "A selected route begins to assign, change, or depend on another person's labor, time, identity, money, location, or risk"
+      }],
+      lifeSeasons: [
+        {
+          id: "pilot-season",
+          label: "Reversible pilot and evidence building",
+          startsInYear: 1,
+          endsInYear: 1,
+          conditions: ["Prioritize reversible tests, baseline evidence, consent, and protected capacity before lock-in"],
+          resourceCapacityMultipliers: {},
+          cadenceOverrides: [],
+          transitionTriggers: ["The first annual review accepts, revises, pauses, or exits the direction"]
+        },
+        {
+          id: "adaptive-operation",
+          label: "Adaptive operation and compounding",
+          startsInYear: 2,
+          endsInYear: Math.max(2, spec.horizon - 1),
+          conditions: ["Operate selected practices while preserving annual zero-base review and reversible alternatives"],
+          resourceCapacityMultipliers: {},
+          cadenceOverrides: [],
+          transitionTriggers: ["A major role, health, relationship, location, income, care, or opportunity condition changes"]
+        },
+        {
+          id: "horizon-transition",
+          label: "Continuation, succession, maintenance, or exit",
+          startsInYear: spec.horizon,
+          endsInYear: spec.horizon,
+          conditions: ["The original horizon is ending and the direction requires an explicit new decision rather than automatic continuation"],
+          resourceCapacityMultipliers: {},
+          cadenceOverrides: [],
+          transitionTriggers: ["The horizon review approves a successor direction, maintenance posture, or exit"]
+        }
+      ],
       persistentTensions,
       reviewSystem: {
         monthlyTaskIds: ["monthly-steering"],
