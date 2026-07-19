@@ -18,6 +18,19 @@ const allowedTransitions: Record<TaskTransition["status"], TaskTransition["statu
   cancelled: []
 };
 
+/** Returns unfinished task prerequisites from the authoritative plan graph. */
+export function taskPrerequisiteBlockers(world: PlanningWorld, taskId: string): Array<{ taskId: string; label: string; status: string }> {
+  const sequencingTypes = new Set(["requires", "enables", "sequence"]);
+  const predecessorIds = world.graph.edges
+    .filter((edge) => edge.toNodeId === taskId && sequencingTypes.has(edge.type))
+    .map((edge) => edge.fromNodeId);
+  return [...new Set(predecessorIds)].flatMap((predecessorId) => {
+    const predecessor = world.tasks.find((task) => task.id === predecessorId);
+    if (!predecessor || predecessor.type !== "task" || predecessor.execution?.status === "completed") return [];
+    return [{ taskId: predecessor.id, label: predecessor.label, status: predecessor.execution?.status ?? "queued" }];
+  }).sort((left, right) => left.label.localeCompare(right.label) || left.taskId.localeCompare(right.taskId));
+}
+
 export function transitionTask(world: PlanningWorld, taskId: string, rawTransition: unknown): PlanningWorld {
   const transition = taskTransitionSchema.parse(rawTransition);
   const task = world.tasks.find((item) => item.id === taskId);
@@ -25,6 +38,10 @@ export function transitionTask(world: PlanningWorld, taskId: string, rawTransiti
   const currentStatus = task.execution?.status ?? "queued";
   if (!allowedTransitions[currentStatus].includes(transition.status)) {
     throw new Error(`task cannot transition from ${currentStatus} to ${transition.status}`);
+  }
+  if (transition.status === "in_progress") {
+    const blockers = taskPrerequisiteBlockers(world, taskId);
+    if (blockers.length) throw new Error(`task prerequisites are incomplete: ${blockers.map((blocker) => `${blocker.label} (${blocker.status})`).join(", ")}`);
   }
   const acceptedEvidenceIds = new Set(
     world.evidence.filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change").map((item) => item.id)

@@ -122,4 +122,29 @@ describe("task execution transitions", () => {
       ]
     });
   });
+
+  it("refuses to start downstream work until every graph prerequisite is complete", () => {
+    const world = buildSampleWorld();
+    const predecessor = world.tasks[0];
+    const dependent = { ...predecessor, id: "dependent-task", label: "Publish the accepted result", execution: { ...predecessor.execution!, status: "queued" as const, rationale: "Waiting for prerequisite evidence.", completionEvidenceIds: [] } };
+    const withDependency = {
+      ...world,
+      tasks: [...world.tasks, dependent],
+      graph: {
+        ...world.graph,
+        nodes: [...world.graph.nodes, dependent],
+        edges: [...world.graph.edges, {
+          id: "dependency-edge", fromNodeId: predecessor.id, toNodeId: dependent.id,
+          type: "enables" as const, mechanismAssumptions: ["Declared test dependency"]
+        }]
+      }
+    };
+    expect(() => transitionTask(withDependency, dependent.id, { status: "in_progress", rationale: "Starting early." })).toThrow(/task prerequisites are incomplete/);
+    const completedPredecessor = {
+      ...withDependency,
+      tasks: withDependency.tasks.map((task) => task.id === predecessor.id ? { ...task, execution: { ...task.execution!, status: "completed" as const, completionEvidenceIds: ["prior-proof"] } } : task),
+      graph: { ...withDependency.graph, nodes: withDependency.graph.nodes.map((task) => task.id === predecessor.id ? { ...task, execution: { ...task.execution!, status: "completed" as const, completionEvidenceIds: ["prior-proof"] } } : task) }
+    };
+    expect(transitionTask(completedPredecessor, dependent.id, { status: "in_progress", rationale: "Prerequisite is complete." }).tasks.find((task) => task.id === dependent.id)?.execution?.status).toBe("in_progress");
+  });
 });
