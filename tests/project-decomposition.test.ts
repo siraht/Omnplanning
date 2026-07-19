@@ -206,7 +206,21 @@ describe("deep project decomposition", () => {
     const recurring = (taskId: string, occurrencesPerYear: number, traitIds: string[] = [], supportingIds: string[] = []) => {
       Object.assign(byId.get(taskId), {
         executionPattern: "recurring",
-        cadence: { occurrencesPerYear, startsInYear: 1, endsInYear: 10, reviewEvidence: [`Review ${taskId} usefulness`] },
+        cadence: {
+          occurrencesPerYear,
+          startsInYear: 1,
+          endsInYear: 10,
+          reviewEvidence: [`Review ${taskId} usefulness`],
+          lifecycle: { status: "active", asOfYear: 1, rationale: "Explicitly chosen for the current direction." },
+          seasonalWindows: [],
+          missedCycles: [],
+          continuationRule: {
+            reviewEveryOccurrences: occurrencesPerYear,
+            continueWhen: ["Evidence shows the practice still advances its condition"],
+            pauseWhen: ["A protected condition needs the capacity"],
+            stopWhen: ["Evidence shows persistent harm or no useful effect"]
+          }
+        },
         identityTraitIds: traitIds,
         supportingConditionIds: supportingIds
       });
@@ -219,9 +233,11 @@ describe("deep project decomposition", () => {
     Object.assign(byId.get("document"), { lifeConditionIds: ["condition-a"] });
     Object.assign(byId.get("approve"), { lifeConditionIds: ["condition-b"] });
     Object.assign(byId.get("move-test"), { lifeConditionIds: ["condition-c"] });
+    Object.assign(byId.get("measure"), { affectedPersonIds: ["partner"] });
     fixture.lifeGoalProfile = {
       horizonYears: 10,
       values: ["care", "agency", "stewardship"],
+      antiGoals: ["Pursue growth by externalizing an unwanted obligation onto another person"],
       desiredConditions: [
         { id: "condition-a", label: "Stable daily life", domain: "wellbeing", currentEvidence: ["Baseline recorded"], desiredEvidence: ["Stable quarterly review"], targetYear: 2 },
         { id: "condition-b", label: "Trusted relationships", domain: "relationships", currentEvidence: ["Relationship inventory"], desiredEvidence: ["Mutual support receipts"], targetYear: 5 },
@@ -232,9 +248,9 @@ describe("deep project decomposition", () => {
         { id: "protect-integrity", label: "Protect integrity", failureSignal: "Commitments and actions diverge", responseTaskIds: ["approve"] }
       ],
       identityTraits: [
-        { id: "consistent", label: "Consistent", rationale: "Compounding requires repetition", behavioralEvidence: ["Monthly practice completed", "Misses repaired"], contradictionSignals: ["Repeated avoidance"], practiceTaskIds: ["measure"] },
-        { id: "discerning", label: "Discerning", rationale: "Tradeoffs require judgment", behavioralEvidence: ["Quarterly tradeoff reviewed", "A low-value commitment declined"], contradictionSignals: ["Default yes"], practiceTaskIds: ["load-check"] },
-        { id: "adaptive", label: "Adaptive", rationale: "Life conditions change", behavioralEvidence: ["Annual plan revised", "Invalid assumptions retired"], contradictionSignals: ["Stale plan defended"], practiceTaskIds: ["verify-access"] }
+        { id: "consistent", label: "Consistent", rationale: "Compounding requires repetition", behavioralEvidence: ["Monthly practice completed", "Misses repaired"], contradictionSignals: ["Repeated avoidance"], practiceTaskIds: ["measure"], choiceEvidence: "The owner selected a small repeatable practice after review." },
+        { id: "discerning", label: "Discerning", rationale: "Tradeoffs require judgment", behavioralEvidence: ["Quarterly tradeoff reviewed", "A low-value commitment declined"], contradictionSignals: ["Default yes"], practiceTaskIds: ["load-check"], choiceEvidence: "The owner selected a quarterly tradeoff practice." },
+        { id: "adaptive", label: "Adaptive", rationale: "Life conditions change", behavioralEvidence: ["Annual plan revised", "Invalid assumptions retired"], contradictionSignals: ["Stale plan defended"], practiceTaskIds: ["verify-access"], choiceEvidence: "The owner selected an annual zero-base review." }
       ],
       supportingConditions: [
         { id: "support-a", label: "Protected reflection time", kind: "environmental", status: "established", indicators: ["Calendar block retained"], acquisitionTaskIds: [], maintenanceTaskIds: ["measure"] },
@@ -243,6 +259,25 @@ describe("deep project decomposition", () => {
         { id: "support-d", label: "Usable life environment", kind: "environmental", status: "unknown", indicators: ["Environment audit"], acquisitionTaskIds: ["prototype"], maintenanceTaskIds: ["measure"] },
         { id: "support-e", label: "Decision skill", kind: "skill", status: "established", indicators: ["Tradeoffs recorded"], acquisitionTaskIds: [], maintenanceTaskIds: ["load-check"] }
       ],
+      affectedPeople: [{
+        id: "partner",
+        nameOrRole: "Life partner",
+        affectedAreas: ["Shared calendar"],
+        consentStatus: "granted",
+        consentEvidence: ["Shared-calendar review accepted"],
+        obligationTaskIds: ["measure"],
+        reviewTrigger: "The practice changes shared time or responsibilities"
+      }],
+      lifeSeasons: [{
+        id: "care-season",
+        label: "Higher care load",
+        startsInYear: 4,
+        endsInYear: 6,
+        conditions: ["Care responsibilities temporarily reduce discretionary capacity"],
+        resourceCapacityMultipliers: {},
+        cadenceOverrides: [{ taskId: "measure", occurrencesPerYear: 4 }],
+        transitionTriggers: ["Weekly care demand changes by more than four hours"]
+      }],
       persistentTensions: [
         { id: "tension-growth-rest", label: "Growth and rest", between: ["growth", "recovery"], resolutionRule: "Recovery floors dominate optional growth", reviewTaskId: "load-check" },
         { id: "tension-self-others", label: "Self and others", between: ["agency", "care"], resolutionRule: "Seek consent and preserve minimum self-care", reviewTaskId: "verify-access" }
@@ -270,6 +305,19 @@ describe("deep project decomposition", () => {
         supportingConditions: { covered: 5, total: 5, uncoveredIds: [] }
       }
     });
+    expect(result.lifeGoalProfile).toMatchObject({
+      antiGoals: [expect.stringContaining("externalizing")],
+      affectedPeople: [{ consentStatus: "granted" }],
+      lifeSeasons: [{ id: "care-season" }]
+    });
     expect(result.selectedRoute!.lifecycleTaskHours).toBeGreaterThan(result.selectedRoute!.totalTaskHours);
+
+    const withoutConsent = structuredClone(fixture);
+    withoutConsent.lifeGoalProfile.affectedPeople[0].consentStatus = "withdrawn";
+    withoutConsent.lifeGoalProfile.affectedPeople[0].consentEvidence = [];
+    const blocked = analyzeDecomposedProject(withoutConsent);
+    expect(blocked.status).toBe("infeasible");
+    expect(blocked.routes.every((route) => route.infeasibilityReasons.some((reason) => reason.includes("Affected-person consent")))).toBe(true);
+    expect(blocked.routes.every((route) => route.gates.some((gate) => gate.kind === "consent" && gate.status === "withdrawn"))).toBe(true);
   });
 });

@@ -21,11 +21,56 @@ const taskCadenceSchema = z.object({
   occurrencesPerYear: z.number().int().min(1).max(366).describe("Declared annual frequency; not an adherence forecast."),
   startsInYear: z.number().int().min(1).max(20).default(1),
   endsInYear: z.number().int().min(1).max(20).optional(),
-  reviewEvidence: z.array(nonEmpty).min(1).max(20).describe("Evidence reviewed to decide whether the recurring practice remains useful.")
+  reviewEvidence: z.array(nonEmpty).min(1).max(20).describe("Evidence reviewed to decide whether the recurring practice remains useful."),
+  lifecycle: z.object({
+    status: z.enum(["proposed", "piloting", "active", "paused", "retired", "superseded"]).default("proposed"),
+    asOfYear: z.number().int().min(1).max(20).default(1),
+    rationale: nonEmpty,
+    supersededByTaskId: identifier.optional()
+  }).optional().describe("Declared operating state; status never implies that an occurrence happened."),
+  seasonalWindows: z.array(z.object({
+    label: nonEmpty,
+    startsInPeriod: z.number().int().min(1).max(366),
+    endsInPeriod: z.number().int().min(1).max(366),
+    occurrences: z.number().int().min(0).max(366)
+  })).max(20).default([]).describe("Within-year occurrence windows; totals must equal occurrencesPerYear."),
+  rollingLimit: z.object({
+    periods: z.number().int().min(1).max(366),
+    maxOccurrences: z.number().int().min(1).max(366),
+    maxHours: z.number().positive().max(10_000).optional()
+  }).optional().describe("Maximum recurrence load inside any rolling period window."),
+  missedCycles: z.array(z.object({
+    year: z.number().int().min(1).max(20),
+    occurrence: z.number().int().min(1).max(366),
+    disposition: z.enum(["completed", "missed", "excused"]),
+    evidence: z.array(nonEmpty).min(1).max(20)
+  })).max(1_000).default([]).describe("Observed cycle evidence; this is history, never a forecast of adherence."),
+  continuationRule: z.object({
+    reviewEveryOccurrences: z.number().int().min(1).max(366),
+    continueWhen: z.array(nonEmpty).min(1).max(20),
+    pauseWhen: z.array(nonEmpty).min(1).max(20),
+    stopWhen: z.array(nonEmpty).min(1).max(20)
+  }).optional().describe("Evidence-based continuation, pause, and stop policy chosen by the responsible person.")
 }).superRefine((cadence, context) => {
   if (cadence.endsInYear !== undefined && cadence.endsInYear < cadence.startsInYear) {
     context.addIssue({ code: "custom", path: ["endsInYear"], message: "endsInYear must be at or after startsInYear" });
   }
+  if (cadence.lifecycle?.status === "superseded" && !cadence.lifecycle.supersededByTaskId) {
+    context.addIssue({ code: "custom", path: ["lifecycle", "supersededByTaskId"], message: "superseded recurring work must name its replacement task" });
+  }
+  if (cadence.lifecycle?.status !== "superseded" && cadence.lifecycle?.supersededByTaskId) {
+    context.addIssue({ code: "custom", path: ["lifecycle", "supersededByTaskId"], message: "only superseded recurring work may name a replacement task" });
+  }
+  const sortedWindows = [...cadence.seasonalWindows].sort((left, right) => left.startsInPeriod - right.startsInPeriod);
+  for (const [index, window] of sortedWindows.entries()) {
+    if (window.endsInPeriod < window.startsInPeriod) context.addIssue({ code: "custom", path: ["seasonalWindows"], message: `${window.label} ends before it starts` });
+    if (index > 0 && window.startsInPeriod <= sortedWindows[index - 1].endsInPeriod) context.addIssue({ code: "custom", path: ["seasonalWindows"], message: "seasonal cadence windows cannot overlap" });
+  }
+  if (cadence.seasonalWindows.length && cadence.seasonalWindows.reduce((sum, window) => sum + window.occurrences, 0) !== cadence.occurrencesPerYear) {
+    context.addIssue({ code: "custom", path: ["seasonalWindows"], message: "seasonal window occurrences must total occurrencesPerYear" });
+  }
+  const missedKeys = cadence.missedCycles.map((cycle) => `${cycle.year}:${cycle.occurrence}`);
+  if (new Set(missedKeys).size !== missedKeys.length) context.addIssue({ code: "custom", path: ["missedCycles"], message: "missed-cycle evidence must identify unique year and occurrence pairs" });
 });
 
 const projectTaskScheduleSchema = z.object({
@@ -59,6 +104,7 @@ const projectTaskSchema = z.object({
   lifeConditionIds: z.array(identifier).max(50).default([]).describe("Long-horizon life conditions this task advances or protects."),
   identityTraitIds: z.array(identifier).max(50).default([]).describe("Declared character traits for which this task can produce behavioral evidence."),
   supportingConditionIds: z.array(identifier).max(50).default([]).describe("Environmental, relational, financial, health, skill, or system conditions this task establishes or maintains."),
+  affectedPersonIds: z.array(identifier).max(50).default([]).describe("People or roles whose consent is required before assigning this task or its effects."),
   approvalGate: approvalGateSchema.optional().describe("Explicit blocking approval owned outside ordinary task completion.")
 }).superRefine((task, context) => {
   if (task.kind === "atomic") {
@@ -75,8 +121,9 @@ const projectTaskSchema = z.object({
 });
 
 const projectExecutionModelSchema = z.object({
-  periods: z.number().int().min(1).max(520),
+  periods: z.number().int().min(1).max(10_400),
   periodLabel: nonEmpty.default("week"),
+  periodsPerYear: z.number().int().min(1).max(366).optional().describe("Required when recurring work is occurrence-expanded across years."),
   schedulingDirection: z.enum(["forward", "backward"]).default("forward"),
   resources: z.array(executionResourceSchema).min(1).max(200)
 }).describe("Named hard-capacity calendars used to prove whether each declared route can actually be scheduled.");
@@ -159,7 +206,8 @@ const identityTraitSchema = z.object({
   rationale: nonEmpty,
   behavioralEvidence: z.array(nonEmpty).min(2).max(20),
   contradictionSignals: z.array(nonEmpty).min(1).max(20),
-  practiceTaskIds: z.array(identifier).min(1).max(20)
+  practiceTaskIds: z.array(identifier).min(1).max(20),
+  choiceEvidence: nonEmpty.optional().describe("How the responsible person explicitly chose this practice or trait direction.")
 });
 
 const supportingLifeConditionSchema = z.object({
@@ -187,14 +235,42 @@ const lifeReviewSystemSchema = z.object({
   replanTriggers: z.array(nonEmpty).min(3).max(50)
 });
 
+const affectedPersonSchema = z.object({
+  id: identifier,
+  nameOrRole: nonEmpty,
+  affectedAreas: z.array(nonEmpty).min(1).max(20),
+  consentStatus: z.enum(["not_required", "not_requested", "requested", "granted", "declined", "withdrawn"]),
+  consentEvidence: z.array(nonEmpty).max(20).default([]),
+  obligationTaskIds: z.array(identifier).max(50).default([]),
+  reviewTrigger: nonEmpty
+}).superRefine((person, context) => {
+  if (person.consentStatus === "granted" && person.consentEvidence.length === 0) context.addIssue({ code: "custom", path: ["consentEvidence"], message: "granted consent requires evidence" });
+});
+
+const lifeSeasonSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  startsInYear: z.number().int().min(1).max(20),
+  endsInYear: z.number().int().min(1).max(20),
+  conditions: z.array(nonEmpty).min(1).max(20),
+  resourceCapacityMultipliers: z.record(identifier, z.number().min(0).max(10)).default({}),
+  cadenceOverrides: z.array(z.object({ taskId: identifier, occurrencesPerYear: z.number().int().min(0).max(366) })).max(100).default([]),
+  transitionTriggers: z.array(nonEmpty).min(1).max(20)
+}).superRefine((season, context) => {
+  if (season.endsInYear < season.startsInYear) context.addIssue({ code: "custom", path: ["endsInYear"], message: "life season endsInYear must be at or after startsInYear" });
+});
+
 /** Longitudinal conditions, identity evidence, supports, tensions, and review controls for a life direction. */
 export const lifeGoalProfileSchema = z.object({
   horizonYears: z.number().int().min(1).max(20),
   values: z.array(nonEmpty).min(3).max(20),
+  antiGoals: z.array(nonEmpty).max(30).default([]).describe("Outcomes and identity pressures this direction must avoid."),
   desiredConditions: z.array(lifeConditionSchema).min(3).max(30),
   protectedConditions: z.array(protectedLifeConditionSchema).min(2).max(30),
   identityTraits: z.array(identityTraitSchema).min(3).max(20),
   supportingConditions: z.array(supportingLifeConditionSchema).min(5).max(40),
+  affectedPeople: z.array(affectedPersonSchema).max(50).default([]),
+  lifeSeasons: z.array(lifeSeasonSchema).max(20).default([]),
   persistentTensions: z.array(persistentTensionSchema).min(2).max(20),
   reviewSystem: lifeReviewSystemSchema
 });
@@ -251,7 +327,7 @@ export const decomposedProjectSchema = z.object({
   }
   for (const [taskIndex, task] of project.tasks.entries()) {
     if (task.kind === "atomic" && project.executionModel && !task.schedule) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule"], message: "every atomic task requires explicit schedule inputs when an execution model is declared" });
-    if (task.executionPattern === "recurring" && project.executionModel) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "executionPattern"], message: "recurring work requires occurrence-level capacity expansion and cannot use the one-pass execution model" });
+    if (task.executionPattern === "recurring" && project.executionModel && !project.executionModel.periodsPerYear) context.addIssue({ code: "custom", path: ["executionModel", "periodsPerYear"], message: "occurrence-expanded recurring work requires periodsPerYear" });
     if (!project.executionModel && task.schedule) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule"], message: "task schedule inputs require a project execution model" });
     if (task.schedule) {
       if (Object.keys(task.schedule.resourceRequirements).length === 0) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "resourceRequirements"], message: "scheduled atomic tasks require at least one named resource" });
@@ -259,6 +335,9 @@ export const decomposedProjectSchema = z.object({
       if (task.schedule.deadlinePeriod !== undefined && task.schedule.deadlinePeriod > (project.executionModel?.periods ?? 0)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "deadlinePeriod"], message: "task deadline exceeds the execution horizon" });
       if (task.schedule.deadlinePeriod !== undefined && task.schedule.deadlinePeriod < task.schedule.earliestPeriod + task.schedule.procurementLeadPeriods + task.schedule.durationPeriods - 1) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "deadlinePeriod"], message: "task deadline cannot contain its earliest start, procurement lead, and duration" });
       if (task.schedule.earliestPeriod + task.schedule.procurementLeadPeriods > (project.executionModel?.periods ?? 0)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "schedule", "procurementLeadPeriods"], message: "task earliest period plus procurement lead exceeds the execution horizon" });
+    }
+    if (task.cadence && project.executionModel?.periodsPerYear) {
+      for (const window of task.cadence.seasonalWindows) if (window.endsInPeriod > project.executionModel.periodsPerYear) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "seasonalWindows"], message: `${window.label} exceeds periodsPerYear` });
     }
     if (task.parentId && !taskById.has(task.parentId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "parentId"], message: `unknown parent task ${task.parentId}` });
     for (const dependency of task.dependencies) {
@@ -313,17 +392,31 @@ export const decomposedProjectSchema = z.object({
     unique("protected life condition", profile.protectedConditions.map((item) => item.id), ["lifeGoalProfile", "protectedConditions"]);
     unique("identity trait", profile.identityTraits.map((item) => item.id), ["lifeGoalProfile", "identityTraits"]);
     unique("supporting condition", profile.supportingConditions.map((item) => item.id), ["lifeGoalProfile", "supportingConditions"]);
+    unique("affected person", profile.affectedPeople.map((item) => item.id), ["lifeGoalProfile", "affectedPeople"]);
+    unique("life season", profile.lifeSeasons.map((item) => item.id), ["lifeGoalProfile", "lifeSeasons"]);
     unique("persistent tension", profile.persistentTensions.map((item) => item.id), ["lifeGoalProfile", "persistentTensions"]);
     const desiredIds = new Set(profile.desiredConditions.map((item) => item.id));
     const traitIds = new Set(profile.identityTraits.map((item) => item.id));
     const supportingIds = new Set(profile.supportingConditions.map((item) => item.id));
+    const affectedPersonIds = new Set(profile.affectedPeople.map((item) => item.id));
     const atomicTask = (taskId: string) => taskById.get(taskId)?.kind === "atomic" ? taskById.get(taskId) : undefined;
     for (const [taskIndex, task] of project.tasks.entries()) {
       for (const conditionId of task.lifeConditionIds) if (!desiredIds.has(conditionId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "lifeConditionIds"], message: `unknown desired life condition ${conditionId}` });
       for (const traitId of task.identityTraitIds) if (!traitIds.has(traitId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "identityTraitIds"], message: `unknown identity trait ${traitId}` });
       for (const conditionId of task.supportingConditionIds) if (!supportingIds.has(conditionId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "supportingConditionIds"], message: `unknown supporting condition ${conditionId}` });
+      for (const personId of task.affectedPersonIds) if (!affectedPersonIds.has(personId)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "affectedPersonIds"], message: `unknown affected person ${personId}` });
       if (task.cadence?.endsInYear !== undefined && task.cadence.endsInYear > profile.horizonYears) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "endsInYear"], message: "recurring cadence cannot extend beyond the life-goal horizon" });
       if (task.cadence && task.cadence.startsInYear > profile.horizonYears) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "startsInYear"], message: "recurring cadence cannot start beyond the life-goal horizon" });
+      if (task.cadence?.lifecycle && task.cadence.lifecycle.asOfYear > profile.horizonYears) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "lifecycle", "asOfYear"], message: "recurring lifecycle state cannot begin beyond the life-goal horizon" });
+      if (task.cadence?.lifecycle?.supersededByTaskId) {
+        const replacement = taskById.get(task.cadence.lifecycle.supersededByTaskId);
+        if (!replacement || replacement.kind !== "atomic" || replacement.executionPattern !== "recurring") context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "lifecycle", "supersededByTaskId"], message: "a recurring replacement must reference another recurring atomic task" });
+      }
+      for (const [cycleIndex, cycle] of task.cadence?.missedCycles.entries() ?? []) {
+        const endYear = task.cadence?.endsInYear ?? profile.horizonYears;
+        if (cycle.year < (task.cadence?.startsInYear ?? 1) || cycle.year > endYear) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "missedCycles", cycleIndex, "year"], message: "cycle evidence falls outside the task cadence years" });
+        if (cycle.occurrence > (task.cadence?.occurrencesPerYear ?? 0)) context.addIssue({ code: "custom", path: ["tasks", taskIndex, "cadence", "missedCycles", cycleIndex, "occurrence"], message: "cycle evidence occurrence exceeds occurrencesPerYear" });
+      }
     }
     for (const [index, condition] of profile.desiredConditions.entries()) {
       if (condition.targetYear > profile.horizonYears) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "desiredConditions", index, "targetYear"], message: "targetYear cannot exceed horizonYears" });
@@ -344,6 +437,25 @@ export const decomposedProjectSchema = z.object({
         const task = atomicTask(taskId);
         if (!task) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "supportingConditions", index], message: `supporting-condition task ${taskId} must reference an atomic task` });
         else if (!task.supportingConditionIds.includes(condition.id)) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "supportingConditions", index], message: `supporting-condition task ${taskId} must be tagged with ${condition.id}` });
+      }
+    }
+    for (const [index, person] of profile.affectedPeople.entries()) {
+      for (const taskId of person.obligationTaskIds) {
+        const task = atomicTask(taskId);
+        if (!task) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "affectedPeople", index, "obligationTaskIds"], message: `affected-person obligation ${taskId} must reference an atomic task` });
+        else if (!task.affectedPersonIds.includes(person.id)) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "affectedPeople", index, "obligationTaskIds"], message: `affected-person obligation ${taskId} must be tagged with ${person.id}` });
+      }
+    }
+    const sortedSeasons = [...profile.lifeSeasons].sort((left, right) => left.startsInYear - right.startsInYear);
+    for (const [index, season] of sortedSeasons.entries()) {
+      if (season.endsInYear > profile.horizonYears) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "lifeSeasons"], message: `${season.label} extends beyond the life-goal horizon` });
+      if (index > 0 && season.startsInYear <= sortedSeasons[index - 1].endsInYear) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "lifeSeasons"], message: "life seasons cannot overlap" });
+      for (const resourceId of Object.keys(season.resourceCapacityMultipliers)) if (!executionResourceIds.has(resourceId)) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "lifeSeasons"], message: `life season ${season.id} references unknown execution resource ${resourceId}` });
+      const overrideTaskIds = season.cadenceOverrides.map((override) => override.taskId);
+      if (new Set(overrideTaskIds).size !== overrideTaskIds.length) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "lifeSeasons"], message: `life season ${season.id} repeats a cadence override` });
+      for (const override of season.cadenceOverrides) {
+        const task = taskById.get(override.taskId);
+        if (!task || task.kind !== "atomic" || task.executionPattern !== "recurring") context.addIssue({ code: "custom", path: ["lifeGoalProfile", "lifeSeasons"], message: `life season cadence override ${override.taskId} must reference a recurring atomic task` });
       }
     }
     for (const [index, tension] of profile.persistentTensions.entries()) {
@@ -383,6 +495,7 @@ export type LifeGoalCoverage = {
   protectedConditions: { covered: number; total: number; uncoveredIds: string[] };
   persistentTensions: { covered: number; total: number; uncoveredIds: string[] };
   reviewCadences: { covered: number; total: number; uncoveredTaskIds: string[] };
+  affectedPeople: { covered: number; total: number; uncoveredIds: string[] };
 };
 
 export type ProjectRouteAnalysis = {
@@ -404,7 +517,7 @@ export type ProjectRouteAnalysis = {
   routeRisk: number;
   evidenceStrength: number;
   reversibility: number;
-  gates: Array<{ kind: "access" | "approval"; taskId: string; owner: string; criterion: string; status: string }>;
+  gates: Array<{ kind: "access" | "approval" | "consent"; taskId: string; owner: string; criterion: string; status: string }>;
   scenarioUtilities: Record<string, number>;
   expectedUtility: number;
   worstStateUtility: number;
@@ -560,10 +673,20 @@ function workBreakdown(project: DecomposedProject): Array<Record<string, unknown
       ...(task.lifeConditionIds.length ? { lifeConditionIds: task.lifeConditionIds } : {}),
       ...(task.identityTraitIds.length ? { identityTraitIds: task.identityTraitIds } : {}),
       ...(task.supportingConditionIds.length ? { supportingConditionIds: task.supportingConditionIds } : {}),
+      ...(task.affectedPersonIds.length ? { affectedPersonIds: task.affectedPersonIds } : {}),
       approvalGate: task.approvalGate,
       children: build(task.id)
     }));
   return build();
+}
+
+/** Return the declared occurrence count for one task/year after life-season and lifecycle policies. */
+function recurringOccurrencesForYear(project: DecomposedProject, task: DecomposedProject["tasks"][number], year: number): number {
+  if (!task.cadence || year < task.cadence.startsInYear || year > (task.cadence.endsInYear ?? project.lifeGoalProfile?.horizonYears ?? year)) return 0;
+  const lifecycle = task.cadence.lifecycle;
+  if (lifecycle && ["paused", "retired", "superseded"].includes(lifecycle.status) && year >= lifecycle.asOfYear) return 0;
+  const season = project.lifeGoalProfile?.lifeSeasons.find((candidate) => year >= candidate.startsInYear && year <= candidate.endsInYear);
+  return season?.cadenceOverrides.find((override) => override.taskId === task.id)?.occurrencesPerYear ?? task.cadence.occurrencesPerYear;
 }
 
 function longitudinalEffort(project: DecomposedProject, active: DecomposedProject["tasks"]): {
@@ -576,8 +699,7 @@ function longitudinalEffort(project: DecomposedProject, active: DecomposedProjec
   const annual = Array.from({ length: horizon }, (_, index) => {
     const year = index + 1;
     return recurring
-      .filter((task) => year >= (task.cadence?.startsInYear ?? 1) && year <= (task.cadence?.endsInYear ?? horizon))
-      .reduce((sum, task) => sum + (task.estimatedHours ?? 0) * (task.cadence?.occurrencesPerYear ?? 0), 0);
+      .reduce((sum, task) => sum + (task.estimatedHours ?? 0) * recurringOccurrencesForYear(project, task, year), 0);
   });
   const peakAnnualRecurringHours = Math.max(0, ...annual);
   const peakRecurringYear = peakAnnualRecurringHours > 0 ? annual.findIndex((hours) => hours === peakAnnualRecurringHours) + 1 : null;
@@ -610,13 +732,16 @@ function lifeGoalCoverage(project: DecomposedProject, activeIds: Set<string>): L
     ...profile.reviewSystem.annualTaskIds
   ])];
   const cadenceUncovered = cadenceIds.filter((taskId) => !activeIds.has(taskId));
+  const relevantPeople = profile.affectedPeople.filter((person) => person.obligationTaskIds.some((taskId) => activeIds.has(taskId)));
+  const consentUncovered = relevantPeople.filter((person) => !["granted", "not_required"].includes(person.consentStatus)).map((person) => person.id);
   return {
     desiredConditions: { covered: profile.desiredConditions.length - desiredUncovered.length, total: profile.desiredConditions.length, uncoveredIds: desiredUncovered },
     identityTraits: { covered: profile.identityTraits.length - traitUncovered.length, total: profile.identityTraits.length, uncoveredIds: traitUncovered },
     supportingConditions: { covered: profile.supportingConditions.length - supportingUncovered.length, total: profile.supportingConditions.length, uncoveredIds: supportingUncovered },
     protectedConditions: { covered: profile.protectedConditions.length - protectedUncovered.length, total: profile.protectedConditions.length, uncoveredIds: protectedUncovered },
     persistentTensions: { covered: profile.persistentTensions.length - tensionUncovered.length, total: profile.persistentTensions.length, uncoveredIds: tensionUncovered },
-    reviewCadences: { covered: cadenceIds.length - cadenceUncovered.length, total: cadenceIds.length, uncoveredTaskIds: cadenceUncovered }
+    reviewCadences: { covered: cadenceIds.length - cadenceUncovered.length, total: cadenceIds.length, uncoveredTaskIds: cadenceUncovered },
+    affectedPeople: { covered: relevantPeople.length - consentUncovered.length, total: relevantPeople.length, uncoveredIds: consentUncovered }
   };
 }
 
@@ -643,6 +768,7 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     if (coverage.protectedConditions.uncoveredIds.length) reasons.push(`Protected conditions lack active response work: ${coverage.protectedConditions.uncoveredIds.join(", ")}.`);
     if (coverage.persistentTensions.uncoveredIds.length) reasons.push(`Persistent tensions lack active review: ${coverage.persistentTensions.uncoveredIds.join(", ")}.`);
     if (coverage.reviewCadences.uncoveredTaskIds.length) reasons.push(`Life review cadence tasks are inactive: ${coverage.reviewCadences.uncoveredTaskIds.join(", ")}.`);
+    if (coverage.affectedPeople.uncoveredIds.length) reasons.push(`Affected-person consent is unresolved: ${coverage.affectedPeople.uncoveredIds.join(", ")}.`);
   }
   const path = criticalPath(project.tasks, activeIds);
   if (path.cycle.length) reasons.push(`Active task dependency cycle: ${path.cycle.join(", ")}.`);
@@ -677,6 +803,7 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
   }
 
   const accessById = new Map(project.accessRequirements.map((item) => [item.id, item]));
+  const affectedPersonById = new Map(project.lifeGoalProfile?.affectedPeople.map((item) => [item.id, item]) ?? []);
   const gates: ProjectRouteAnalysis["gates"] = [];
   for (const task of active) {
     for (const requirementId of task.accessRequirementIds) {
@@ -684,6 +811,11 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
       const acquisitionActive = requirement.acquisitionTaskId ? activeIds.has(requirement.acquisitionTaskId) : false;
       if (requirement.status === "unavailable" && !acquisitionActive) reasons.push(`Task ${task.id} requires unavailable access: ${requirement.label}.`);
       if (requirement.status !== "available") gates.push({ kind: "access", taskId: task.id, owner: requirement.owner, criterion: requirement.label, status: acquisitionActive ? "acquisition_planned" : requirement.status });
+    }
+    for (const personId of task.affectedPersonIds) {
+      const person = affectedPersonById.get(personId);
+      if (!person || person.consentStatus === "not_required" || person.consentStatus === "granted") continue;
+      gates.push({ kind: "consent", taskId: task.id, owner: person.nameOrRole, criterion: person.reviewTrigger, status: person.consentStatus });
     }
     if (task.approvalGate) gates.push({ kind: "approval", taskId: task.id, owner: task.approvalGate.approver, criterion: task.approvalGate.criterion, status: "pending" });
   }
