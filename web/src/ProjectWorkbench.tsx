@@ -6,10 +6,13 @@ import type { PlanningWorld } from "./types";
 type LifeGoalProfile = {
   horizonYears: number;
   values: string[];
+  antiGoals: string[];
   desiredConditions: Array<{ id: string; label: string; domain: string; currentEvidence: string[]; desiredEvidence: string[]; targetYear: number }>;
   protectedConditions: Array<{ id: string; label: string; failureSignal: string; responseTaskIds: string[] }>;
-  identityTraits: Array<{ id: string; label: string; rationale: string; behavioralEvidence: string[]; contradictionSignals: string[]; practiceTaskIds: string[] }>;
+  identityTraits: Array<{ id: string; label: string; rationale: string; behavioralEvidence: string[]; contradictionSignals: string[]; practiceTaskIds: string[]; choiceEvidence?: string }>;
   supportingConditions: Array<{ id: string; label: string; kind: string; status: string; indicators: string[]; acquisitionTaskIds: string[]; maintenanceTaskIds: string[] }>;
+  affectedPeople: Array<{ id: string; nameOrRole: string; affectedAreas: string[]; consentStatus: string; consentEvidence: string[]; obligationTaskIds: string[]; reviewTrigger: string }>;
+  lifeSeasons: Array<{ id: string; label: string; startsInYear: number; endsInYear: number; conditions: string[]; resourceCapacityMultipliers: Record<string, number>; cadenceOverrides: Array<{ taskId: string; occurrencesPerYear: number }>; transitionTriggers: string[] }>;
   persistentTensions: Array<{ id: string; label: string; between: [string, string]; resolutionRule: string; reviewTaskId: string }>;
   reviewSystem: { monthlyTaskIds: string[]; quarterlyTaskIds: string[]; annualTaskIds: string[]; replanTriggers: string[] };
 };
@@ -31,7 +34,7 @@ type ProjectCorpusInput = {
 };
 
 type Gate = {
-  kind: "access" | "approval";
+  kind: "access" | "approval" | "consent";
   taskId: string;
   owner: string;
   criterion: string;
@@ -68,6 +71,20 @@ type Route = {
     scheduledTasks: Array<{ taskId: string; startPeriod: number; endPeriod: number; durationPeriods: number; resourceRequirements: Record<string, number> }>;
     unscheduledTasks: Array<{ taskId: string; reason: string }>;
     resourceUtilization: Array<{ resourceId: string; period: number; used: number; capacity: number; utilization: number }>;
+    diagnostics: string[];
+  };
+  occurrenceSchedule?: {
+    status: "feasible" | "infeasible" | "budget_exhausted";
+    semantics: string;
+    totalOccurrences: number;
+    plannedOccurrences: number;
+    completedOccurrences: number;
+    missedOccurrences: number;
+    excusedOccurrences: number;
+    suppressedOccurrences: number;
+    taskSummaries: Array<{ taskId: string; lifecycleStatus: string; planned: number; observed: number; missed: number; excused: number; suppressed: number; continuationRuleDeclared: boolean }>;
+    rollingLimitChecks: Array<{ taskId: string; periods: number; maxOccurrences: number; maxHours?: number; observedPeakOccurrences: number; observedPeakHours: number; satisfied: boolean }>;
+    occurrences: Array<{ id: string; taskId: string; year: number; occurrence: number; lifecycleStatus: string; earliestPeriod: number; deadlinePeriod: number; durationPeriods: number; estimatedHours: number; disposition: string; evidence: string[] }>;
     diagnostics: string[];
   };
   lifeGoalCoverage?: Record<string, { covered: number; total: number; uncoveredIds?: string[]; uncoveredTaskIds?: string[] }>;
@@ -198,6 +215,8 @@ function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route:
         <div><span>Peak practice load</span><strong>{route.peakAnnualRecurringHours ?? 0}h</strong><small>year {route.peakRecurringYear ?? "—"} · declared capacity, not an adherence forecast</small></div>
       </div>
 
+      {profile.antiGoals.length > 0 && <div className="life-architecture__boundaries"><span>Anti-goals</span><ul>{profile.antiGoals.map((antiGoal) => <li key={antiGoal}>{antiGoal}</li>)}</ul></div>}
+
       <div className="life-architecture__conditions">
         <div>
           <h4>Desired conditions</h4>
@@ -229,6 +248,7 @@ function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route:
               <span>Learnable behavior</span>
               <strong>{trait.label}</strong>
               <p>{trait.behavioralEvidence.join(" · ")}</p>
+              {trait.choiceEvidence && <small>Chosen through: {trait.choiceEvidence}</small>}
               <small>Revisit when: {trait.contradictionSignals.join(" · ")}</small>
             </article>
           ))}
@@ -244,6 +264,26 @@ function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route:
           ))}
         </section>
       </div>
+
+      {(profile.affectedPeople.length > 0 || profile.lifeSeasons.length > 0) && <div className="life-architecture__grid">
+        <section>
+          <h4>Affected people and consent</h4>
+          {profile.affectedPeople.map((person) => <article key={person.id}>
+            <span>{displayId(person.consentStatus)} · {person.affectedAreas.join(" · ")}</span>
+            <strong>{person.nameOrRole}</strong>
+            <p>{person.reviewTrigger}</p>
+          </article>)}
+        </section>
+        <section>
+          <h4>Changing life seasons</h4>
+          {profile.lifeSeasons.map((season) => <article key={season.id}>
+            <span>Years {season.startsInYear}–{season.endsInYear}</span>
+            <strong>{season.label}</strong>
+            <p>{season.conditions.join(" · ")}</p>
+            <small>Revisit when: {season.transitionTriggers.join(" · ")}</small>
+          </article>)}
+        </section>
+      </div>}
 
       <div className="life-architecture__review">
         <section>
@@ -264,6 +304,37 @@ function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route:
       </div>
     </section>
   );
+}
+
+function RecurringProgram({ route, tasks }: { route: Route; tasks: Map<string, WorkItem> }) {
+  const schedule = route.occurrenceSchedule;
+  if (!schedule) return null;
+  const visibleOccurrences = schedule.occurrences.slice(0, 24);
+  return <section className="project-section recurring-program" aria-labelledby="recurring-program-title">
+    <div className="project-section__heading"><span>↻</span><div><p className="eyebrow">Occurrence-expanded operations</p><h3 id="recurring-program-title">Every repeated commitment has a capacity window</h3><p>{schedule.semantics}. Observed misses remain evidence and are never silently rescheduled.</p></div></div>
+    <dl className="recurring-program__metrics">
+      <div><dt>State</dt><dd>{displayId(schedule.status)}</dd></div>
+      <div><dt>Prospective</dt><dd>{schedule.plannedOccurrences}</dd></div>
+      <div><dt>Completed evidence</dt><dd>{schedule.completedOccurrences}</dd></div>
+      <div><dt>Missed / excused</dt><dd>{schedule.missedOccurrences} / {schedule.excusedOccurrences}</dd></div>
+      <div><dt>Lifecycle-suppressed</dt><dd>{schedule.suppressedOccurrences}</dd></div>
+    </dl>
+    <div className="recurring-program__tasks">{schedule.taskSummaries.map((summary) => <article key={summary.taskId}>
+      <span>{displayId(summary.lifecycleStatus)} · {summary.continuationRuleDeclared ? "continuation policy declared" : "continuation policy missing"}</span>
+      <strong>{tasks.get(summary.taskId)?.label ?? displayId(summary.taskId)}</strong>
+      <p>{summary.planned} planned · {summary.observed} completed · {summary.missed} missed · {summary.excused} excused · {summary.suppressed} suppressed</p>
+    </article>)}</div>
+    {schedule.rollingLimitChecks.length > 0 && <div className="recurring-program__limits">{schedule.rollingLimitChecks.map((check) => <article key={check.taskId} data-state={check.satisfied ? "satisfied" : "violated"}>
+      <span>{check.satisfied ? "Within rolling limit" : "Rolling limit violated"}</span>
+      <strong>{tasks.get(check.taskId)?.label ?? displayId(check.taskId)}</strong>
+      <p>{check.observedPeakOccurrences}/{check.maxOccurrences} occurrences · {check.observedPeakHours}{check.maxHours === undefined ? "h observed" : `/${check.maxHours}h`} in any {check.periods}-period window</p>
+    </article>)}</div>}
+    <ol className="recurring-program__occurrences">{visibleOccurrences.map((occurrence) => <li key={occurrence.id}>
+      <span>Y{occurrence.year} · #{occurrence.occurrence}</span>
+      <div><strong>{tasks.get(occurrence.taskId)?.label ?? displayId(occurrence.taskId)}</strong><small>{displayId(occurrence.disposition)} · P{occurrence.earliestPeriod}–P{occurrence.deadlinePeriod} · {occurrence.estimatedHours}h</small></div>
+    </li>)}</ol>
+    {schedule.occurrences.length > visibleOccurrences.length && <p className="field-hint">Showing the first {visibleOccurrences.length} of {schedule.occurrences.length} inspectable occurrences; the exported analysis contains the complete ledger.</p>}
+  </section>;
 }
 
 /** Analyze complete project corpora and optionally compile one exact approved route into the active case. */
@@ -632,6 +703,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                     )}
 
                     {selected.lifeGoalProfile && <LifeArchitecture profile={selected.lifeGoalProfile} route={selected.selectedRoute} />}
+                    {selected.selectedRoute.occurrenceSchedule && <RecurringProgram route={selected.selectedRoute} tasks={tasks} />}
 
                     <section className="project-section">
                       <div className="project-section__heading"><span>01</span><div><h3>Decision selections</h3><p>Each option activates its own work and participates in every complete route combination.</p></div></div>
@@ -662,10 +734,12 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                           <div><dt>Option fixed cost</dt><dd>{money(selected.selectedRoute.optionFixedCost ?? 0)}</dd></div>
                           <div><dt>Task expenses</dt><dd>{money(selected.selectedRoute.taskExpense ?? 0)}</dd></div>
                         </dl>
-                        <ol>{[...selected.selectedRoute.executionSchedule.scheduledTasks].sort((left, right) => left.startPeriod - right.startPeriod || left.taskId.localeCompare(right.taskId)).map((scheduled) => <li key={scheduled.taskId}>
+                        <div className="project-schedule__timeline"><ol>{[...selected.selectedRoute.executionSchedule.scheduledTasks].sort((left, right) => left.startPeriod - right.startPeriod || left.taskId.localeCompare(right.taskId)).slice(0, 120).map((scheduled) => <li key={scheduled.taskId}>
                           <span>{scheduled.startPeriod === scheduled.endPeriod ? `P${scheduled.startPeriod}` : `P${scheduled.startPeriod}–${scheduled.endPeriod}`}</span>
                           <div><strong>{tasks.get(scheduled.taskId)?.label ?? displayId(scheduled.taskId)}</strong><small>{Object.entries(scheduled.resourceRequirements).map(([id, amount]) => `${id} ${amount}`).join(" · ")}</small></div>
                         </li>)}</ol>
+                        {selected.selectedRoute.executionSchedule.scheduledTasks.length > 120 && <p className="field-hint">Showing the first 120 of {selected.selectedRoute.executionSchedule.scheduledTasks.length} scheduled demands; export the analysis for the complete schedule.</p>}
+                        </div>
                         <div className="project-schedule__resources">{selectedInput?.executionModel?.resources.map((resource) => {
                           const utilization = selected.selectedRoute!.executionSchedule!.resourceUtilization.filter((item) => item.resourceId === resource.id);
                           const peak = Math.max(0, ...utilization.map((item) => item.utilization));

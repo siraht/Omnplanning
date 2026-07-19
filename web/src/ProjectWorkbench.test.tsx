@@ -103,10 +103,13 @@ describe("project route atlas", () => {
     const profile = {
       horizonYears: 12,
       values: ["care", "agency", "truth"],
+      antiGoals: ["Externalize unwanted care work"],
       desiredConditions: [{ id: "condition", label: "Unhurried close relationships", domain: "relationships", currentEvidence: ["Baseline"], desiredEvidence: ["Quarterly relationship evidence"], targetYear: 4 }],
       protectedConditions: [{ id: "protected", label: "Health floor", failureSignal: "Recovery falls below the declared floor", responseTaskIds: ["task-1"] }],
-      identityTraits: [{ id: "trait", label: "Repair-oriented", rationale: "Repair sustains trust", behavioralEvidence: ["A repair was attempted", "Feedback was incorporated"], contradictionSignals: ["Avoidance repeats"], practiceTaskIds: ["task-1"] }],
+      identityTraits: [{ id: "trait", label: "Repair-oriented", rationale: "Repair sustains trust", behavioralEvidence: ["A repair was attempted", "Feedback was incorporated"], contradictionSignals: ["Avoidance repeats"], practiceTaskIds: ["task-1"], choiceEvidence: "Chosen in a joint annual review" }],
       supportingConditions: [{ id: "support", label: "Protected time", kind: "environmental", status: "developing", indicators: ["Time remains on the calendar"], acquisitionTaskIds: [], maintenanceTaskIds: ["task-1"] }],
+      affectedPeople: [{ id: "partner", nameOrRole: "Life partner", affectedAreas: ["Shared calendar"], consentStatus: "granted", consentEvidence: ["Joint review"], obligationTaskIds: ["task-1"], reviewTrigger: "Shared time changes" }],
+      lifeSeasons: [{ id: "care-season", label: "Higher care load", startsInYear: 4, endsInYear: 6, conditions: ["Less discretionary time"], resourceCapacityMultipliers: {}, cadenceOverrides: [{ taskId: "task-1", occurrencesPerYear: 4 }], transitionTriggers: ["Care demand changes"] }],
       persistentTensions: [{ id: "tension", label: "Closeness and autonomy", between: ["connection", "agency"], resolutionRule: "Preserve consent while increasing contact", reviewTaskId: "task-1" }],
       reviewSystem: { monthlyTaskIds: ["task-1"], quarterlyTaskIds: ["task-1"], annualTaskIds: ["task-1"], replanTriggers: ["A protected floor fails", "Consent changes", "A route assumption fails"] }
     };
@@ -123,7 +126,24 @@ describe("project route atlas", () => {
       lifeGoalCoverage: {
         desiredConditions: { covered: 1, total: 1 }, identityTraits: { covered: 1, total: 1 },
         supportingConditions: { covered: 1, total: 1 }, protectedConditions: { covered: 1, total: 1 },
-        persistentTensions: { covered: 1, total: 1 }, reviewCadences: { covered: 3, total: 3 }
+        persistentTensions: { covered: 1, total: 1 }, reviewCadences: { covered: 3, total: 3 }, affectedPeople: { covered: 1, total: 1 }
+      },
+      occurrenceSchedule: {
+        status: "feasible",
+        semantics: "declared occurrence demand against hard capacity; not an adherence forecast",
+        totalOccurrences: 4,
+        plannedOccurrences: 2,
+        completedOccurrences: 1,
+        missedOccurrences: 1,
+        excusedOccurrences: 0,
+        suppressedOccurrences: 8,
+        taskSummaries: [{ taskId: "task-1", lifecycleStatus: "piloting", planned: 2, observed: 1, missed: 1, excused: 0, suppressed: 8, continuationRuleDeclared: true }],
+        rollingLimitChecks: [{ taskId: "task-1", periods: 13, maxOccurrences: 1, maxHours: 4, observedPeakOccurrences: 1, observedPeakHours: 4, satisfied: true }],
+        occurrences: [
+          { id: "task-1@y1:o1", taskId: "task-1", year: 1, occurrence: 1, lifecycleStatus: "piloting", earliestPeriod: 1, deadlinePeriod: 13, durationPeriods: 1, estimatedHours: 4, disposition: "completed", evidence: ["Review record"] },
+          { id: "task-1@y1:o2", taskId: "task-1", year: 1, occurrence: 2, lifecycleStatus: "piloting", earliestPeriod: 14, deadlinePeriod: 26, durationPeriods: 1, estimatedHours: 4, disposition: "missed", evidence: ["Miss recorded"] }
+        ],
+        diagnostics: []
       }
     });
     lifeAnalysis.projects[0].routes = Array.from({ length: 20 }, (_, index) => ({
@@ -145,6 +165,12 @@ describe("project route atlas", () => {
     expect(screen.getByText("Unhurried close relationships")).toBeInTheDocument();
     expect(screen.getByText("Repair-oriented")).toBeInTheDocument();
     expect(screen.getByText("Closeness and autonomy")).toBeInTheDocument();
+    expect(screen.getByText("Externalize unwanted care work")).toBeInTheDocument();
+    expect(screen.getByText("Life partner")).toBeInTheDocument();
+    expect(screen.getByText("Higher care load")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Every repeated commitment has a capacity window" })).toBeInTheDocument();
+    expect(screen.getByText("2 planned · 1 completed · 1 missed · 0 excused · 8 suppressed")).toBeInTheDocument();
+    expect(screen.getByText("Within rolling limit")).toBeInTheDocument();
     expect(screen.getByText("2400h")).toBeInTheDocument();
     expect(screen.getAllByText("180h").length).toBeGreaterThan(0);
     expect(screen.getByText("15 of 20 matching routes")).toBeInTheDocument();
