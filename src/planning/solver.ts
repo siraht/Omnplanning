@@ -22,7 +22,7 @@ export const executionTaskSchema = z.object({
 });
 
 export const executionProblemSchema = z.object({
-  periods: z.number().int().min(1).max(520),
+  periods: z.number().int().min(1).max(10_400).describe("Bounded execution horizon; supports up to twenty years of daily planning periods."),
   periodLabel: nonEmpty.default("week"),
   schedulingDirection: z.enum(["forward", "backward"]).default("forward"),
   resources: z.array(executionResourceSchema).min(1),

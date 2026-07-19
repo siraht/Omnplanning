@@ -130,4 +130,29 @@ describe("hard-constraint execution solver", () => {
     input.resources[0].capacityByPeriod = { "4": 2 };
     expect(() => solveExecutionPlan(world, input)).toThrow("outside the planning horizon");
   });
+
+  it("supports bounded multi-year execution horizons for occurrence-expanded work", () => {
+    const world = seedWorldFromTemplate("skill_acquisition", "Sustain a skill practice");
+    const routeId = world.routes[0].id;
+    const solution = solveExecutionPlan(world, {
+      periods: 1_040,
+      periodLabel: "week",
+      resources: [{ id: "practice-hours", label: "Practice hours", capacityPerPeriod: 4, capacityByPeriod: { "520": 0 } }],
+      tasks: [
+        {
+          id: "year-ten-review",
+          routeId,
+          label: "Complete the year-ten review",
+          dependencies: [],
+          resourceRequirements: { "practice-hours": 2 },
+          earliestPeriod: 519,
+          deadlinePeriod: 521
+        }
+      ]
+    });
+
+    expect(solution.status).toBe("feasible");
+    expect(solution.scheduledTasks[0]).toMatchObject({ taskId: "year-ten-review", startPeriod: 519 });
+    expect(solution.resourceUtilization).toHaveLength(1_040);
+  });
 });
