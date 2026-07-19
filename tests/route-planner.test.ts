@@ -183,6 +183,25 @@ describe("backwards route planning and decision comparison", () => {
     expect(result.comparison.feasibleRouteIds).toEqual([world.routes[1].id]);
   });
 
+  it("withholds route ranking and approval when schedule search reaches its budget", () => {
+    const world = twoRouteWorld("business_launch");
+    const bounded = request(world);
+    bounded.maxScheduleSearchStates = 1;
+    const result = planRoutes(world, bounded);
+
+    expect(result.comparison).toMatchObject({
+      recommendationStatus: "schedule_budget_exhausted",
+      recommendedRouteId: undefined,
+      sensitivityWinners: []
+    });
+    expect(result.plans.every((plan) => plan.feasibility === "budget_exhausted")).toBe(true);
+    expect(() => applyRoutePlanningResult(world, result, result.previewHash, {
+      actorId: "test-user",
+      actorType: "user",
+      source: "route planner test"
+    })).toThrow(/cannot be approved while schedule feasibility is unresolved/);
+  });
+
   it("reports preference reversals without changing outcome probabilities", () => {
     const world = twoRouteWorld("decision_evaluation");
     const before = Object.fromEntries(world.routes.map((route) => [route.id, hashJson(route.outcomeProbabilityAssessment)]));

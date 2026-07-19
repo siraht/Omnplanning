@@ -44,6 +44,7 @@ describe("hard-constraint execution solver", () => {
     const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
     const solution = solveExecutionPlan(world, problem(world.routes[0].id));
     expect(solution.status).toBe("feasible");
+    expect(solution.search.guarantee).toBe("feasible_witness");
     expect(solution.scheduledTasks.map((task) => [task.taskId, task.period])).toEqual([
       ["task-discovery", 1],
       ["task-offer", 2],
@@ -60,7 +61,8 @@ describe("hard-constraint execution solver", () => {
     expect(solution.status).toBe("infeasible");
     expect(solution.scheduledTasks).toHaveLength(0);
     expect(solution.unscheduledTasks[0].reason).toContain("resource capacities");
-    expect(solution.diagnostics[0]).toContain("utility ranking was not used to override");
+    expect(solution.search.guarantee).toBe("exhaustive_infeasibility");
+    expect(solution.diagnostics[0]).toContain("Complete bounded-domain search proved");
   });
 
   it("detects dependency cycles explicitly", () => {
@@ -71,6 +73,41 @@ describe("hard-constraint execution solver", () => {
     expect(solution.status).toBe("infeasible");
     expect(solution.unscheduledTasks.every((task) => task.reason === "dependency cycle")).toBe(true);
     expect(solution.diagnostics[0]).toContain("task-discovery -> task-pilot -> task-offer -> task-discovery");
+  });
+
+  it("backtracks out of a greedy resource placement that would falsely reject a feasible schedule", () => {
+    const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
+    const routeId = world.routes[0].id;
+    const solution = solveExecutionPlan(world, {
+      periods: 3,
+      periodLabel: "day",
+      resources: [{ id: "crew", label: "Only crew", capacityPerPeriod: 1, capacityByPeriod: {} }],
+      tasks: [
+        { id: "a-flexible", routeId, label: "Flexible build", dependencies: [], durationPeriods: 2, resourceRequirements: { crew: 1 }, deadlinePeriod: 3 },
+        { id: "z-urgent", routeId, label: "Urgent inspection", dependencies: [], durationPeriods: 1, resourceRequirements: { crew: 1 }, deadlinePeriod: 1 }
+      ]
+    });
+
+    expect(solution.status).toBe("feasible");
+    expect(solution.search.expandedStates).toBeGreaterThan(2);
+    expect(solution.scheduledTasks.map((task) => [task.taskId, task.startPeriod, task.endPeriod])).toEqual([
+      ["z-urgent", 1, 1],
+      ["a-flexible", 2, 3]
+    ]);
+  });
+
+  it("withholds feasibility when exact start-time search reaches its declared budget", () => {
+    const world = seedWorldFromTemplate("business_launch", "Launch a consulting offer");
+    const input = problem(world.routes[0].id) as ReturnType<typeof problem> & { maxExpandedStates: number };
+    input.maxExpandedStates = 1;
+    const solution = solveExecutionPlan(world, input);
+
+    expect(solution).toMatchObject({
+      status: "budget_exhausted",
+      scheduledTasks: [],
+      search: { guarantee: "no_feasibility_claim", expandedStates: 1, maxExpandedStates: 1 }
+    });
+    expect(solution.diagnostics.join(" ")).toContain("no route-feasibility claim");
   });
 
   it("rejects tasks assigned to unknown routes", () => {

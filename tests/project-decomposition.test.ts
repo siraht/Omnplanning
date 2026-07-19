@@ -361,6 +361,22 @@ describe("deep project decomposition", () => {
     expect(result.routes.every((route) => route.infeasibilityReasons.some((reason) => reason.includes("Schedule cannot place")))).toBe(true);
   });
 
+  it("withholds a project recommendation when exact schedule search reaches its budget", () => {
+    const fixture = scheduledProjectFixture();
+    fixture.executionModel.maxExpandedStates = 1;
+    const result = analyzeDecomposedProject(fixture);
+
+    expect(result).toMatchObject({
+      status: "budget_exhausted",
+      selectedRouteId: null,
+      selectedRoute: null,
+      sensitivity: null,
+      routeSearch: { limitReason: "schedule_search_budget" }
+    });
+    expect(result.routes.every((route) => route.executionSchedule?.status === "budget_exhausted")).toBe(true);
+    expect(result.diagnostics.join(" ")).toContain("no route recommendation");
+  });
+
   it("rejects schedule references to undeclared resource pools", () => {
     const fixture = scheduledProjectFixture();
     fixture.tasks.find((task: any) => task.kind === "atomic").schedule.resourceRequirements = { missing: 1 };

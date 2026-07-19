@@ -109,6 +109,7 @@ const routePlanInputSchema = z.object({
 export const routePlanningRequestSchema = z.object({
   periods: z.number().int().min(1).max(520),
   periodLabel: nonEmpty,
+  maxScheduleSearchStates: z.number().int().min(1).max(1_000_000).default(100_000),
   resources: executionProblemSchema.shape.resources,
   preferences: z.object({
     confirmed: z.literal(true),
@@ -257,7 +258,7 @@ export type PlannedNode = {
 
 export type RoutePlanAnalysis = {
   routeId: string;
-  feasibility: "feasible" | "infeasible";
+  feasibility: "feasible" | "infeasible" | "budget_exhausted";
   schedule: ExecutionSolution;
   nodes: PlannedNode[];
   hardConstraintFailures: string[];
@@ -298,7 +299,7 @@ export type RoutePlanningResult = {
   comparison: {
     decisionRule: RoutePlanningRequest["preferences"]["decisionRule"];
     recommendedRouteId?: string;
-    recommendationStatus: "stable" | "preference_sensitive" | "no_feasible_route";
+    recommendationStatus: "stable" | "preference_sensitive" | "no_feasible_route" | "schedule_budget_exhausted";
     feasibleRouteIds: string[];
     sensitivityWinners: string[];
     reversalConditions: Array<{ weights: Record<string, number>; winner: string }>;
@@ -442,6 +443,7 @@ function routeWinner(
   plans: RoutePlanAnalysis[],
   rule: RoutePlanningRequest["preferences"]["decisionRule"]
 ) {
+  if (plans.some((plan) => plan.feasibility === "budget_exhausted")) return undefined;
   const feasible = plans.filter((plan) => plan.feasibility === "feasible");
   if (!feasible.length) return undefined;
   if (rule === "minimax_regret") {
@@ -462,6 +464,7 @@ function analyzeWithWeights(
       periods: request.periods,
       periodLabel: request.periodLabel,
       schedulingDirection: "backward",
+      maxExpandedStates: request.maxScheduleSearchStates,
       resources: request.resources,
       tasks: route.workItems.map((item) => ({
         id: item.id,
@@ -562,8 +565,9 @@ export function planRoutes(world: PlanningWorld, input: unknown): RoutePlanningR
   if (collision) throw new Error(`planned node id ${collision.id} collides with an existing non-plan graph node`);
   const weights = normalizedWeights(request.preferences.terms);
   const plans = analyzeWithWeights(world, request, weights);
+  const scheduleBudgetExhausted = plans.some((plan) => plan.feasibility === "budget_exhausted");
   const recommendedRouteId = routeWinner(plans, request.preferences.decisionRule);
-  const reversals = sensitivitySettings(request.preferences.terms)
+  const reversals = scheduleBudgetExhausted ? [] : sensitivitySettings(request.preferences.terms)
     .map((setting) => ({
       weights: setting,
       winner: routeWinner(analyzeWithWeights(world, request, setting), request.preferences.decisionRule)
@@ -593,7 +597,9 @@ export function planRoutes(world: PlanningWorld, input: unknown): RoutePlanningR
     comparison: {
       decisionRule: request.preferences.decisionRule,
       recommendedRouteId,
-      recommendationStatus: !recommendedRouteId
+      recommendationStatus: scheduleBudgetExhausted
+        ? "schedule_budget_exhausted"
+        : !recommendedRouteId
         ? "no_feasible_route"
         : sensitivityWinners.length > 1
           ? "preference_sensitive"
@@ -608,7 +614,8 @@ export function planRoutes(world: PlanningWorld, input: unknown): RoutePlanningR
     diagnostics: [
       "Hard schedule constraints exclude routes before the declared decision rule runs.",
       "Soft penalties, utility, downside, regret, and robustness retain separate semantic measures.",
-      "Preference sensitivity never changes or normalizes route outcome forecasts."
+      "Preference sensitivity never changes or normalizes route outcome forecasts.",
+      ...(scheduleBudgetExhausted ? ["At least one route reached the schedule-search budget, so no route recommendation or approval claim is available."] : [])
     ]
   } satisfies Omit<RoutePlanningResult, "previewHash">;
   return { ...preview, previewHash: hashJson(preview) };
@@ -628,6 +635,9 @@ export function applyRoutePlanningResult(
   previewHash: string,
   actorSource: NonNullable<PlanningWorld["actorSource"]>
 ): PlanningWorld {
+  if (result.plans.some((plan) => plan.feasibility === "budget_exhausted")) {
+    throw new Error("route planning cannot be approved while schedule feasibility is unresolved; increase the search budget or simplify the schedule");
+  }
   const { previewHash: storedPreviewHash, ...preview } = result;
   if (previewHash !== storedPreviewHash || hashJson(preview) !== storedPreviewHash) {
     throw new Error("route planning preview hash is stale or does not match the approved analysis");

@@ -25,6 +25,7 @@ export const executionProblemSchema = z.object({
   periods: z.number().int().min(1).max(10_400).describe("Bounded execution horizon; supports up to twenty years of daily planning periods."),
   periodLabel: nonEmpty.default("week"),
   schedulingDirection: z.enum(["forward", "backward"]).default("forward"),
+  maxExpandedStates: z.number().int().min(1).max(1_000_000).default(100_000).describe("Maximum complete or partial start-time assignments inspected before feasibility search fails closed."),
   resources: z.array(executionResourceSchema).min(1),
   tasks: z.array(executionTaskSchema).min(1)
 });
@@ -42,9 +43,15 @@ export type ScheduledTask = {
 };
 
 export type ExecutionSolution = {
-  status: "feasible" | "infeasible";
+  status: "feasible" | "infeasible" | "budget_exhausted";
   semantics: "hard-constraint schedule; not a probability or utility score";
   schedulingDirection: "forward" | "backward";
+  search: {
+    algorithm: "bounded_start_time_backtracking";
+    guarantee: "feasible_witness" | "exhaustive_infeasibility" | "no_feasibility_claim";
+    expandedStates: number;
+    maxExpandedStates: number;
+  };
   scheduledTasks: ScheduledTask[];
   unscheduledTasks: Array<{ taskId: string; reason: string }>;
   resourceUtilization: Array<{
@@ -148,6 +155,12 @@ export function solveExecutionProblem(input: unknown, knownRouteIds: Iterable<st
       status: "infeasible",
       semantics: "hard-constraint schedule; not a probability or utility score",
       schedulingDirection: problem.schedulingDirection,
+      search: {
+        algorithm: "bounded_start_time_backtracking",
+        guarantee: "exhaustive_infeasibility",
+        expandedStates: 0,
+        maxExpandedStates: problem.maxExpandedStates
+      },
       scheduledTasks: [],
       unscheduledTasks: cyclic.map((taskId) => ({ taskId, reason: "dependency cycle" })),
       resourceUtilization: [],
@@ -161,8 +174,6 @@ export function solveExecutionProblem(input: unknown, knownRouteIds: Iterable<st
   const resourceById = new Map(problem.resources.map((resource) => [resource.id, resource]));
   const used = new Map<string, number>();
   const scheduledById = new Map<string, ScheduledTask>();
-  const unscheduledTasks: ExecutionSolution["unscheduledTasks"] = [];
-
   const capacityAt = (resourceId: string, period: number) => {
     const resource = resourceById.get(resourceId)!;
     return resource.capacityByPeriod[String(period)] ?? resource.capacityPerPeriod;
@@ -181,69 +192,114 @@ export function solveExecutionProblem(input: unknown, knownRouteIds: Iterable<st
       }
     }
   };
+  const unreserve = (task: ExecutionProblem["tasks"][number], startPeriod: number) => {
+    for (const [resourceId, requirement] of Object.entries(task.resourceRequirements)) {
+      for (let offset = 0; offset < task.durationPeriods; offset += 1) {
+        const key = `${resourceId}:${startPeriod + offset}`;
+        const next = (used.get(key) ?? 0) - requirement;
+        if (next <= 0) used.delete(key);
+        else used.set(key, next);
+      }
+    }
+  };
 
-  const schedulingOrder = problem.schedulingDirection === "backward" ? [...orderedIds].reverse() : orderedIds;
-  for (const taskId of schedulingOrder) {
+  // Precedence-only windows are admissible bounds: resources can narrow them, never widen them.
+  const earliestById = new Map<string, number>();
+  for (const taskId of orderedIds) {
     const task = taskById.get(taskId)!;
-    const dependentIds = dependents.get(taskId) ?? [];
-    const unresolved =
-      problem.schedulingDirection === "forward"
-        ? task.dependencies.find((dependency) => !scheduledById.has(dependency))
-        : dependentIds.find((dependent) => !scheduledById.has(dependent));
-    if (unresolved) {
-      const relation = problem.schedulingDirection === "forward" ? "dependency" : "dependent";
-      unscheduledTasks.push({ taskId, reason: `${relation} ${unresolved} was not scheduled` });
-      continue;
-    }
-    const firstPeriod =
-      problem.schedulingDirection === "forward"
-        ? Math.max(
-            task.earliestPeriod,
-            ...task.dependencies.map((dependency) => scheduledById.get(dependency)!.endPeriod + 1)
-          )
-        : task.earliestPeriod;
-    const lastEndPeriod =
-      problem.schedulingDirection === "backward"
-        ? Math.min(
-            task.deadlinePeriod ?? problem.periods,
-            ...dependentIds.map((dependent) => scheduledById.get(dependent)!.startPeriod - 1)
-          )
-        : Math.min(problem.periods, task.deadlinePeriod ?? problem.periods);
-    const lastStartPeriod = lastEndPeriod - task.durationPeriods + 1;
-    let selectedPeriod: number | undefined;
-    if (problem.schedulingDirection === "forward") {
-      for (let period = firstPeriod; period <= lastStartPeriod; period += 1) {
-        if (fitsAt(task, period)) {
-          selectedPeriod = period;
-          break;
-        }
-      }
-    } else {
-      for (let period = lastStartPeriod; period >= firstPeriod; period -= 1) {
-        if (fitsAt(task, period)) {
-          selectedPeriod = period;
-          break;
-        }
-      }
-    }
-    if (!selectedPeriod) {
-      unscheduledTasks.push({
-        taskId,
-        reason: `no ${task.durationPeriods}-period window from ${firstPeriod} through ${lastEndPeriod} satisfies dependencies, resource calendars, resource capacities, and deadlines`
-      });
-      continue;
-    }
-    reserve(task, selectedPeriod);
-    scheduledById.set(taskId, {
-      taskId,
-      routeId: task.routeId,
-      period: selectedPeriod,
-      startPeriod: selectedPeriod,
-      endPeriod: selectedPeriod + task.durationPeriods - 1,
-      durationPeriods: task.durationPeriods,
-      resourceRequirements: task.resourceRequirements
-    });
+    earliestById.set(taskId, Math.max(
+      task.earliestPeriod,
+      ...task.dependencies.map((dependency) => earliestById.get(dependency)! + taskById.get(dependency)!.durationPeriods)
+    ));
   }
+  const latestStartById = new Map<string, number>();
+  for (const taskId of [...orderedIds].reverse()) {
+    const task = taskById.get(taskId)!;
+    const ownLatest = Math.min(problem.periods, task.deadlinePeriod ?? problem.periods) - task.durationPeriods + 1;
+    const successorLatest = (dependents.get(taskId) ?? []).map(
+      (dependent) => latestStartById.get(dependent)! - task.durationPeriods
+    );
+    latestStartById.set(taskId, Math.min(ownLatest, ...successorLatest));
+  }
+
+  const blockingReasons = new Map<string, string>();
+  let expandedStates = 0;
+  let budgetExhausted = false;
+
+  const startWindow = (task: ExecutionProblem["tasks"][number]) => {
+    const assignedDependencyEnds = task.dependencies
+      .map((dependency) => scheduledById.get(dependency)?.endPeriod)
+      .filter((period): period is number => period !== undefined);
+    return {
+      first: Math.max(earliestById.get(task.id)!, ...(assignedDependencyEnds.map((period) => period + 1))),
+      last: latestStartById.get(task.id)!
+    };
+  };
+  const candidateStarts = (task: ExecutionProblem["tasks"][number]) => {
+    const { first, last } = startWindow(task);
+    const candidates: number[] = [];
+    if (problem.schedulingDirection === "forward") {
+      for (let period = first; period <= last; period += 1) if (fitsAt(task, period)) candidates.push(period);
+    } else {
+      for (let period = last; period >= first; period -= 1) if (fitsAt(task, period)) candidates.push(period);
+    }
+    return { first, last, candidates };
+  };
+  const remainingHaveWindows = (fromIndex: number) => {
+    for (let index = fromIndex; index < orderedIds.length; index += 1) {
+      const task = taskById.get(orderedIds[index])!;
+      const { first, last, candidates } = candidateStarts(task);
+      if (candidates.length === 0) {
+        blockingReasons.set(task.id, `no ${task.durationPeriods}-period window from ${first} through ${last + task.durationPeriods - 1} satisfies precedence, resource calendars, resource capacities, and deadlines`);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const search = (index: number): boolean => {
+    if (expandedStates >= problem.maxExpandedStates) {
+      budgetExhausted = true;
+      return false;
+    }
+    expandedStates += 1;
+    if (index === orderedIds.length) return true;
+    const task = taskById.get(orderedIds[index])!;
+    const { first, last, candidates } = candidateStarts(task);
+    if (candidates.length === 0) {
+      blockingReasons.set(task.id, `no ${task.durationPeriods}-period window from ${first} through ${last + task.durationPeriods - 1} satisfies precedence, resource calendars, resource capacities, and deadlines`);
+      return false;
+    }
+    for (const startPeriod of candidates) {
+      reserve(task, startPeriod);
+      scheduledById.set(task.id, {
+        taskId: task.id,
+        routeId: task.routeId,
+        period: startPeriod,
+        startPeriod,
+        endPeriod: startPeriod + task.durationPeriods - 1,
+        durationPeriods: task.durationPeriods,
+        resourceRequirements: task.resourceRequirements
+      });
+      if (remainingHaveWindows(index + 1) && search(index + 1)) return true;
+      scheduledById.delete(task.id);
+      unreserve(task, startPeriod);
+      if (budgetExhausted) return false;
+    }
+    return false;
+  };
+
+  const feasible = orderedIds.every((taskId) => earliestById.get(taskId)! <= latestStartById.get(taskId)!) && search(0);
+  const status: ExecutionSolution["status"] = feasible ? "feasible" : budgetExhausted ? "budget_exhausted" : "infeasible";
+  if (!feasible) {
+    scheduledById.clear();
+    used.clear();
+  }
+  const unscheduledTasks: ExecutionSolution["unscheduledTasks"] = status === "feasible" ? [] : status === "budget_exhausted"
+    ? problem.tasks.map((task) => ({ taskId: task.id, reason: `the ${problem.maxExpandedStates}-state schedule-search budget ended before feasibility or infeasibility was proven` }))
+    : (blockingReasons.size
+        ? [...blockingReasons].sort(([left], [right]) => left.localeCompare(right)).map(([taskId, reason]) => ({ taskId, reason }))
+        : problem.tasks.filter((task) => earliestById.get(task.id)! > latestStartById.get(task.id)!).map((task) => ({ taskId: task.id, reason: "precedence, duration, earliest-period, and deadline bounds have no common start window" })));
 
   const resourceUtilization = problem.resources.flatMap((resource) =>
     Array.from({ length: problem.periods }, (_, index) => {
@@ -258,16 +314,29 @@ export function solveExecutionProblem(input: unknown, knownRouteIds: Iterable<st
       };
     })
   );
+  const scheduledTasks = [...scheduledById.values()].sort((left, right) =>
+    problem.schedulingDirection === "forward"
+      ? left.startPeriod - right.startPeriod || left.taskId.localeCompare(right.taskId)
+      : right.startPeriod - left.startPeriod || left.taskId.localeCompare(right.taskId)
+  );
   return {
-    status: unscheduledTasks.length ? "infeasible" : "feasible",
+    status,
     semantics: "hard-constraint schedule; not a probability or utility score",
     schedulingDirection: problem.schedulingDirection,
-    scheduledTasks: [...scheduledById.values()],
+    search: {
+      algorithm: "bounded_start_time_backtracking",
+      guarantee: status === "feasible" ? "feasible_witness" : status === "infeasible" ? "exhaustive_infeasibility" : "no_feasibility_claim",
+      expandedStates,
+      maxExpandedStates: problem.maxExpandedStates
+    },
+    scheduledTasks,
     unscheduledTasks,
     resourceUtilization,
-    diagnostics: unscheduledTasks.length
-      ? ["Hard constraints prevented a complete schedule; utility ranking was not used to override them."]
-      : ["All tasks satisfy declared dependencies, periods, deadlines, and resource capacities."]
+    diagnostics: status === "feasible"
+      ? ["A complete schedule witnesses that every declared dependency, period, deadline, and resource-capacity constraint is satisfied."]
+      : status === "infeasible"
+        ? ["Complete bounded-domain search proved that no schedule satisfies every declared dependency, period, deadline, and resource-capacity constraint."]
+        : ["The declared search budget ended without a complete schedule or an exhaustive infeasibility proof; no route-feasibility claim is made."]
   };
 }
 

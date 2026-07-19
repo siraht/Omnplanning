@@ -210,6 +210,10 @@ export function buildOperatingGuide(world: PlanningWorld): OperatingGuide {
   const recommendedRouteId = result.comparison.recommendedRouteId;
   const sensitive = result.comparison.recommendationStatus === "preference_sensitive";
   const routes = result.plans.map((plan): RouteOperatingGuide => {
+    if (plan.feasibility === "budget_exhausted") {
+      throw new OperatingGuideUnavailableError("An unresolved schedule-search budget cannot produce an approved operating guide.");
+    }
+    const feasibility = plan.feasibility;
     const route = request.routes.find((item) => item.routeId === plan.routeId);
     if (!route) throw new OperatingGuideUnavailableError(`The approved result has no frozen request for route ${plan.routeId}.`);
     const nodeById = new Map(plan.nodes.map((node) => [node.id, node]));
@@ -262,7 +266,7 @@ export function buildOperatingGuide(world: PlanningWorld): OperatingGuide {
       )?.status
     }));
     const posture = currentPosture(
-      plan.feasibility === "feasible",
+      feasibility === "feasible",
       recommendedRouteId === plan.routeId,
       sensitive,
       backwardsPhases.flatMap((phase) => phase.workItems),
@@ -272,8 +276,8 @@ export function buildOperatingGuide(world: PlanningWorld): OperatingGuide {
     return {
       routeId: plan.routeId,
       label: routeLabel(world, plan.routeId),
-      feasibility: plan.feasibility,
-      decisionPosition: plan.feasibility === "infeasible"
+      feasibility,
+      decisionPosition: feasibility === "infeasible"
         ? "infeasible"
         : recommendedRouteId === plan.routeId
           ? "recommended_by_confirmed_rule"
@@ -281,7 +285,7 @@ export function buildOperatingGuide(world: PlanningWorld): OperatingGuide {
       currentPosture: posture.posture,
       postureReason: posture.reason,
       backwardsPhases,
-      commitmentLadder: commitmentLadder(posture.posture, backwardsPhases, evidenceGates, stopConditions, checks, plan.feasibility),
+      commitmentLadder: commitmentLadder(posture.posture, backwardsPhases, evidenceGates, stopConditions, checks, feasibility),
       evidenceGates,
       risks: route.risks.map((item) => ({ ...item })),
       stopConditions,

@@ -125,6 +125,7 @@ const projectExecutionModelSchema = z.object({
   periodLabel: nonEmpty.default("week"),
   periodsPerYear: z.number().int().min(1).max(366).optional().describe("Required when recurring work is occurrence-expanded across years."),
   schedulingDirection: z.enum(["forward", "backward"]).default("forward"),
+  maxExpandedStates: z.number().int().min(1).max(1_000_000).default(100_000).describe("Bounded exact start-time search budget; exhaustion withholds route selection."),
   resources: z.array(executionResourceSchema).min(1).max(200)
 }).describe("Named hard-capacity calendars used to prove whether each declared route can actually be scheduled.");
 
@@ -671,7 +672,7 @@ export type DecomposedProjectAnalysis = {
     expandedPartialCount?: number;
     prunedRouteCount?: number;
     pruneReasons?: Array<{ reason: string; routeCount: number }>;
-    limitReason?: "partial_node_budget" | "route_evaluation_budget";
+    limitReason?: "partial_node_budget" | "route_evaluation_budget" | "schedule_search_budget";
   };
   feasibleRouteCount: number;
   selectedRouteId: string | null;
@@ -1328,7 +1329,11 @@ function finalizeOccurrenceSchedule(
     });
   }
   const rollingFailures = rollingLimitChecks.filter((check) => !check.satisfied);
-  const status = executionSchedule.status === "infeasible" || rollingFailures.length ? "infeasible" : "feasible";
+  const status = executionSchedule.status === "budget_exhausted"
+    ? "budget_exhausted"
+    : executionSchedule.status === "infeasible" || rollingFailures.length
+      ? "infeasible"
+      : "feasible";
   return {
     ...plan.summary,
     status,
@@ -1403,6 +1408,9 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     : occurrencePlan?.summary;
   if (executionSchedule?.status === "infeasible") for (const unscheduled of executionSchedule.unscheduledTasks) {
     reasons.push(`Schedule cannot place ${unscheduled.taskId}: ${unscheduled.reason}.`);
+  }
+  if (executionSchedule?.status === "budget_exhausted") {
+    reasons.push(`Schedule feasibility is unresolved because the ${executionSchedule.search.maxExpandedStates}-state search budget ended; this is not an infeasibility claim.`);
   }
   for (const check of occurrenceSchedule?.rollingLimitChecks.filter((candidate) => !candidate.satisfied) ?? []) {
     reasons.push(`Recurring task ${check.taskId} exceeds its ${check.periods}-period rolling limit (${check.observedPeakOccurrences}/${check.maxOccurrences} occurrences, ${check.observedPeakHours}${check.maxHours === undefined ? "h observed" : `/${check.maxHours}h`}).`);
@@ -1750,6 +1758,33 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
       prunedRouteCount: constraintSearch.prunedRouteCount,
       pruneReasons: constraintSearch.pruneReasons,
       limitReason: constraintSearch.limitReason
+    },
+    feasibleRouteCount: feasibleCount,
+    selectedRouteId: null,
+    selectedRoute: null,
+    sensitivity: null,
+    routes: routes.sort((left, right) => left.routeId.localeCompare(right.routeId))
+  };
+  const scheduleBudgetRoutes = routes.filter((route) => route.executionSchedule?.status === "budget_exhausted");
+  if (scheduleBudgetRoutes.length) return {
+    ...base,
+    status: "budget_exhausted",
+    diagnostics: [
+      `${scheduleBudgetRoutes.length} evaluated route${scheduleBudgetRoutes.length === 1 ? " reached" : "s reached"} the bounded exact schedule-search limit, so route feasibility and ranking remain unresolved.`,
+      "Increase executionModel.maxExpandedStates, narrow the scheduling windows, or split the project before approval; no route recommendation or sensitivity claim is made."
+    ],
+    routeSearch: {
+      strategy: exhaustive ? "exhaustive" : constraintSearch ? "constraint_pruned" : "deterministic_beam",
+      guarantee: "best_evaluated_candidate_no_global_optimality",
+      evaluatedRouteCount: routes.length,
+      coverageFraction: globalSearch ? 1 : Number((routes.length / combinationCount).toPrecision(8)),
+      ...(!exhaustive && declaredSearch.strategy === "deterministic_beam" ? { beamWidth: declaredSearch.beamWidth } : {}),
+      ...(constraintSearch ? {
+        expandedPartialCount: constraintSearch.expandedPartialCount,
+        prunedRouteCount: constraintSearch.prunedRouteCount,
+        pruneReasons: constraintSearch.pruneReasons
+      } : {}),
+      limitReason: "schedule_search_budget"
     },
     feasibleRouteCount: feasibleCount,
     selectedRouteId: null,
