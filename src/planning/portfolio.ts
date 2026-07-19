@@ -178,6 +178,14 @@ function selectionId(selections: Record<string, string | null>): string {
   return Object.entries(selections).sort(([left], [right]) => left.localeCompare(right)).map(([caseId, routeId]) => `${caseId}=${routeId ?? "defer"}`).join("|");
 }
 
+function selectionDescription(portfolio: PlanningPortfolioRequest, selections: Record<string, string | null>): string {
+  return portfolio.cases.map((member) => {
+    const routeId = selections[member.caseId];
+    const route = routeId ? member.routes.find((candidate) => candidate.id === routeId) : undefined;
+    return `${member.label}: ${route?.label ?? "defer"}`;
+  }).join("; ");
+}
+
 function enumerate(portfolio: PlanningPortfolioRequest): Array<Record<string, string | null>> {
   let selections: Array<Record<string, string | null>> = [{}];
   for (const member of portfolio.cases) {
@@ -334,7 +342,7 @@ export function analyzePlanningPortfolio(input: unknown): PlanningPortfolioAnaly
     status: selected ? "completed" : "infeasible",
     diagnostics: selected ? [
       `Enumerated all ${combinationCount} declared focus sets; ${feasible.length} satisfy every hard cross-case constraint.`,
-      `Selected ${selected.selectionId} using ${portfolio.decisionRule.mode}.`,
+      `Selected ${selectionDescription(portfolio, selected.selections)} using ${portfolio.decisionRule.mode}.`,
       `${feasible.filter((selection) => selection.paretoEfficient).length} feasible selections remain Pareto-efficient across declared utility and peak resource utilization.`
     ] : [`None of ${combinationCount} declared focus sets satisfy every hard cross-case constraint.`],
     feasibleCount: feasible.length,
@@ -348,7 +356,7 @@ export function analyzePlanningPortfolio(input: unknown): PlanningPortfolioAnaly
         const peak = selected.renewableUse.filter((item) => item.resourceId === resource.id).sort((left, right) => right.utilization - left.utilization || left.period - right.period)[0];
         return `${resource.id} peaks at ${round((peak?.utilization ?? 0) * 100)}% in ${portfolio.periodLabel} ${peak?.period ?? 1}; a higher demand or protected reserve can reverse feasibility.`;
       }),
-      ...(closestBlocked ? [`Closest blocked focus set ${closestBlocked.selectionId}: ${closestBlocked.infeasibilityReasons.join(" ")}`] : [])
+      ...(closestBlocked ? [`Closest blocked focus set (${selectionDescription(portfolio, closestBlocked.selections)}): ${closestBlocked.infeasibilityReasons.join(" ")}`] : [])
     ] : closestBlocked?.infeasibilityReasons ?? []
   };
 }
