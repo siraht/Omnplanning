@@ -102,7 +102,8 @@
     "steps": [
       {"id": "research", "label": "Research", "preconditions": ["problem-defined"], "addEffects": ["evidence-collected"], "deleteEffects": []},
       {"id": "design", "label": "Design", "preconditions": ["evidence-collected"], "addEffects": ["pilot-designed"], "deleteEffects": []},
-      {"id": "deliver", "label": "Deliver", "preconditions": ["pilot-designed"], "addEffects": ["pilot-delivered"], "deleteEffects": []}
+      {"id": "deliver", "label": "Deliver", "preconditions": ["pilot-designed"], "addEffects": ["pilot-delivered"], "deleteEffects": []},
+      {"id": "archive-evidence", "label": "Archive temporary evidence", "preconditions": [], "addEffects": ["evidence-archived"], "deleteEffects": ["evidence-collected"]}
     ],
     "orderings": [
       {"before": "research", "after": "design"},
@@ -111,7 +112,10 @@
     "causalLinks": [
       {"producer": "research", "consumer": "design", "condition": "evidence-collected"},
       {"producer": "design", "consumer": "deliver", "condition": "pilot-designed"}
-    ]
+    ],
+    "resolutionMode": "resolve",
+    "maxResolutionStates": 1000,
+    "maxAddedOrderings": 20
   },
   "temporalNetwork": {
     "events": ["start", "evidence-reviewed", "pilot-started", "pilot-finished"],

@@ -814,9 +814,9 @@ function resolvePartialOrderThreats(
     }
     const threat = threats[0];
     const candidates: PartialOrderResolutionOrdering[] = [
-      ...(threat.producerStepId === null ? [] : [{ before: threat.threateningStepId, after: threat.producerStepId, strategy: "demotion" as const }]),
-      { before: threat.consumerStepId, after: threat.threateningStepId, strategy: "promotion" as const }
-    ].sort((left, right) => `${left.before}->${left.after}`.localeCompare(`${right.before}->${right.after}`));
+      { before: threat.consumerStepId, after: threat.threateningStepId, strategy: "promotion" },
+      ...(threat.producerStepId === null ? [] : [{ before: threat.threateningStepId, after: threat.producerStepId, strategy: "demotion" as const }])
+    ];
     for (const candidate of candidates) {
       const nextClosure = extendPartialOrderClosure(ids, closure, candidate);
       if (!nextClosure) continue;

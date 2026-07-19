@@ -91,10 +91,12 @@ function starterRequest(world: PlanningWorld) {
       initialFacts: ["current-state-known"],
       steps: [
         { id: "investigate", label: "Investigate", preconditions: ["current-state-known"], addEffects: ["evidence-ready"], deleteEffects: [] },
-        { id: "execute", label: "Execute", preconditions: ["evidence-ready"], addEffects: ["outcome-achieved"], deleteEffects: [] }
+        { id: "execute", label: "Execute", preconditions: ["evidence-ready"], addEffects: ["outcome-achieved"], deleteEffects: [] },
+        { id: "archive-evidence", label: "Archive temporary evidence", preconditions: [], addEffects: ["evidence-archived"], deleteEffects: ["evidence-ready"] }
       ],
       orderings: [{ before: "investigate", after: "execute" }],
-      causalLinks: [{ producer: "investigate", consumer: "execute", condition: "evidence-ready" }]
+      causalLinks: [{ producer: "investigate", consumer: "execute", condition: "evidence-ready" }],
+      resolutionMode: "resolve", maxResolutionStates: 1000, maxAddedOrderings: 20
     },
     temporalNetwork: {
       events: ["start", "evidence-ready", "outcome"], anchorEvent: "start",
