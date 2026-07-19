@@ -77,6 +77,7 @@ import { runKernelPreview } from "./computation/kernels.js";
 import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } from "./export/sharingExports.js";
 import { findPackageRoot } from "./runtimePaths.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
+import { applyDebtPayoffIntegration, previewDebtPayoffIntegration } from "./domainPacks/debtPayoffIntegration.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { previewMethodTaskProposal } from "./planning/methodTaskProposal.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
@@ -2195,6 +2196,67 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             error: {
               code: "debt_payoff_contract_invalid",
               message: validationErrorMessage(error, "debt payoff contract invalid")
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/cases/:id/domain-packs/debt-payoff/approval-preview", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/:id/domain-packs/debt-payoff/approval-preview", () => {
+      const world = repository.getWorld(request.params.id);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        return { status: 200, body: previewDebtPayoffIntegration(world, request.body.request) };
+      } catch (error) {
+        return {
+          status: 400,
+          body: {
+            error: {
+              code: "debt_payoff_approval_preview_invalid",
+              message: validationErrorMessage(error, "debt payoff approval preview invalid")
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/cases/:id/domain-packs/debt-payoff/approve", (request, response) => {
+    void executeMutation(request, response, "POST:/api/cases/:id/domain-packs/debt-payoff/approve", (actorSource) => {
+      const world = repository.getWorld(request.params.id);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposed = applyDebtPayoffIntegration(
+          world,
+          request.body.request,
+          String(request.body.previewHash ?? ""),
+          actorSource
+        );
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "computation",
+          `Approved exact debt-payoff strategy ${String(request.body.request?.selectedStrategy ?? "")}.`
+        );
+        return {
+          status: 200,
+          body: {
+            committed: true,
+            caseId: committed.case.id,
+            selectedStrategy: request.body.request?.selectedStrategy,
+            approvedPreviewHash: request.body.previewHash,
+            world: committed
+          }
+        };
+      } catch (error) {
+        return {
+          status: 409,
+          body: {
+            error: {
+              code: "debt_payoff_approval_conflict",
+              message: validationErrorMessage(error, "debt payoff approval conflict")
             }
           }
         };

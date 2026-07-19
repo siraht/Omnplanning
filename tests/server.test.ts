@@ -1894,6 +1894,59 @@ describe("API mutation integrity", () => {
     expect(await invalid.json()).toMatchObject({ error: { code: "debt_payoff_contract_invalid" } });
   });
 
+  it("previews and approves one exact debt strategy into versioned case execution", async () => {
+    const created = await post("/api/cases", "debt-approval-case", { goal: "Pay off my debt safely", template: "debt_payoff" });
+    const { caseId } = await created.json() as { caseId: string };
+    const request = {
+      contractVersion: "1.0",
+      request: {
+        startMonth: "2026-08",
+        accounts: [{
+          id: "card",
+          name: "Card",
+          balance: 1200,
+          annualPercentageRate: 0,
+          minimumPayment: 100,
+          status: "current",
+          rateType: "fixed",
+          provenance: ["statement"]
+        }],
+        monthlyDebtBudget: 100,
+        currentEmergencyBuffer: 500,
+        targetEmergencyBuffer: 500,
+        incomeStability: "stable",
+        assumptions: ["No new charges."]
+      },
+      selectedStrategy: "avalanche",
+      rationale: "Use the lowest modeled interest route under the confirmed statement inputs."
+    };
+    const versionsBefore = repository.listVersions(caseId).length;
+    const previewResponse = await post(`/api/cases/${caseId}/domain-packs/debt-payoff/approval-preview`, "debt-approval-preview", { request });
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as { previewHash: string };
+    expect(preview).toMatchObject({ committed: false, selectedStrategy: "avalanche", effects: { executableTasks: 8, monitoringChecks: 6 } });
+    expect(repository.listVersions(caseId)).toHaveLength(versionsBefore);
+
+    const approval = await post(`/api/cases/${caseId}/domain-packs/debt-payoff/approve`, "debt-approval-commit", { request, previewHash: preview.previewHash });
+    expect(approval.status).toBe(200);
+    expect(await approval.json()).toMatchObject({
+      committed: true,
+      selectedStrategy: "avalanche",
+      world: {
+        routes: expect.arrayContaining([expect.objectContaining({ id: "domain:debt-payoff:route:avalanche" })]),
+        tasks: expect.arrayContaining([expect.objectContaining({ id: "domain:debt-payoff:task:debt.verify" })])
+      }
+    });
+    expect(repository.listVersions(caseId)).toHaveLength(versionsBefore + 1);
+
+    const stale = await post(`/api/cases/${caseId}/domain-packs/debt-payoff/approve`, "debt-approval-stale", {
+      request: { ...request, rationale: "Changed after preview." },
+      previewHash: preview.previewHash
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "debt_payoff_approval_conflict" } });
+  });
+
   it("versions task transitions and refuses evidence-free completion", async () => {
     const created = await post("/api/cases", "task-case", { goal: "Complete a bounded validation task" });
     const { caseId } = (await created.json()) as { caseId: string };
