@@ -198,6 +198,37 @@ describe("approved project integration", () => {
     expect(validatePlanningWorld(reapplied)).toMatchObject({ ok: true, errors: [] });
   });
 
+  it("requires revalidation of completed downstream work when an upstream source task changes", () => {
+    const world = buildSampleWorld();
+    const request = corpus() as any;
+    const preview = previewProjectIntegration(world, request, projectId);
+    const integrated = applyProjectIntegration(world, request, projectId, preview.previewHash, actor);
+    const upstreamId = `project:${projectId}:task:measure-deck`;
+    const dependentId = integrated.graph.edges.find((edge) => edge.fromNodeId === upstreamId && edge.type === "enables")?.toNodeId;
+    expect(dependentId).toBeDefined();
+    const completed = {
+      ...integrated,
+      tasks: integrated.tasks.map((task) => [upstreamId, dependentId].includes(task.id) && task.execution
+        ? { ...task, execution: { ...task.execution, status: "completed" as const, rationale: "Previously accepted.", completionEvidenceIds: ["historic-proof"] } }
+        : task),
+      graph: {
+        ...integrated.graph,
+        nodes: integrated.graph.nodes.map((task) => [upstreamId, dependentId].includes(task.id) && task.execution
+          ? { ...task, execution: { ...task.execution, status: "completed" as const, rationale: "Previously accepted.", completionEvidenceIds: ["historic-proof"] } }
+          : task)
+      }
+    };
+    const editedRequest = structuredClone(request);
+    editedRequest.projects.find((candidate: any) => candidate.projectId === projectId).tasks.find((task: any) => task.id === "measure-deck").label += " under the revised acceptance wording";
+
+    const editedPreview = previewProjectIntegration(completed, editedRequest, projectId);
+    expect(editedPreview.effects.revalidationTaskIds).toEqual(expect.arrayContaining([upstreamId, dependentId!]));
+    expect(editedPreview.effects.changes.find((change) => change.entityType === "task")?.updatedIds).toEqual(expect.arrayContaining([upstreamId, dependentId!]));
+    const reapplied = applyProjectIntegration(completed, editedRequest, projectId, editedPreview.previewHash, actor);
+    expect(reapplied.tasks.find((task) => task.id === upstreamId)?.execution).toMatchObject({ status: "queued", rationale: expect.stringContaining("requires revalidation") });
+    expect(reapplied.tasks.find((task) => task.id === dependentId)?.execution).toMatchObject({ status: "queued", rationale: expect.stringContaining("requires revalidation") });
+  });
+
   it("clears numeric forecasts when an approved project changes the execution policy", () => {
     const base = buildSampleWorld();
     const numeric: typeof base = {

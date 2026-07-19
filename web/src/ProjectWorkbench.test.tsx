@@ -338,6 +338,7 @@ describe("project route atlas", () => {
         replacesPriorProjectLayer: false,
         policyContextChanged: true,
         invalidatedRouteAssessmentIds: ["forecast-1"],
+        revalidationTaskIds: ["task-9"],
         changes: [
           { entityType: "task", addedIds: ["task-1"], updatedIds: [], removedIds: [], unchangedIds: [] },
           { entityType: "decision", addedIds: ["decision-1"], updatedIds: [], removedIds: [], unchangedIds: [] },
@@ -369,6 +370,7 @@ describe("project route atlas", () => {
     expect(within(approval).getByText("10", { selector: "dd" })).toBeInTheDocument();
     expect(within(approval).getByRole("heading", { name: "Exact change set" })).toBeInTheDocument();
     expect(within(approval).getByText(/1 existing route forecast will become unquantified/)).toBeInTheDocument();
+    expect(within(approval).getByText(/1 in-progress or completed downstream task will return to the queue/)).toBeInTheDocument();
     expect(within(approval).getByText("2 add · 0 update · 0 remove · 0 unchanged")).toBeInTheDocument();
     expect(within(approval).getByText(/Exact preview · preview-hash-123/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Approve and add to case" }));

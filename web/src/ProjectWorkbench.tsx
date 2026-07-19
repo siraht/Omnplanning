@@ -210,6 +210,7 @@ type IntegrationPreview = {
     replacesPriorProjectLayer: boolean;
     policyContextChanged: boolean;
     invalidatedRouteAssessmentIds: string[];
+    revalidationTaskIds: string[];
     changes: Array<{
       entityType: "task" | "decision" | "dependency" | "monitoring";
       addedIds: string[];
@@ -957,6 +958,7 @@ export function ProjectWorkbench({ world, onCaseUpdated, taskIntake }: { world?:
                               <div><dt>Approved choices</dt><dd>{integrationPreview.effects.decisionRecords}</dd></div>
                               <div><dt>Dependency edges</dt><dd>{integrationPreview.effects.dependencyEdges}</dd></div>
                               <div><dt>Monitoring checks</dt><dd>{integrationPreview.effects.monitoringChecks ?? 0}</dd></div>
+                              <div><dt>Execution revalidation</dt><dd>{integrationPreview.effects.revalidationTaskIds?.length ?? 0}</dd></div>
                             </dl>
                             <p>{integrationPreview.effects.replacesPriorProjectLayer ? "This replaces the prior generated layer for this project; unchanged task sources retain their execution state." : "This adds a new generated project layer without changing unrelated case work."}</p>
                             <div className="project-case-approval__changes">
@@ -975,6 +977,7 @@ export function ProjectWorkbench({ world, onCaseUpdated, taskIntake }: { world?:
                                 Approval changes the execution policy, so {integrationPreview.effects.invalidatedRouteAssessmentIds.length} existing route forecast{integrationPreview.effects.invalidatedRouteAssessmentIds.length === 1 ? "" : "s"} will become unquantified until rerun.
                               </p>
                             )}
+                            {(integrationPreview.effects.revalidationTaskIds?.length ?? 0) > 0 && <p className="project-case-approval__forecast-warning" role="note">{integrationPreview.effects.revalidationTaskIds.length} in-progress or completed downstream task{integrationPreview.effects.revalidationTaskIds.length === 1 ? "" : "s"} will return to the queue because upstream source work changed. Prior versions and evidence remain in history.</p>}
                             <small>Exact preview · {integrationPreview.previewHash.slice(0, 16)} · base version {integrationPreview.baseVersionId.slice(0, 12)}</small>
                             <div>
                               <button className="button button--primary" onClick={() => void approveForCase()} disabled={Boolean(integrationBusy)}>

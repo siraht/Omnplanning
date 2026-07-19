@@ -29,6 +29,7 @@ export type ProjectIntegrationPreview = {
     replacesPriorProjectLayer: boolean;
     policyContextChanged: boolean;
     invalidatedRouteAssessmentIds: string[];
+    revalidationTaskIds: string[];
     changes: Array<{
       entityType: "task" | "decision" | "dependency" | "monitoring";
       addedIds: string[];
@@ -169,6 +170,7 @@ function integrationEffects(
   projectSourceHash: string
 ) {
   const units = integrationUnits(project, analysis);
+  const dependencyPairs = integrationDependencyPairs(project, analysis, units);
   const blockedTasks = units.filter((unit) => {
     const accessBlocked = unit.task.accessRequirementIds.some((requirementId) => {
       const requirement = project.accessRequirements.find((candidate) => candidate.id === requirementId);
@@ -194,6 +196,26 @@ function integrationEffects(
     const existing = world.tasks.find((task) => task.id === taskId(project.projectId, unit.unitId));
     return existing?.payloadRef === unitPayloadRef(project.projectId, unit);
   }).map((unit) => taskId(project.projectId, unit.unitId)));
+  const changedUnitIds = new Set(units.filter((unit) => {
+    const existing = world.tasks.find((task) => task.id === taskId(project.projectId, unit.unitId));
+    return Boolean(existing && existing.payloadRef !== unitPayloadRef(project.projectId, unit));
+  }).map((unit) => unit.unitId));
+  const dependents = new Map<string, string[]>();
+  for (const [dependency, dependent] of dependencyPairs) dependents.set(dependency.unitId, [...(dependents.get(dependency.unitId) ?? []), dependent.unitId]);
+  const impactedUnitIds = new Set(changedUnitIds);
+  const queue = [...changedUnitIds];
+  while (queue.length) {
+    const current = queue.shift()!;
+    for (const dependent of dependents.get(current) ?? []) if (!impactedUnitIds.has(dependent)) {
+      impactedUnitIds.add(dependent);
+      queue.push(dependent);
+    }
+  }
+  const revalidationTaskIds = [...impactedUnitIds]
+    .map((unitId) => taskId(project.projectId, unitId))
+    .filter((id) => ["in_progress", "completed"].includes(world.tasks.find((task) => task.id === id)?.execution?.status ?? "queued"))
+    .sort();
+  for (const id of revalidationTaskIds) unchangedTaskIds.delete(id);
   const priorRun = [...world.computationRuns].reverse().find((run) => run.id.startsWith(`${projectPrefix}run:`));
   const priorProjectSourceHash = priorRun?.outputs.projectSourceHash;
   const policyContextChanged = priorProjectSourceHash !== projectSourceHash;
@@ -215,6 +237,7 @@ function integrationEffects(
     invalidatedRouteAssessmentIds: policyContextChanged
       ? world.routes.map((route) => route.outcomeProbabilityAssessment.id)
       : [],
+    revalidationTaskIds,
     changes
   };
 }
@@ -315,6 +338,7 @@ export function applyProjectIntegration(
       .map((node) => [node.id, node])
   );
   const units = integrationUnits(project, analysis);
+  const revalidationTaskIds = new Set(preview.effects.revalidationTaskIds);
   const compiledTasks: PlanningWorld["tasks"] = units.map((unit) => {
     const task = unit.task;
     const id = taskId(projectId, unit.unitId);
@@ -365,12 +389,16 @@ export function applyProjectIntegration(
     const activationGates = proposedActivationGates.map((gate) => prior?.payloadRef === payloadRef
       ? prior.activationGates?.find((candidate) => candidate.id === gate.id && candidate.status === "satisfied") ?? gate
       : gate);
-    const execution = prior?.payloadRef === payloadRef && prior.execution
+    const execution = prior?.payloadRef === payloadRef && prior.execution && !revalidationTaskIds.has(id)
       ? prior.execution
       : {
           status: blockers.length ? "blocked" as const : "queued" as const,
           updatedAt: timestamp,
-          rationale: blockers.length
+          rationale: revalidationTaskIds.has(id)
+            ? blockers.length
+              ? `Upstream project work changed and prior execution evidence requires revalidation; ${blockers.join("; ")}.`
+              : "Upstream project work changed; prior execution evidence requires revalidation before this task can close again."
+            : blockers.length
             ? `Compiled from approved project analysis; ${blockers.join("; ")}.`
             : "Compiled from the exact approved project-analysis preview.",
           completionEvidenceIds: [],
