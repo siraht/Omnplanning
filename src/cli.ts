@@ -21,6 +21,7 @@ import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
 import { previewProjectArtifact } from "./planning/projectArtifacts.js";
+import { previewProjectRevision } from "./planning/projectRevision.js";
 import { analyzePlanningPortfolio } from "./planning/portfolio.js";
 import {
   capabilityDocument,
@@ -488,13 +489,24 @@ program
 
 program
   .command("project-analyze")
-  .description("Exhaustively analyze a typed corpus of hierarchical projects and route combinations without mutating cases.")
+  .description("Analyze a typed project corpus with exhaustive or explicitly bounded route search without mutating cases.")
   .requiredOption("--input <path>", "deep project corpus JSON path")
   .option("--compact", "omit the exhaustive route list and work breakdown while retaining selected routes and diagnostics")
   .action((options: { input: string; compact?: boolean }) => {
     const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
     const analysis = analyzeProjectCorpus(request);
     process.stdout.write(JSON.stringify(options.compact ? compactProjectCorpusAnalysis(analysis) : analysis, null, 2) + "\n");
+  });
+
+program
+  .command("project-revision-preview")
+  .description("Compare an accepted project corpus with a candidate and disclose downstream route and critical-path changes.")
+  .requiredOption("--baseline <path>", "accepted project corpus JSON path")
+  .requiredOption("--candidate <path>", "candidate project corpus JSON path")
+  .action((options: { baseline: string; candidate: string }) => {
+    const baseline = JSON.parse(readFileSync(options.baseline, "utf8")) as unknown;
+    const candidate = JSON.parse(readFileSync(options.candidate, "utf8")) as unknown;
+    process.stdout.write(JSON.stringify(previewProjectRevision({ contractVersion: "1.0", baseline, candidate }), null, 2) + "\n");
   });
 
 async function run(): Promise<void> {

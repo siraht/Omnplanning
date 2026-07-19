@@ -81,6 +81,7 @@ import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
 import { previewProjectArtifact } from "./planning/projectArtifacts.js";
 import { applyProjectIntegration, previewProjectIntegration } from "./planning/projectIntegration.js";
+import { previewProjectRevision } from "./planning/projectRevision.js";
 import { applyOutcomeContractRevision, previewOutcomeContractRevision } from "./planning/outcomeRevision.js";
 import {
   approvePlanningPortfolio,
@@ -2282,6 +2283,19 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         return {
           status: 400,
           body: { error: { code: "project_artifact_contract_invalid", message: validationErrorMessage(error, "project artifact contract invalid") } }
+        };
+      }
+    });
+  });
+
+  app.post("/api/projects/revisions/preview", (request, response) => {
+    void executeMutation(request, response, "POST:/api/projects/revisions/preview", () => {
+      try {
+        return { status: 200, body: previewProjectRevision(request.body.request) };
+      } catch (error) {
+        return {
+          status: 400,
+          body: { error: { code: "project_revision_contract_invalid", message: validationErrorMessage(error, "project revision contract invalid") } }
         };
       }
     });

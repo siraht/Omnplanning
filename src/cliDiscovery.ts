@@ -6,6 +6,7 @@ import { planningWorldSchema } from "./domain/schema.js";
 import { debtPayoffInputSchema } from "./domainPacks/debtPayoff.js";
 import { planningMethodRequestSchema } from "./planning/methodEngine.js";
 import { projectCorpusRequestSchema } from "./planning/projectDecomposition.js";
+import { projectRevisionRequestSchema } from "./planning/projectRevision.js";
 import { planningPortfolioRequestSchema } from "./planning/portfolio.js";
 import { findPackageRoot } from "./runtimePaths.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
@@ -19,6 +20,7 @@ const contractSchemas = {
   "planning-methods": planningMethodRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
   "project-corpus": projectCorpusRequestSchema,
+  "project-revision": projectRevisionRequestSchema,
   "planning-world": planningWorldSchema,
   "workspace-backup": workspaceBackupSchema
 } satisfies Record<string, ZodType>;
@@ -93,7 +95,8 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       { name: "debt-plan", kind: "compute", mutates: false, output: "json" },
       { name: "methods-analyze", kind: "compute", mutates: false, output: "json" },
       { name: "portfolio-analyze", kind: "compute", mutates: false, output: "json" },
-      { name: "project-analyze", kind: "compute", mutates: false, output: "json" }
+      { name: "project-analyze", kind: "compute", mutates: false, output: "json" },
+      { name: "project-revision-preview", kind: "compute", mutates: false, output: "json" }
     ],
     contracts: contractNames().map((name) => ({ name, command: `omnplan-v2 schema ${name}` })),
     output: {
@@ -140,7 +143,7 @@ CLI contract: ${CLI_CONTRACT_VERSION}
 1. Inspect with \`list\`, then \`triage\` or \`status --case <id>\`.
 2. Preview creation with \`new --goal ... --template ... --dry-run\`.
 3. Execute the same command without \`--dry-run\`, capture \`caseId\`, and inspect it with \`show --case <id>\`.
-4. Use \`analysis-preview\`, \`debt-plan\`, \`methods-analyze\`, \`portfolio-analyze\`, or \`project-analyze\` for non-mutating typed computation.
+4. Use \`analysis-preview\`, \`debt-plan\`, \`methods-analyze\`, \`portfolio-analyze\`, \`project-analyze\`, or \`project-revision-preview\` for non-mutating typed computation.
 5. Export a dossier or operating guide only after assumptions, evidence gaps, and approvals are visible.
 6. Back up before destructive or restorative work. Imports and workspace restores preview by default and require their exact validated hash.
 
@@ -158,6 +161,7 @@ Set \`SOURCE_DATE_EPOCH=<unix-seconds>\` when a generated preview must be byte-r
 \`omnplan-v2 portfolio-analyze --compact --input examples/portfolio-workflows.json\`  
 \`omnplan-v2 project-analyze --input examples/project-dogfood-corpus.json\`  
 \`omnplan-v2 project-analyze --compact --input examples/life-goal-dogfood-corpus.json\`  
+\`omnplan-v2 project-revision-preview --baseline accepted.json --candidate revision.json\`
 \`omnplan-v2 triage --db .omnplanning/omnplanning-v2.db\`
 
 Treat every forecast and optimized plan as conditional. Preserve provenance, distinguish observed facts from assumptions, and require qualified human review for consequential domain decisions.
@@ -166,7 +170,7 @@ Treat every forecast and optimized plan as conditional. Preserve provenance, dis
 
 const completionCommands = [
   "analysis-preview", "backup", "capabilities", "completion", "debt-plan", "delete-case", "doctor", "export",
-  "import-case", "init-sample", "list", "methods-analyze", "new", "portfolio-analyze", "project-analyze", "restore", "restore-backup", "robot-docs",
+  "import-case", "init-sample", "list", "methods-analyze", "new", "portfolio-analyze", "project-analyze", "project-revision-preview", "restore", "restore-backup", "robot-docs",
   "schema", "show", "smoke", "status", "triage", "validate-sample"
 ];
 

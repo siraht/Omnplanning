@@ -1643,9 +1643,30 @@ describe("API mutation integrity", () => {
       }]
     });
 
+    const candidate = structuredClone(request);
+    candidate.corpusId = "server-project-candidate";
+    (candidate as any).projects[0].tasks.find((task: { id: string }) => task.id === "step-1").estimatedHours = 1.5;
+    const revision = await post("/api/projects/revisions/preview", "project-revision-preview", {
+      request: { contractVersion: "1.0", baseline: request, candidate }
+    });
+    expect(revision.status).toBe(200);
+    expect(await revision.json()).toMatchObject({
+      committed: false,
+      changed: true,
+      impacts: [{
+        projectId: "server-project",
+        sourceTasks: { updatedIds: ["step-1"] },
+        criticalPath: { hoursDelta: 0.5 }
+      }]
+    });
+
     const invalid = await post("/api/projects/analyze", "project-corpus-invalid", { request: {} });
     expect(invalid.status).toBe(400);
     expect(await invalid.json()).toMatchObject({ error: { code: "project_corpus_contract_invalid" } });
+
+    const invalidRevision = await post("/api/projects/revisions/preview", "project-revision-invalid", { request: {} });
+    expect(invalidRevision.status).toBe(400);
+    expect(await invalidRevision.json()).toMatchObject({ error: { code: "project_revision_contract_invalid" } });
   });
 
   it("previews project artifacts without mutating a case or hiding completed checklist rows", async () => {

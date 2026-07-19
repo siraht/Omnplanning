@@ -101,6 +101,18 @@ describe("CLI process contract", () => {
     expect(receipt.projects[0].workBreakdown).toBeUndefined();
   });
 
+  it("previews project revisions as a non-mutating machine-readable receipt", () => {
+    const corpus = resolve("examples/project-dogfood-corpus.json");
+    const result = run(["project-revision-preview", "--baseline", corpus, "--candidate", corpus]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      committed: false,
+      changed: false,
+      impacts: expect.arrayContaining([expect.objectContaining({ changeKind: "unchanged", comparisonScope: "all_declared_routes" })])
+    });
+  });
+
   it("compares three governed portfolio workflows with bounded output", () => {
     const result = run(["portfolio-analyze", "--compact", "--input", resolve("examples/portfolio-workflows.json")]);
     expect(result.status).toBe(0);
