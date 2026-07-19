@@ -502,6 +502,13 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .project-case-approval__preview dt { color: var(--ink-soft); font-size: .55rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
 .project-case-approval__preview dd { margin: .3rem 0 0; font-family: var(--display); font-size: 1.55rem; }
 .project-case-approval__preview > p { color: var(--ink-soft); font-size: .66rem; line-height: 1.5; }
+.project-case-approval__changes { margin: .8rem 0; border-top: 1px solid var(--ink); }
+.project-case-approval__changes h4 { margin: .7rem 0 .45rem; font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; }
+.project-case-approval__changes ul { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.project-case-approval__changes li { display: flex; justify-content: space-between; gap: .75rem; font-size: .62rem; }
+.project-case-approval__changes li b { text-transform: capitalize; }
+.project-case-approval__changes li span { color: var(--ink-soft); text-align: right; }
+.project-case-approval__preview .project-case-approval__forecast-warning { padding: .7rem; border: 1px solid var(--warning); background: var(--signal-pale); color: var(--warning); font-weight: 700; }
 .project-case-approval__preview > small { display: block; overflow-wrap: anywhere; color: var(--ink-soft); font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: .55rem; line-height: 1.5; }
 .project-case-approval__preview > div:last-child { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 1rem; }
 .project-case-approval__success { grid-column: 1 / -1; margin: 0; padding: .8rem 1rem; border: 1px solid var(--moss); background: var(--moss-light); color: var(--moss); font-size: .7rem; line-height: 1.5; }

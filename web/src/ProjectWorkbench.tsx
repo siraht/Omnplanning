@@ -155,6 +155,15 @@ type IntegrationPreview = {
     dependencyEdges: number;
     monitoringChecks: number;
     replacesPriorProjectLayer: boolean;
+    policyContextChanged: boolean;
+    invalidatedRouteAssessmentIds: string[];
+    changes: Array<{
+      entityType: "task" | "decision" | "dependency" | "monitoring";
+      addedIds: string[];
+      updatedIds: string[];
+      removedIds: string[];
+      unchangedIds: string[];
+    }>;
   };
 };
 
@@ -694,6 +703,22 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                               <div><dt>Monitoring checks</dt><dd>{integrationPreview.effects.monitoringChecks ?? 0}</dd></div>
                             </dl>
                             <p>{integrationPreview.effects.replacesPriorProjectLayer ? "This replaces the prior generated layer for this project; unchanged task sources retain their execution state." : "This adds a new generated project layer without changing unrelated case work."}</p>
+                            <div className="project-case-approval__changes">
+                              <h4>Exact change set</h4>
+                              <ul>
+                                {integrationPreview.effects.changes.map((change) => (
+                                  <li key={change.entityType}>
+                                    <b>{change.entityType}</b>
+                                    <span>{change.addedIds.length} add · {change.updatedIds.length} update · {change.removedIds.length} remove · {change.unchangedIds.length} unchanged</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                            {integrationPreview.effects.policyContextChanged && (
+                              <p className="project-case-approval__forecast-warning" role="note">
+                                Approval changes the execution policy, so {integrationPreview.effects.invalidatedRouteAssessmentIds.length} existing route forecast{integrationPreview.effects.invalidatedRouteAssessmentIds.length === 1 ? "" : "s"} will become unquantified until rerun.
+                              </p>
+                            )}
                             <small>Exact preview · {integrationPreview.previewHash.slice(0, 16)} · base version {integrationPreview.baseVersionId.slice(0, 12)}</small>
                             <div>
                               <button className="button button--primary" onClick={() => void approveForCase()} disabled={Boolean(integrationBusy)}>

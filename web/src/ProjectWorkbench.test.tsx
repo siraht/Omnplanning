@@ -261,7 +261,16 @@ describe("project route atlas", () => {
         blockedTasks: 1,
         decisionRecords: 1,
         dependencyEdges: 9,
-        replacesPriorProjectLayer: false
+        monitoringChecks: 2,
+        replacesPriorProjectLayer: false,
+        policyContextChanged: true,
+        invalidatedRouteAssessmentIds: ["forecast-1"],
+        changes: [
+          { entityType: "task", addedIds: ["task-1"], updatedIds: [], removedIds: [], unchangedIds: [] },
+          { entityType: "decision", addedIds: ["decision-1"], updatedIds: [], removedIds: [], unchangedIds: [] },
+          { entityType: "dependency", addedIds: ["edge-1"], updatedIds: [], removedIds: [], unchangedIds: [] },
+          { entityType: "monitoring", addedIds: ["monitor-1", "monitor-2"], updatedIds: [], removedIds: [], unchangedIds: [] }
+        ]
       }
     };
     const requests: Array<{ path: string; body?: Record<string, unknown> }> = [];
@@ -285,6 +294,9 @@ describe("project route atlas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review case changes" }));
     const approval = await screen.findByRole("region", { name: /Compile this route into/ });
     expect(within(approval).getByText("10", { selector: "dd" })).toBeInTheDocument();
+    expect(within(approval).getByRole("heading", { name: "Exact change set" })).toBeInTheDocument();
+    expect(within(approval).getByText(/1 existing route forecast will become unquantified/)).toBeInTheDocument();
+    expect(within(approval).getByText("2 add · 0 update · 0 remove · 0 unchanged")).toBeInTheDocument();
     expect(within(approval).getByText(/Exact preview · preview-hash-123/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Approve and add to case" }));
 
