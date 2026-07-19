@@ -1,0 +1,174 @@
+[
+  {
+    "contractVersion": "1.0",
+    "portfolioId": "debt-and-business-program",
+    "name": "Debt floor and business validation",
+    "outcome": "Reduce expensive debt while validating a service business without consuming emergency reserves or exceeding ten weekly focus hours.",
+    "periods": 8,
+    "periodLabel": "week",
+    "resources": [
+      { "id": "focus-time", "label": "Weekly focus time", "unit": "hours", "kind": "renewable", "capacity": 12, "protectedReserve": 2, "capacityByPeriod": { "3": 9 } },
+      { "id": "cash", "label": "Deployable cash", "unit": "USD", "kind": "consumable", "capacity": 8000, "protectedReserve": 3000, "capacityByPeriod": {} }
+    ],
+    "scenarios": [
+      { "id": "base", "label": "Declared base operating conditions", "weight": 2 },
+      { "id": "revenue-stress", "label": "Declared revenue stress", "weight": 1 }
+    ],
+    "program": {
+      "accountableOwner": "Household owner",
+      "decisionOwners": ["Household owner", "Business partner"],
+      "strategicPriorities": ["Protect emergency reserves", "Eliminate high-interest debt", "Validate demand before fixed commitments"],
+      "reviewCadencePeriods": 1,
+      "nextReviewPeriod": 1,
+      "targetPeriod": 8,
+      "supportingConditions": [
+        { "id": "verified-balances", "label": "All debt balances and APRs are verified", "owner": "Household owner", "status": "secured", "requiredForApproval": true, "duePeriod": 1, "caseIds": ["debt-floor"], "rationale": "The payoff route is invalid without authoritative balances and rates." },
+        { "id": "partner-capacity", "label": "Business partner can cover delivery during validation", "owner": "Business partner", "status": "at_risk", "requiredForApproval": false, "duePeriod": 4, "caseIds": ["business-validation"], "rationale": "Loss of delivery capacity reduces the value of faster validation." }
+      ]
+    },
+    "goals": [
+      { "id": "durable-runway", "label": "Create durable household and business runway", "kind": "outcome", "caseIds": ["debt-floor", "business-validation"], "supportingConditionIds": ["verified-balances", "partner-capacity"] },
+      { "id": "debt-milestone", "label": "Reduce the most expensive principal", "kind": "milestone", "parentId": "durable-runway", "caseIds": ["debt-floor"], "supportingConditionIds": ["verified-balances"] },
+      { "id": "demand-proof", "label": "Produce paid demand evidence", "kind": "milestone", "parentId": "durable-runway", "caseIds": ["business-validation"], "supportingConditionIds": ["partner-capacity"] }
+    ],
+    "cases": [
+      {
+        "caseId": "debt-floor", "label": "Pay down expensive debt", "category": "financial-floor", "required": true, "priorityWeight": 1.2, "priorityTier": 1,
+        "routes": [
+          { "id": "avalanche", "label": "Automate minimums and direct surplus to the highest APR", "scenarioUtility": { "base": 88, "revenue-stress": 94 }, "resourceDemand": { "cash": 3000 }, "resourceDemandByPeriod": { "focus-time": { "1": 2, "2": 2, "3": 2, "4": 2 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 1, "endPeriod": 4, "deadlinePeriod": 4, "startsAfter": [] }, "reversibility": 75 },
+          { "id": "liquidity-first", "label": "Preserve more cash while stabilizing payment operations", "scenarioUtility": { "base": 72, "revenue-stress": 105 }, "resourceDemand": { "cash": 1500 }, "resourceDemandByPeriod": { "focus-time": { "1": 2, "2": 1, "3": 1, "4": 1 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 1, "endPeriod": 4, "deadlinePeriod": 4, "startsAfter": [] }, "reversibility": 90 }
+        ]
+      },
+      {
+        "caseId": "business-validation", "label": "Validate a service business", "category": "growth", "required": false, "priorityWeight": 1, "priorityTier": 2,
+        "routes": [
+          { "id": "concierge-pilot", "label": "Sell and deliver a manual concierge pilot", "scenarioUtility": { "base": 92, "revenue-stress": 70 }, "resourceDemand": { "cash": 1800 }, "resourceDemandByPeriod": { "focus-time": { "5": 5, "6": 5, "7": 5, "8": 5 } }, "dependencies": [{ "caseId": "debt-floor", "routeId": "avalanche" }], "exclusions": [], "schedule": { "startPeriod": 5, "endPeriod": 8, "deadlinePeriod": 8, "startsAfter": [{ "caseId": "debt-floor", "routeId": "avalanche" }] }, "reversibility": 85 },
+          { "id": "interview-only", "label": "Run interviews and a no-build offer test", "scenarioUtility": { "base": 70, "revenue-stress": 78 }, "resourceDemand": { "cash": 300 }, "resourceDemandByPeriod": { "focus-time": { "3": 3, "4": 3, "5": 3, "6": 3 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 3, "endPeriod": 6, "deadlinePeriod": 7, "startsAfter": [] }, "reversibility": 95 }
+        ]
+      }
+    ],
+    "reinforcements": [{ "left": { "caseId": "debt-floor", "routeId": "avalanche" }, "right": { "caseId": "business-validation", "routeId": "concierge-pilot" }, "utilityBonus": 8, "rationale": "A verified debt operating system reduces distraction during paid validation." }],
+    "diversityFloors": { "financial-floor": 1 },
+    "decisionRule": { "mode": "minimax_regret", "minimumSelectedCases": 1, "maximumSelectedCases": 2 },
+    "maxCombinations": 10000,
+    "maxAnalysisCells": 2000000
+  },
+  {
+    "contractVersion": "1.0",
+    "portfolioId": "career-and-skill-program",
+    "name": "Career transition and skill proof",
+    "outcome": "Produce credible skill evidence and a bounded career transition campaign without exhausting weekly capacity or making an unsupported credential bet.",
+    "periods": 12,
+    "periodLabel": "week",
+    "resources": [
+      { "id": "focus-time", "label": "Weekly deliberate-practice time", "unit": "hours", "kind": "renewable", "capacity": 14, "protectedReserve": 4, "capacityByPeriod": { "6": 9, "7": 9 } },
+      { "id": "cash", "label": "Learning and search budget", "unit": "USD", "kind": "consumable", "capacity": 2500, "protectedReserve": 500, "capacityByPeriod": {} }
+    ],
+    "scenarios": [
+      { "id": "hiring-open", "label": "Target employers continue hiring", "weight": 1 },
+      { "id": "hiring-slow", "label": "Target hiring slows", "weight": 1 }
+    ],
+    "program": {
+      "accountableOwner": "Career owner",
+      "decisionOwners": ["Career owner", "Trusted reviewer"],
+      "strategicPriorities": ["Produce observable proof", "Preserve current-income performance", "Prefer feedback-rich learning"],
+      "reviewCadencePeriods": 2,
+      "nextReviewPeriod": 2,
+      "targetPeriod": 12,
+      "supportingConditions": [
+        { "id": "target-role", "label": "One target role and competency rubric are selected", "owner": "Career owner", "status": "secured", "requiredForApproval": true, "duePeriod": 1, "caseIds": ["skill-proof", "career-campaign"], "rationale": "Practice and search activity cannot be scored without a target." },
+        { "id": "reviewer-access", "label": "A qualified reviewer can inspect work samples", "owner": "Trusted reviewer", "status": "secured", "requiredForApproval": true, "duePeriod": 3, "caseIds": ["skill-proof"], "rationale": "Self-assessment alone cannot establish credible proficiency evidence." }
+      ]
+    },
+    "goals": [
+      { "id": "credible-transition", "label": "Create a credible, reversible career transition", "kind": "outcome", "caseIds": ["skill-proof", "career-campaign"], "supportingConditionIds": ["target-role"] },
+      { "id": "proof-capability", "label": "Demonstrate target-role capability", "kind": "capability", "parentId": "credible-transition", "caseIds": ["skill-proof"], "supportingConditionIds": ["reviewer-access"] },
+      { "id": "market-feedback", "label": "Obtain real market feedback", "kind": "milestone", "parentId": "credible-transition", "caseIds": ["career-campaign"], "supportingConditionIds": [] }
+    ],
+    "cases": [
+      {
+        "caseId": "skill-proof", "label": "Build target-role skill proof", "category": "capability", "required": true, "priorityWeight": 1.1, "priorityTier": 1,
+        "routes": [
+          { "id": "project-feedback", "label": "Build two realistic projects with weekly expert critique", "scenarioUtility": { "hiring-open": 95, "hiring-slow": 88 }, "resourceDemand": { "cash": 1200 }, "resourceDemandByPeriod": { "focus-time": { "1": 6, "2": 6, "3": 6, "4": 6, "5": 6, "6": 5 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 1, "endPeriod": 6, "deadlinePeriod": 7, "startsAfter": [] }, "reversibility": 80 },
+          { "id": "course-credential", "label": "Complete a structured course and credential assessment", "scenarioUtility": { "hiring-open": 72, "hiring-slow": 68 }, "resourceDemand": { "cash": 1900 }, "resourceDemandByPeriod": { "focus-time": { "1": 5, "2": 5, "3": 5, "4": 5, "5": 5, "6": 4, "7": 4, "8": 4 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 1, "endPeriod": 8, "deadlinePeriod": 9, "startsAfter": [] }, "reversibility": 60 }
+        ]
+      },
+      {
+        "caseId": "career-campaign", "label": "Run a target-role search campaign", "category": "transition", "required": false, "priorityWeight": 1, "priorityTier": 2,
+        "routes": [
+          { "id": "proof-first", "label": "Publish proof, then run a focused referral and application sprint", "scenarioUtility": { "hiring-open": 100, "hiring-slow": 72 }, "resourceDemand": { "cash": 400 }, "resourceDemandByPeriod": { "focus-time": { "7": 5, "8": 5, "9": 5, "10": 5, "11": 4, "12": 4 } }, "dependencies": [{ "caseId": "skill-proof", "routeId": "project-feedback" }], "exclusions": [], "schedule": { "startPeriod": 7, "endPeriod": 12, "deadlinePeriod": 12, "startsAfter": [{ "caseId": "skill-proof", "routeId": "project-feedback" }] }, "reversibility": 85 },
+          { "id": "network-while-learning", "label": "Run informational interviews while completing the learning route", "scenarioUtility": { "hiring-open": 82, "hiring-slow": 86 }, "resourceDemand": { "cash": 150 }, "resourceDemandByPeriod": { "focus-time": { "3": 3, "4": 3, "5": 3, "6": 3, "7": 3, "8": 3, "9": 3, "10": 3 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 3, "endPeriod": 10, "deadlinePeriod": 12, "startsAfter": [] }, "reversibility": 95 }
+        ]
+      }
+    ],
+    "reinforcements": [{ "left": { "caseId": "skill-proof", "routeId": "project-feedback" }, "right": { "caseId": "career-campaign", "routeId": "proof-first" }, "utilityBonus": 12, "rationale": "Externally reviewed projects make the proof-first campaign more credible." }],
+    "diversityFloors": { "capability": 1 },
+    "decisionRule": { "mode": "lexicographic_priority", "minimumSelectedCases": 1, "maximumSelectedCases": 2 },
+    "maxCombinations": 10000,
+    "maxAnalysisCells": 2000000
+  },
+  {
+    "contractVersion": "1.0",
+    "portfolioId": "creative-output-program",
+    "name": "Music, writing, and live-performance season",
+    "outcome": "Finish a coherent creative season with at least one released artifact while respecting shared studio time, equipment cash, recovery capacity, and live-performance readiness.",
+    "periods": 10,
+    "periodLabel": "week",
+    "resources": [
+      { "id": "studio-time", "label": "Weekly studio time", "unit": "hours", "kind": "renewable", "capacity": 12, "protectedReserve": 3, "capacityByPeriod": { "5": 7 } },
+      { "id": "creative-cash", "label": "Creative production budget", "unit": "USD", "kind": "consumable", "capacity": 1800, "protectedReserve": 400, "capacityByPeriod": {} }
+    ],
+    "scenarios": [
+      { "id": "steady-energy", "label": "Steady creative energy", "weight": 2 },
+      { "id": "low-energy", "label": "Reduced discretionary energy", "weight": 1 }
+    ],
+    "program": {
+      "accountableOwner": "Creative director",
+      "decisionOwners": ["Creative director", "Mix reviewer"],
+      "strategicPriorities": ["Finish and release complete work", "Build reusable performance capability", "Protect recovery and play"],
+      "reviewCadencePeriods": 1,
+      "nextReviewPeriod": 1,
+      "targetPeriod": 10,
+      "supportingConditions": [
+        { "id": "studio-access", "label": "Studio and monitoring access remain available", "owner": "Creative director", "status": "secured", "requiredForApproval": true, "duePeriod": 1, "caseIds": ["music-release", "live-set"], "rationale": "The declared production demand assumes reliable access." },
+        { "id": "mix-feedback", "label": "Mix reviewer has two review windows", "owner": "Mix reviewer", "status": "at_risk", "requiredForApproval": false, "duePeriod": 7, "caseIds": ["music-release"], "rationale": "Missing review windows increases rework and release risk." }
+      ]
+    },
+    "goals": [
+      { "id": "creative-season", "label": "Complete a coherent creative season", "kind": "outcome", "caseIds": ["music-release", "essay-release", "live-set"], "supportingConditionIds": ["studio-access", "mix-feedback"] },
+      { "id": "released-artifact", "label": "Release at least one complete artifact", "kind": "milestone", "parentId": "creative-season", "caseIds": ["music-release", "essay-release"], "supportingConditionIds": [] },
+      { "id": "performance-capability", "label": "Perform a reliable thirty-minute set", "kind": "capability", "parentId": "creative-season", "caseIds": ["live-set"], "supportingConditionIds": ["studio-access"] }
+    ],
+    "cases": [
+      {
+        "caseId": "music-release", "label": "Finish and release a three-track EP", "category": "release", "required": false, "priorityWeight": 1.1, "priorityTier": 1,
+        "routes": [
+          { "id": "three-track-ep", "label": "Arrange, mix, master, and release three related tracks", "scenarioUtility": { "steady-energy": 100, "low-energy": 62 }, "resourceDemand": { "creative-cash": 900 }, "resourceDemandByPeriod": { "studio-time": { "1": 6, "2": 6, "3": 6, "4": 6, "5": 4, "6": 5, "7": 5, "8": 4 } }, "dependencies": [], "exclusions": [{ "caseId": "essay-release", "routeId": "long-essay" }], "schedule": { "startPeriod": 1, "endPeriod": 8, "deadlinePeriod": 9, "startsAfter": [] }, "reversibility": 55 },
+          { "id": "single-first", "label": "Finish one single and preserve the other tracks as follow-up options", "scenarioUtility": { "steady-energy": 78, "low-energy": 88 }, "resourceDemand": { "creative-cash": 450 }, "resourceDemandByPeriod": { "studio-time": { "1": 5, "2": 5, "3": 5, "4": 4, "5": 3, "6": 3 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 1, "endPeriod": 6, "deadlinePeriod": 7, "startsAfter": [] }, "reversibility": 90 }
+        ]
+      },
+      {
+        "caseId": "essay-release", "label": "Publish a substantive creative essay", "category": "release", "required": false, "priorityWeight": 0.8, "priorityTier": 2,
+        "routes": [
+          { "id": "long-essay", "label": "Research and publish one long-form essay", "scenarioUtility": { "steady-energy": 82, "low-energy": 58 }, "resourceDemand": { "creative-cash": 150 }, "resourceDemandByPeriod": { "studio-time": { "2": 4, "3": 4, "4": 4, "5": 3, "6": 3, "7": 3 } }, "dependencies": [], "exclusions": [{ "caseId": "music-release", "routeId": "three-track-ep" }], "schedule": { "startPeriod": 2, "endPeriod": 7, "deadlinePeriod": 8, "startsAfter": [] }, "reversibility": 75 },
+          { "id": "field-notes", "label": "Publish a short linked series of field notes", "scenarioUtility": { "steady-energy": 64, "low-energy": 76 }, "resourceDemand": { "creative-cash": 50 }, "resourceDemandByPeriod": { "studio-time": { "4": 2, "5": 2, "6": 2, "7": 2, "8": 2 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 4, "endPeriod": 8, "deadlinePeriod": 9, "startsAfter": [] }, "reversibility": 95 }
+        ]
+      },
+      {
+        "caseId": "live-set", "label": "Build a reliable live electronic set", "category": "performance", "required": false, "priorityWeight": 0.9, "priorityTier": 2,
+        "routes": [
+          { "id": "ep-derived-set", "label": "Build a live set from the finished single or EP material", "scenarioUtility": { "steady-energy": 90, "low-energy": 70 }, "resourceDemand": { "creative-cash": 500 }, "resourceDemandByPeriod": { "studio-time": { "7": 4, "8": 4, "9": 5, "10": 5 } }, "dependencies": [{ "caseId": "music-release", "routeId": "single-first" }], "exclusions": [], "schedule": { "startPeriod": 7, "endPeriod": 10, "deadlinePeriod": 10, "startsAfter": [{ "caseId": "music-release", "routeId": "single-first" }] }, "reversibility": 70 },
+          { "id": "practice-only", "label": "Practice percussion and transitions without committing to a performance date", "scenarioUtility": { "steady-energy": 60, "low-energy": 78 }, "resourceDemand": { "creative-cash": 100 }, "resourceDemandByPeriod": { "studio-time": { "6": 3, "7": 3, "8": 3, "9": 3, "10": 3 } }, "dependencies": [], "exclusions": [], "schedule": { "startPeriod": 6, "endPeriod": 10, "deadlinePeriod": 10, "startsAfter": [] }, "reversibility": 98 }
+        ]
+      }
+    ],
+    "reinforcements": [
+      { "left": { "caseId": "music-release", "routeId": "single-first" }, "right": { "caseId": "live-set", "routeId": "ep-derived-set" }, "utilityBonus": 14, "rationale": "Released material supplies tested musical structure for the live set." },
+      { "left": { "caseId": "music-release", "routeId": "single-first" }, "right": { "caseId": "essay-release", "routeId": "field-notes" }, "utilityBonus": 6, "rationale": "Field notes can document the same production process without a separate research burden." }
+    ],
+    "diversityFloors": { "release": 1 },
+    "decisionRule": { "mode": "maximin", "minimumSelectedCases": 1, "maximumSelectedCases": 3 },
+    "maxCombinations": 10000,
+    "maxAnalysisCells": 2000000
+  }
+]
