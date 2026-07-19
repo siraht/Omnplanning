@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { hashJson } from "../domain/validation.js";
-import { executionResourceSchema, solveExecutionProblem, type ExecutionSolution } from "./solver.js";
+import { executionResourceSchema, solveExecutionProblem, type ExecutionProblem, type ExecutionSolution } from "./solver.js";
 
 const identifier = z.string().trim().min(1).regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/);
 const nonEmpty = z.string().trim().min(1);
@@ -295,7 +295,8 @@ export const decomposedProjectSchema = z.object({
   decisionRule: decisionRuleSchema,
   atomicHourLimit: z.number().positive().max(1_000).default(8),
   minimumAtomicTasks: z.number().int().min(10).max(5_000).default(10),
-  maxRouteCombinations: z.number().int().min(1).max(100_000).default(4_096)
+  maxRouteCombinations: z.number().int().min(1).max(100_000).default(4_096),
+  maxOccurrenceExpansions: z.number().int().min(1).max(100_000).default(20_000).describe("Per-route safety budget for explicit recurring occurrences; exceeding it fails closed.")
 }).superRefine((project, context) => {
   const unique = (label: string, ids: string[], path: PropertyKey[]) => {
     if (new Set(ids).size !== ids.length) context.addIssue({ code: "custom", path, message: `${label} ids must be unique` });
@@ -472,6 +473,13 @@ export const decomposedProjectSchema = z.object({
       if (!task || task.executionPattern !== "recurring" || (task.cadence?.occurrencesPerYear ?? 0) < minimumFrequency) context.addIssue({ code: "custom", path: ["lifeGoalProfile", "reviewSystem", field], message: `${taskId} must be recurring at least ${minimumFrequency} times per year` });
     }
   }
+  if (project.executionModel?.periodsPerYear) {
+    const recurring = project.tasks.filter((task) => task.kind === "atomic" && task.executionPattern === "recurring");
+    const latestRecurringYear = Math.max(0, ...recurring.map((task) => task.cadence?.endsInYear ?? project.lifeGoalProfile?.horizonYears ?? task.cadence?.startsInYear ?? 1));
+    if (latestRecurringYear * project.executionModel.periodsPerYear > project.executionModel.periods) {
+      context.addIssue({ code: "custom", path: ["executionModel", "periods"], message: "execution horizon does not contain every declared recurring year" });
+    }
+  }
 });
 
 /** Batch contract used to dogfood many heterogeneous projects under one frozen request hash. */
@@ -523,7 +531,54 @@ export type ProjectRouteAnalysis = {
   worstStateUtility: number;
   maximumRegret: number;
   executionSchedule?: ExecutionSolution;
+  occurrenceSchedule?: RecurringOccurrenceSchedule;
   lifeGoalCoverage?: LifeGoalCoverage;
+};
+
+export type RecurringOccurrence = {
+  id: string;
+  taskId: string;
+  year: number;
+  occurrence: number;
+  lifecycleStatus: "proposed" | "piloting" | "active" | "paused" | "retired" | "superseded";
+  earliestPeriod: number;
+  deadlinePeriod: number;
+  durationPeriods: number;
+  estimatedHours: number;
+  disposition: "planned" | "completed" | "missed" | "excused";
+  evidence: string[];
+};
+
+export type RecurringOccurrenceSchedule = {
+  status: "feasible" | "infeasible" | "budget_exhausted";
+  semantics: "declared occurrence demand against hard capacity; not an adherence forecast";
+  totalOccurrences: number;
+  plannedOccurrences: number;
+  completedOccurrences: number;
+  missedOccurrences: number;
+  excusedOccurrences: number;
+  suppressedOccurrences: number;
+  taskSummaries: Array<{
+    taskId: string;
+    lifecycleStatus: RecurringOccurrence["lifecycleStatus"];
+    planned: number;
+    observed: number;
+    missed: number;
+    excused: number;
+    suppressed: number;
+    continuationRuleDeclared: boolean;
+  }>;
+  rollingLimitChecks: Array<{
+    taskId: string;
+    periods: number;
+    maxOccurrences: number;
+    maxHours?: number;
+    observedPeakOccurrences: number;
+    observedPeakHours: number;
+    satisfied: boolean;
+  }>;
+  occurrences: RecurringOccurrence[];
+  diagnostics: string[];
 };
 
 export type DecomposedProjectAnalysis = {
@@ -680,13 +735,17 @@ function workBreakdown(project: DecomposedProject): Array<Record<string, unknown
   return build();
 }
 
-/** Return the declared occurrence count for one task/year after life-season and lifecycle policies. */
-function recurringOccurrencesForYear(project: DecomposedProject, task: DecomposedProject["tasks"][number], year: number): number {
+function declaredOccurrencesForYear(project: DecomposedProject, task: DecomposedProject["tasks"][number], year: number): number {
   if (!task.cadence || year < task.cadence.startsInYear || year > (task.cadence.endsInYear ?? project.lifeGoalProfile?.horizonYears ?? year)) return 0;
-  const lifecycle = task.cadence.lifecycle;
-  if (lifecycle && ["paused", "retired", "superseded"].includes(lifecycle.status) && year >= lifecycle.asOfYear) return 0;
   const season = project.lifeGoalProfile?.lifeSeasons.find((candidate) => year >= candidate.startsInYear && year <= candidate.endsInYear);
   return season?.cadenceOverrides.find((override) => override.taskId === task.id)?.occurrencesPerYear ?? task.cadence.occurrencesPerYear;
+}
+
+/** Return the declared occurrence count for one task/year after life-season and lifecycle policies. */
+function recurringOccurrencesForYear(project: DecomposedProject, task: DecomposedProject["tasks"][number], year: number): number {
+  const declared = declaredOccurrencesForYear(project, task, year);
+  const lifecycle = task.cadence?.lifecycle;
+  return lifecycle && ["paused", "retired", "superseded"].includes(lifecycle.status) && year >= lifecycle.asOfYear ? 0 : declared;
 }
 
 function longitudinalEffort(project: DecomposedProject, active: DecomposedProject["tasks"]): {
@@ -745,6 +804,223 @@ function lifeGoalCoverage(project: DecomposedProject, activeIds: Set<string>): L
   };
 }
 
+function allocateOccurrenceWindows(
+  task: DecomposedProject["tasks"][number],
+  occurrences: number,
+  periodsPerYear: number
+): Array<{ earliest: number; deadline: number }> {
+  if (!task.cadence || occurrences === 0) return [];
+  const declaredWindows = task.cadence.seasonalWindows.length
+    ? task.cadence.seasonalWindows.map((window) => ({ start: window.startsInPeriod, end: window.endsInPeriod, weight: window.occurrences }))
+    : [{ start: 1, end: periodsPerYear, weight: task.cadence.occurrencesPerYear }];
+  const totalWeight = declaredWindows.reduce((sum, window) => sum + window.weight, 0);
+  const allocations = declaredWindows.map((window, index) => {
+    const exact = totalWeight ? occurrences * window.weight / totalWeight : occurrences / declaredWindows.length;
+    return { ...window, index, count: Math.floor(exact), remainder: exact - Math.floor(exact) };
+  });
+  let remaining = occurrences - allocations.reduce((sum, window) => sum + window.count, 0);
+  for (const window of [...allocations].sort((left, right) => right.remainder - left.remainder || left.index - right.index)) {
+    if (remaining === 0) break;
+    window.count += 1;
+    remaining -= 1;
+  }
+  return allocations.flatMap((window) => {
+    const length = window.end - window.start + 1;
+    return Array.from({ length: window.count }, (_, index) => ({
+      earliest: window.start + Math.floor(index * length / window.count),
+      deadline: Math.max(window.start, window.start + Math.floor((index + 1) * length / window.count) - 1)
+    }));
+  });
+}
+
+type ExpandedOccurrencePlan = {
+  summary: RecurringOccurrenceSchedule;
+  executionTasks: ExecutionProblem["tasks"];
+  resources: ExecutionProblem["resources"];
+};
+
+/** Expand recurring task declarations into bounded, inspectable occurrence demands. */
+function expandRecurringOccurrences(
+  project: DecomposedProject,
+  active: DecomposedProject["tasks"],
+  activeIds: Set<string>,
+  currentRouteId: string
+): ExpandedOccurrencePlan | undefined {
+  const executionModel = project.executionModel;
+  const periodsPerYear = executionModel?.periodsPerYear;
+  const recurringTasks = active.filter((task) => task.executionPattern === "recurring");
+  if (!recurringTasks.length || !executionModel || !periodsPerYear) return undefined;
+  const horizonYears = Math.floor(executionModel.periods / periodsPerYear);
+  const occurrences: RecurringOccurrence[] = [];
+  const taskSummaries: RecurringOccurrenceSchedule["taskSummaries"] = [];
+  let suppressedOccurrences = 0;
+  for (const task of recurringTasks) {
+    const lifecycleStatus = task.cadence?.lifecycle?.status ?? "proposed";
+    const initialLength = occurrences.length;
+    let taskSuppressed = 0;
+    for (let year = 1; year <= horizonYears; year += 1) {
+      const declared = declaredOccurrencesForYear(project, task, year);
+      const activeCount = recurringOccurrencesForYear(project, task, year);
+      taskSuppressed += declared - activeCount;
+      const windows = allocateOccurrenceWindows(task, activeCount, periodsPerYear);
+      for (const [index, window] of windows.entries()) {
+        const ordinal = index + 1;
+        const observation = task.cadence?.missedCycles.find((cycle) => cycle.year === year && cycle.occurrence === ordinal);
+        occurrences.push({
+          id: `${task.id}@y${year}:o${ordinal}`,
+          taskId: task.id,
+          year,
+          occurrence: ordinal,
+          lifecycleStatus,
+          earliestPeriod: (year - 1) * periodsPerYear + window.earliest,
+          deadlinePeriod: (year - 1) * periodsPerYear + window.deadline,
+          durationPeriods: task.schedule!.durationPeriods,
+          estimatedHours: task.estimatedHours ?? 0,
+          disposition: observation?.disposition ?? "planned",
+          evidence: observation?.evidence ?? []
+        });
+      }
+    }
+    const taskOccurrences = occurrences.slice(initialLength);
+    taskSummaries.push({
+      taskId: task.id,
+      lifecycleStatus,
+      planned: taskOccurrences.filter((item) => item.disposition === "planned").length,
+      observed: taskOccurrences.filter((item) => item.disposition === "completed").length,
+      missed: taskOccurrences.filter((item) => item.disposition === "missed").length,
+      excused: taskOccurrences.filter((item) => item.disposition === "excused").length,
+      suppressed: taskSuppressed,
+      continuationRuleDeclared: Boolean(task.cadence?.continuationRule)
+    });
+    suppressedOccurrences += taskSuppressed;
+  }
+  const baseSummary: RecurringOccurrenceSchedule = {
+    status: occurrences.length > project.maxOccurrenceExpansions ? "budget_exhausted" : "feasible",
+    semantics: "declared occurrence demand against hard capacity; not an adherence forecast",
+    totalOccurrences: occurrences.length,
+    plannedOccurrences: occurrences.filter((item) => item.disposition === "planned").length,
+    completedOccurrences: occurrences.filter((item) => item.disposition === "completed").length,
+    missedOccurrences: occurrences.filter((item) => item.disposition === "missed").length,
+    excusedOccurrences: occurrences.filter((item) => item.disposition === "excused").length,
+    suppressedOccurrences,
+    taskSummaries,
+    rollingLimitChecks: [],
+    occurrences,
+    diagnostics: occurrences.length > project.maxOccurrenceExpansions
+      ? [`Occurrence expansion needs ${occurrences.length} records, exceeding the explicit ${project.maxOccurrenceExpansions}-record safety budget.`]
+      : ["Every prospective recurring cycle is represented as an explicit capacity demand; observed missed or excused cycles are retained without being rescheduled."]
+  };
+  if (baseSummary.status === "budget_exhausted") return { summary: baseSummary, executionTasks: [], resources: executionModel.resources };
+
+  const prospectiveByTask = new Map<string, RecurringOccurrence[]>();
+  for (const occurrence of occurrences.filter((item) => item.disposition === "planned")) {
+    prospectiveByTask.set(occurrence.taskId, [...(prospectiveByTask.get(occurrence.taskId) ?? []), occurrence]);
+  }
+  const executionTasks: ExecutionProblem["tasks"] = [];
+  const dependencyFor = (dependencyId: string, beforePeriod?: number): string | undefined => {
+    const recurring = prospectiveByTask.get(dependencyId);
+    if (!recurring) return dependencyId;
+    const eligible = beforePeriod === undefined ? recurring : recurring.filter((item) => item.deadlinePeriod <= beforePeriod);
+    return eligible.at(-1)?.id;
+  };
+  for (const task of active.filter((candidate) => candidate.executionPattern !== "recurring")) {
+    const dependencies = activeDependencies(task, activeIds).map((dependency) => dependencyFor(dependency)).filter((dependency): dependency is string => Boolean(dependency));
+    executionTasks.push({
+      id: task.id,
+      routeId: currentRouteId,
+      label: task.label,
+      dependencies: [...new Set(dependencies)],
+      resourceRequirements: task.schedule!.resourceRequirements,
+      durationPeriods: task.schedule!.durationPeriods,
+      earliestPeriod: task.schedule!.earliestPeriod + task.schedule!.procurementLeadPeriods,
+      deadlinePeriod: task.schedule!.deadlinePeriod
+    });
+  }
+  for (const task of recurringTasks) {
+    const prospective = prospectiveByTask.get(task.id) ?? [];
+    for (const [index, occurrence] of prospective.entries()) {
+      const sourceDependencies = activeDependencies(task, activeIds)
+        .map((dependency) => dependencyFor(dependency, occurrence.deadlinePeriod))
+        .filter((dependency): dependency is string => Boolean(dependency));
+      executionTasks.push({
+        id: occurrence.id,
+        routeId: currentRouteId,
+        label: `${task.label} · year ${occurrence.year}, occurrence ${occurrence.occurrence}`,
+        dependencies: [...new Set([...(index > 0 ? [prospective[index - 1].id] : []), ...sourceDependencies])],
+        resourceRequirements: task.schedule!.resourceRequirements,
+        durationPeriods: occurrence.durationPeriods,
+        earliestPeriod: Math.max(occurrence.earliestPeriod, occurrence.earliestPeriod + task.schedule!.procurementLeadPeriods),
+        deadlinePeriod: occurrence.deadlinePeriod
+      });
+    }
+  }
+  const resources = executionModel.resources.map((resource) => {
+    const capacityByPeriod = { ...resource.capacityByPeriod };
+    for (const season of project.lifeGoalProfile?.lifeSeasons ?? []) {
+      const multiplier = season.resourceCapacityMultipliers[resource.id];
+      if (multiplier === undefined) continue;
+      for (let year = season.startsInYear; year <= season.endsInYear; year += 1) {
+        for (let withinYear = 1; withinYear <= periodsPerYear; withinYear += 1) {
+          const period = (year - 1) * periodsPerYear + withinYear;
+          const ordinary = resource.capacityByPeriod[String(period)] ?? resource.capacityPerPeriod;
+          capacityByPeriod[String(period)] = ordinary * multiplier;
+        }
+      }
+    }
+    return { ...resource, capacityByPeriod };
+  });
+  return { summary: baseSummary, executionTasks, resources };
+}
+
+function finalizeOccurrenceSchedule(
+  project: DecomposedProject,
+  plan: ExpandedOccurrencePlan,
+  executionSchedule: ExecutionSolution
+): RecurringOccurrenceSchedule {
+  const scheduledPeriods = new Map(executionSchedule.scheduledTasks.map((task) => [task.taskId, task.startPeriod]));
+  const rollingLimitChecks: RecurringOccurrenceSchedule["rollingLimitChecks"] = [];
+  for (const task of project.tasks.filter((candidate) => candidate.executionPattern === "recurring" && candidate.cadence?.rollingLimit)) {
+    const limit = task.cadence!.rollingLimit!;
+    const events = plan.summary.occurrences
+      .filter((occurrence) => occurrence.taskId === task.id && ["planned", "completed"].includes(occurrence.disposition))
+      .map((occurrence) => ({ period: scheduledPeriods.get(occurrence.id) ?? occurrence.deadlinePeriod, hours: occurrence.estimatedHours }))
+      .sort((left, right) => left.period - right.period);
+    let left = 0;
+    let hours = 0;
+    let observedPeakOccurrences = 0;
+    let observedPeakHours = 0;
+    for (const [right, event] of events.entries()) {
+      hours += event.hours;
+      while (events[left] && events[left].period < event.period - limit.periods + 1) {
+        hours -= events[left].hours;
+        left += 1;
+      }
+      observedPeakOccurrences = Math.max(observedPeakOccurrences, right - left + 1);
+      observedPeakHours = Math.max(observedPeakHours, hours);
+    }
+    rollingLimitChecks.push({
+      taskId: task.id,
+      periods: limit.periods,
+      maxOccurrences: limit.maxOccurrences,
+      maxHours: limit.maxHours,
+      observedPeakOccurrences,
+      observedPeakHours: round(observedPeakHours),
+      satisfied: observedPeakOccurrences <= limit.maxOccurrences && (limit.maxHours === undefined || observedPeakHours <= limit.maxHours)
+    });
+  }
+  const rollingFailures = rollingLimitChecks.filter((check) => !check.satisfied);
+  const status = executionSchedule.status === "infeasible" || rollingFailures.length ? "infeasible" : "feasible";
+  return {
+    ...plan.summary,
+    status,
+    rollingLimitChecks,
+    diagnostics: [
+      ...plan.summary.diagnostics,
+      ...(rollingFailures.length ? rollingFailures.map((check) => `${check.taskId} exceeds its ${check.periods}-period rolling recurrence limit.`) : ["All declared rolling recurrence limits are satisfied."])
+    ]
+  };
+}
+
 function analyzeRoute(project: DecomposedProject, selections: Record<string, string>): ProjectRouteAnalysis {
   const active = project.tasks.filter((task) => task.kind === "atomic" && activeFor(task, selections));
   const activeIds = new Set(active.map((task) => task.id));
@@ -785,21 +1061,32 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
   if (project.decisionRule.maxRouteRisk !== undefined && routeRisk > project.decisionRule.maxRouteRisk) reasons.push(`Route risk ${routeRisk} exceeds the hard cap ${project.decisionRule.maxRouteRisk}.`);
 
   const currentRouteId = routeId(selections);
-  const executionSchedule = project.executionModel && active.length ? solveExecutionProblem({
+  const occurrencePlan = expandRecurringOccurrences(project, active, activeIds, currentRouteId);
+  if (occurrencePlan?.summary.status === "budget_exhausted") reasons.push(...occurrencePlan.summary.diagnostics);
+  const ordinaryExecutionTasks = project.executionModel ? active.map((task) => ({
+    id: task.id,
+    routeId: currentRouteId,
+    label: task.label,
+    dependencies: activeDependencies(task, activeIds).filter((dependency) => activeIds.has(dependency)),
+    resourceRequirements: task.schedule!.resourceRequirements,
+    durationPeriods: task.schedule!.durationPeriods,
+    earliestPeriod: task.schedule!.earliestPeriod + task.schedule!.procurementLeadPeriods,
+    deadlinePeriod: task.schedule!.deadlinePeriod
+  })) : [];
+  const executionTasks = occurrencePlan ? occurrencePlan.executionTasks : ordinaryExecutionTasks;
+  const executionSchedule = project.executionModel && executionTasks.length > 0 && occurrencePlan?.summary.status !== "budget_exhausted" ? solveExecutionProblem({
     ...project.executionModel,
-    tasks: active.map((task) => ({
-      id: task.id,
-      routeId: currentRouteId,
-      label: task.label,
-      dependencies: activeDependencies(task, activeIds).filter((dependency) => activeIds.has(dependency)),
-      resourceRequirements: task.schedule!.resourceRequirements,
-      durationPeriods: task.schedule!.durationPeriods,
-      earliestPeriod: task.schedule!.earliestPeriod + task.schedule!.procurementLeadPeriods,
-      deadlinePeriod: task.schedule!.deadlinePeriod
-    }))
+    resources: occurrencePlan?.resources ?? project.executionModel.resources,
+    tasks: executionTasks
   }, [currentRouteId]) : undefined;
+  const occurrenceSchedule = occurrencePlan && executionSchedule
+    ? finalizeOccurrenceSchedule(project, occurrencePlan, executionSchedule)
+    : occurrencePlan?.summary;
   if (executionSchedule?.status === "infeasible") for (const unscheduled of executionSchedule.unscheduledTasks) {
     reasons.push(`Schedule cannot place ${unscheduled.taskId}: ${unscheduled.reason}.`);
+  }
+  for (const check of occurrenceSchedule?.rollingLimitChecks.filter((candidate) => !candidate.satisfied) ?? []) {
+    reasons.push(`Recurring task ${check.taskId} exceeds its ${check.periods}-period rolling limit (${check.observedPeakOccurrences}/${check.maxOccurrences} occurrences, ${check.observedPeakHours}${check.maxHours === undefined ? "h observed" : `/${check.maxHours}h`}).`);
   }
 
   const accessById = new Map(project.accessRequirements.map((item) => [item.id, item]));
@@ -857,6 +1144,7 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     worstStateUtility: round(Math.min(...Object.values(scenarioUtilities))),
     maximumRegret: 0,
     executionSchedule,
+    occurrenceSchedule,
     lifeGoalCoverage: coverage
   };
 }

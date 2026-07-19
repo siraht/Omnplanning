@@ -200,6 +200,72 @@ describe("deep project decomposition", () => {
     expect(() => decomposedProjectSchema.parse(fixture)).toThrow(/deadline cannot contain/);
   });
 
+  it("expands recurring work into lifecycle-aware occurrences and hard-schedules every prospective cycle", () => {
+    const fixture = scheduledProjectFixture(130);
+    fixture.executionModel.periodsPerYear = 52;
+    const recurring = fixture.tasks.find((task: any) => task.id === "measure");
+    recurring.executionPattern = "recurring";
+    recurring.cadence = {
+      occurrencesPerYear: 4,
+      startsInYear: 1,
+      endsInYear: 2,
+      reviewEvidence: ["Quarterly practice evidence"],
+      lifecycle: { status: "piloting", asOfYear: 1, rationale: "Run a reversible two-year capacity pilot." },
+      seasonalWindows: [
+        { label: "Q1", startsInPeriod: 1, endsInPeriod: 13, occurrences: 1 },
+        { label: "Q2", startsInPeriod: 14, endsInPeriod: 26, occurrences: 1 },
+        { label: "Q3", startsInPeriod: 27, endsInPeriod: 39, occurrences: 1 },
+        { label: "Q4", startsInPeriod: 40, endsInPeriod: 52, occurrences: 1 }
+      ],
+      rollingLimit: { periods: 13, maxOccurrences: 1, maxHours: 2 },
+      missedCycles: [{ year: 1, occurrence: 2, disposition: "missed", evidence: ["Quarterly review recorded the miss"] }],
+      continuationRule: {
+        reviewEveryOccurrences: 4,
+        continueWhen: ["The review shows useful progress"],
+        pauseWhen: ["Capacity falls below the protected floor"],
+        stopWhen: ["Two reviews show no useful effect"]
+      }
+    };
+
+    const result = analyzeDecomposedProject(fixture);
+    expect(result.status).toBe("completed");
+    expect(result.selectedRoute?.occurrenceSchedule).toMatchObject({
+      status: "feasible",
+      totalOccurrences: 8,
+      plannedOccurrences: 7,
+      missedOccurrences: 1,
+      suppressedOccurrences: 0,
+      taskSummaries: [{ taskId: "measure", lifecycleStatus: "piloting", planned: 7, missed: 1, continuationRuleDeclared: true }],
+      rollingLimitChecks: [{ taskId: "measure", observedPeakOccurrences: 1, satisfied: true }]
+    });
+    expect(result.selectedRoute!.executionSchedule!.scheduledTasks.some((task) => task.taskId === "measure")).toBe(false);
+    expect(result.selectedRoute!.executionSchedule!.scheduledTasks.filter((task) => task.taskId.startsWith("measure@y"))).toHaveLength(7);
+    expect(result.selectedRoute!.occurrenceSchedule!.occurrences.find((item) => item.disposition === "missed")?.evidence).toEqual(["Quarterly review recorded the miss"]);
+  });
+
+  it("fails a route when scheduled recurrence violates its rolling continuation capacity", () => {
+    const fixture = scheduledProjectFixture(130);
+    fixture.executionModel.periodsPerYear = 52;
+    const recurring = fixture.tasks.find((task: any) => task.id === "measure");
+    recurring.executionPattern = "recurring";
+    recurring.cadence = {
+      occurrencesPerYear: 4,
+      startsInYear: 1,
+      endsInYear: 2,
+      reviewEvidence: ["Quarterly practice evidence"],
+      lifecycle: { status: "active", asOfYear: 1, rationale: "The owner explicitly continued the practice." },
+      seasonalWindows: [],
+      rollingLimit: { periods: 52, maxOccurrences: 3 },
+      missedCycles: [],
+      continuationRule: { reviewEveryOccurrences: 4, continueWhen: ["Useful"], pauseWhen: ["Capacity constrained"], stopWhen: ["Harmful"] }
+    };
+
+    const result = analyzeDecomposedProject(fixture);
+    expect(result.status).toBe("infeasible");
+    expect(result.routes.every((route) => route.occurrenceSchedule?.status === "infeasible")).toBe(true);
+    expect(result.routes.every((route) => route.infeasibilityReasons.some((reason) => reason.includes("rolling limit")))).toBe(true);
+  });
+
   it("models long-horizon life conditions, character practices, supports, tensions, and sustainable effort", () => {
     const fixture = structuredClone(projectFixture()) as any;
     const byId = new Map<string, any>(fixture.tasks.map((task: any) => [task.id, task]));
