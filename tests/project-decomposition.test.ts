@@ -127,6 +127,48 @@ describe("deep project decomposition", () => {
     ]));
     expect(new Set(result.routes.map((route) => route.routeId)).size).toBe(4);
     expect(result.hierarchyDepth).toBe(2);
+    expect(result.sensitivity).toMatchObject({
+      selectedRouteId: result.selectedRouteId,
+      recommendationStatus: expect.stringMatching(/stable|sensitive/),
+      preferenceReversals: [],
+      runnerUp: { criterion: "maximum_regret", margin: expect.any(Number) }
+    });
+    expect(result.sensitivity!.paretoRouteIds).toContain(result.selectedRouteId);
+    expect(result.sensitivity!.routeIdsDominatingSelected).toEqual([]);
+    expect(result.sensitivity!.diagnostics.join(" ")).toContain("omitted");
+  });
+
+  it("publishes exact one-way preference reversals and a Pareto frontier", () => {
+    const fixture = projectFixture();
+    (fixture.decisionRule as any).mode = "max_expected_utility";
+    fixture.decisionRule.weights = {
+      outcome: 35,
+      cost: 25,
+      time: 5,
+      risk: 15,
+      evidence: 10,
+      reversibility: 10
+    };
+    const result = analyzeDecomposedProject(fixture);
+    const reversal = result.sensitivity!.preferenceReversals.find(
+      (candidate) => candidate.kind === "decision_weight"
+    );
+
+    expect(result.sensitivity).toMatchObject({
+      semantics: "one-way declared-input sensitivity; not a probability or robustness proof",
+      runnerUp: { criterion: "expected_utility", margin: expect.any(Number) },
+      paretoRouteIds: expect.arrayContaining([result.selectedRouteId])
+    });
+    expect(reversal).toBeDefined();
+    expect(reversal!.tieValue).toBeGreaterThanOrEqual(0);
+    expect(reversal!.relativeChange).toBeGreaterThan(0);
+
+    const crossed = structuredClone(fixture);
+    const current = crossed.decisionRule.weights[reversal!.inputId as keyof typeof crossed.decisionRule.weights] ?? 0;
+    crossed.decisionRule.weights[reversal!.inputId as keyof typeof crossed.decisionRule.weights] = reversal!.direction === "increase"
+      ? reversal!.tieValue + Math.max(0.01, Math.abs(reversal!.tieValue - current) * 0.01)
+      : Math.max(0, reversal!.tieValue - Math.max(0.01, Math.abs(reversal!.tieValue - current) * 0.01));
+    expect(analyzeDecomposedProject(crossed).selectedRouteId).toBe(reversal!.alternateRouteId);
   });
 
   it("fails routes whose leaves are too large or whose conditional dependencies disappear", () => {
@@ -144,6 +186,7 @@ describe("deep project decomposition", () => {
     const result = analyzeDecomposedProject(fixture);
     expect(result.status).toBe("budget_exhausted");
     expect(result.routes).toEqual([]);
+    expect(result.sensitivity).toBeNull();
     expect(result.diagnostics.join(" ")).toContain("complete tree has 4 routes");
   });
 

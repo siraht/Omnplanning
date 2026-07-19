@@ -527,12 +527,62 @@ export type ProjectRouteAnalysis = {
   reversibility: number;
   gates: Array<{ kind: "access" | "approval" | "consent"; taskId: string; owner: string; criterion: string; status: string }>;
   scenarioUtilities: Record<string, number>;
+  utilityComponents: {
+    outcome: number;
+    cost: number;
+    time: number;
+    risk: number;
+    evidence: number;
+    reversibility: number;
+    sustainability: number;
+  };
   expectedUtility: number;
   worstStateUtility: number;
   maximumRegret: number;
   executionSchedule?: ExecutionSolution;
   occurrenceSchedule?: RecurringOccurrenceSchedule;
   lifeGoalCoverage?: LifeGoalCoverage;
+};
+
+export type ProjectRouteSensitivity = {
+  semantics: "one-way declared-input sensitivity; not a probability or robustness proof";
+  recommendationStatus: "stable" | "preference_sensitive" | "constraint_sensitive" | "preference_and_constraint_sensitive";
+  selectedRouteId: string;
+  runnerUp: {
+    routeId: string;
+    criterion: "expected_utility" | "maximum_regret" | "worst_state_utility";
+    selectedValue: number;
+    alternateValue: number;
+    margin: number;
+  } | null;
+  paretoRouteIds: string[];
+  selectedDominatesRouteIds: string[];
+  routeIdsDominatingSelected: string[];
+  preferenceReversals: Array<{
+    kind: "decision_weight" | "scenario_weight";
+    inputId: string;
+    alternateRouteId: string;
+    currentValue: number;
+    tieValue: number;
+    direction: "increase" | "decrease";
+    relativeChange: number;
+  }>;
+  hardConstraintMargins: Array<{
+    constraint: "total_cost" | "critical_path_hours" | "annual_recurring_hours" | "route_risk";
+    cap: number;
+    selectedValue: number;
+    slack: number;
+    slackFraction: number;
+  }>;
+  nearFeasibleAlternatives: Array<{
+    routeId: string;
+    constraint: "total_cost" | "critical_path_hours" | "annual_recurring_hours" | "route_risk";
+    cap: number;
+    routeValue: number;
+    relaxationRequired: number;
+    relaxationFraction: number;
+  }>;
+  diagnostics: string[];
 };
 
 export type RecurringOccurrence = {
@@ -596,6 +646,7 @@ export type DecomposedProjectAnalysis = {
   feasibleRouteCount: number;
   selectedRouteId: string | null;
   selectedRoute: ProjectRouteAnalysis | null;
+  sensitivity: ProjectRouteSensitivity | null;
   routes: ProjectRouteAnalysis[];
   workBreakdown: Array<Record<string, unknown>>;
 };
@@ -1121,6 +1172,10 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
   }));
   const scenarioWeightTotal = project.scenarios.reduce((sum, scenario) => sum + scenario.weight, 0);
   const expectedUtility = project.scenarios.reduce((sum, scenario) => sum + scenarioUtilities[scenario.id] * scenario.weight / scenarioWeightTotal, 0);
+  const expectedOutcome = project.scenarios.reduce((sum, scenario) => {
+    const outcome = selectedOptions.reduce((value, option) => value + option.outcomeByScenario[scenario.id], 0) / selectedOptions.length;
+    return sum + outcome * scenario.weight / scenarioWeightTotal;
+  }, 0);
   return {
     routeId: currentRouteId,
     selections,
@@ -1140,6 +1195,15 @@ function analyzeRoute(project: DecomposedProject, selections: Record<string, str
     reversibility: round(reversibility),
     gates: gates.sort((left, right) => left.taskId.localeCompare(right.taskId) || left.kind.localeCompare(right.kind)),
     scenarioUtilities,
+    utilityComponents: {
+      outcome: round(expectedOutcome),
+      cost: round(costScore),
+      time: round(timeScore),
+      risk: round(100 - routeRisk),
+      evidence: round(evidenceStrength),
+      reversibility: round(reversibility),
+      sustainability: round(sustainabilityScore)
+    },
     expectedUtility: round(expectedUtility),
     worstStateUtility: round(Math.min(...Object.values(scenarioUtilities))),
     maximumRegret: 0,
@@ -1162,6 +1226,172 @@ function rankRoutes(project: DecomposedProject, routes: ProjectRouteAnalysis[]):
     if (project.decisionRule.mode === "maximin") return right.worstStateUtility - left.worstStateUtility || right.expectedUtility - left.expectedUtility || left.routeId.localeCompare(right.routeId);
     return right.expectedUtility - left.expectedUtility || left.maximumRegret - right.maximumRegret || left.routeId.localeCompare(right.routeId);
   });
+}
+
+const utilityAxes = ["outcome", "cost", "time", "risk", "evidence", "reversibility", "sustainability"] as const;
+
+function dominates(left: ProjectRouteAnalysis, right: ProjectRouteAnalysis): boolean {
+  const weaklyBetter = utilityAxes.every((axis) => left.utilityComponents[axis] >= right.utilityComponents[axis] - 1e-9);
+  const strictlyBetter = utilityAxes.some((axis) => left.utilityComponents[axis] > right.utilityComponents[axis] + 1e-9);
+  return weaklyBetter && strictlyBetter;
+}
+
+function reversalThreshold(
+  currentValues: Record<string, number>,
+  differences: Record<string, number>,
+  inputId: string
+): { tieValue: number; direction: "increase" | "decrease"; relativeChange: number } | null {
+  const delta = differences[inputId];
+  if (Math.abs(delta) <= 1e-9) return null;
+  const currentValue = currentValues[inputId];
+  const currentDifference = Object.entries(currentValues).reduce(
+    (sum, [id, value]) => sum + value * differences[id],
+    0
+  );
+  if (currentDifference < -1e-6) return null;
+  const otherContribution = currentDifference - currentValue * delta;
+  const tieValue = -otherContribution / delta;
+  if (!Number.isFinite(tieValue) || tieValue < 0 || Math.abs(tieValue - currentValue) <= 1e-9) return null;
+  const direction = tieValue > currentValue ? "increase" : "decrease";
+  if ((direction === "increase" && delta >= 0) || (direction === "decrease" && delta <= 0)) return null;
+  return {
+    tieValue: round(tieValue),
+    direction,
+    relativeChange: round(Math.abs(tieValue - currentValue) / Math.max(1, Math.abs(currentValue)))
+  };
+}
+
+function analyzeRouteSensitivity(
+  project: DecomposedProject,
+  routes: ProjectRouteAnalysis[],
+  selected: ProjectRouteAnalysis
+): ProjectRouteSensitivity {
+  const feasible = routes.filter((route) => route.feasible);
+  const runner = feasible.find((route) => route.routeId !== selected.routeId) ?? null;
+  const criterion = project.decisionRule.mode === "minimax_regret"
+    ? "maximum_regret" as const
+    : project.decisionRule.mode === "maximin"
+      ? "worst_state_utility" as const
+      : "expected_utility" as const;
+  const selectedValue = criterion === "maximum_regret"
+    ? selected.maximumRegret
+    : criterion === "worst_state_utility"
+      ? selected.worstStateUtility
+      : selected.expectedUtility;
+  const alternateValue = runner
+    ? criterion === "maximum_regret"
+      ? runner.maximumRegret
+      : criterion === "worst_state_utility"
+        ? runner.worstStateUtility
+        : runner.expectedUtility
+    : 0;
+  const preferenceReversals: ProjectRouteSensitivity["preferenceReversals"] = [];
+  if (project.decisionRule.mode === "max_expected_utility") {
+    const decisionWeights = project.decisionRule.weights as Record<string, number>;
+    const scenarioWeights = Object.fromEntries(project.scenarios.map((scenario) => [scenario.id, scenario.weight]));
+    for (const alternate of feasible.filter((route) => route.routeId !== selected.routeId)) {
+      const componentDifferences = Object.fromEntries(
+        utilityAxes.map((axis) => [axis, selected.utilityComponents[axis] - alternate.utilityComponents[axis]])
+      );
+      for (const axis of utilityAxes) {
+        const threshold = reversalThreshold(decisionWeights, componentDifferences, axis);
+        if (threshold) preferenceReversals.push({
+          kind: "decision_weight",
+          inputId: axis,
+          alternateRouteId: alternate.routeId,
+          currentValue: decisionWeights[axis],
+          ...threshold
+        });
+      }
+      const scenarioDifferences = Object.fromEntries(
+        project.scenarios.map((scenario) => [
+          scenario.id,
+          selected.scenarioUtilities[scenario.id] - alternate.scenarioUtilities[scenario.id]
+        ])
+      );
+      for (const scenario of project.scenarios) {
+        const threshold = reversalThreshold(scenarioWeights, scenarioDifferences, scenario.id);
+        if (threshold) preferenceReversals.push({
+          kind: "scenario_weight",
+          inputId: scenario.id,
+          alternateRouteId: alternate.routeId,
+          currentValue: scenario.weight,
+          ...threshold
+        });
+      }
+    }
+  }
+  preferenceReversals.sort((left, right) => left.relativeChange - right.relativeChange
+    || left.kind.localeCompare(right.kind)
+    || left.inputId.localeCompare(right.inputId)
+    || left.alternateRouteId.localeCompare(right.alternateRouteId));
+
+  const constraintDefinitions = [
+    ["total_cost", project.decisionRule.maxTotalCost, (route: ProjectRouteAnalysis) => route.totalCost],
+    ["critical_path_hours", project.decisionRule.maxCriticalPathHours, (route: ProjectRouteAnalysis) => route.criticalPathHours],
+    ["annual_recurring_hours", project.decisionRule.maxAnnualRecurringHours, (route: ProjectRouteAnalysis) => route.peakAnnualRecurringHours],
+    ["route_risk", project.decisionRule.maxRouteRisk, (route: ProjectRouteAnalysis) => route.routeRisk]
+  ] as const;
+  const hardConstraintMargins = constraintDefinitions.flatMap(([constraint, cap, valueOf]) => cap === undefined ? [] : [{
+    constraint,
+    cap,
+    selectedValue: valueOf(selected),
+    slack: round(cap - valueOf(selected)),
+    slackFraction: round((cap - valueOf(selected)) / Math.max(1, cap))
+  }]);
+  const nearFeasibleAlternatives: ProjectRouteSensitivity["nearFeasibleAlternatives"] = [];
+  for (const route of routes.filter((candidate) => !candidate.feasible)) {
+    const violations = constraintDefinitions.flatMap(([constraint, cap, valueOf]) => {
+      if (cap === undefined || valueOf(route) <= cap) return [];
+      return [{ constraint, cap, routeValue: valueOf(route) }];
+    });
+    const nonConstraintReasons = route.infeasibilityReasons.filter((reason) => !reason.includes("exceeds the hard cap"));
+    if (violations.length !== 1 || nonConstraintReasons.length > 0) continue;
+    const violation = violations[0];
+    nearFeasibleAlternatives.push({
+      routeId: route.routeId,
+      ...violation,
+      relaxationRequired: round(violation.routeValue - violation.cap),
+      relaxationFraction: round((violation.routeValue - violation.cap) / Math.max(1, violation.cap))
+    });
+  }
+  nearFeasibleAlternatives.sort((left, right) => left.relaxationFraction - right.relaxationFraction
+    || left.routeId.localeCompare(right.routeId));
+  const preferenceSensitive = preferenceReversals.some((reversal) => reversal.relativeChange <= 0.25);
+  const constraintSensitive = hardConstraintMargins.some((margin) => margin.slackFraction <= 0.1)
+    || nearFeasibleAlternatives.some((alternative) => alternative.relaxationFraction <= 0.1);
+  const recommendationStatus = preferenceSensitive && constraintSensitive
+    ? "preference_and_constraint_sensitive" as const
+    : preferenceSensitive
+      ? "preference_sensitive" as const
+      : constraintSensitive
+        ? "constraint_sensitive" as const
+        : "stable" as const;
+  return {
+    semantics: "one-way declared-input sensitivity; not a probability or robustness proof",
+    recommendationStatus,
+    selectedRouteId: selected.routeId,
+    runnerUp: runner ? {
+      routeId: runner.routeId,
+      criterion,
+      selectedValue,
+      alternateValue,
+      margin: round(criterion === "maximum_regret" ? alternateValue - selectedValue : selectedValue - alternateValue)
+    } : null,
+    paretoRouteIds: feasible.filter((route) => !feasible.some((alternate) => alternate.routeId !== route.routeId && dominates(alternate, route))).map((route) => route.routeId).sort(),
+    selectedDominatesRouteIds: feasible.filter((route) => route.routeId !== selected.routeId && dominates(selected, route)).map((route) => route.routeId).sort(),
+    routeIdsDominatingSelected: feasible.filter((route) => route.routeId !== selected.routeId && dominates(route, selected)).map((route) => route.routeId).sort(),
+    preferenceReversals,
+    hardConstraintMargins,
+    nearFeasibleAlternatives,
+    diagnostics: [
+      `Sensitivity enumerates ${feasible.length} feasible routes and changes one declared weight or cap at a time.`,
+      ...(project.decisionRule.mode === "max_expected_utility"
+        ? ["Preference reversal thresholds are exact ties under the current component scores with every other declared weight held fixed."]
+        : ["One-way weight reversals are omitted because maximin and minimax-regret rankings are piecewise across scenario extrema."]),
+      "Pareto comparisons maximize declared outcome, cost, time, safety, evidence, reversibility, and sustainability scores; they do not establish causal or probabilistic superiority."
+    ]
+  };
 }
 
 /**
@@ -1194,6 +1424,7 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
     feasibleRouteCount: 0,
     selectedRouteId: null,
     selectedRoute: null,
+    sensitivity: null,
     routes: []
   };
   const routes = cartesianSelections(project).map((selection) => analyzeRoute(project, selection));
@@ -1215,6 +1446,7 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
     feasibleRouteCount: feasibleCount,
     selectedRouteId: selected?.routeId ?? null,
     selectedRoute: selected,
+    sensitivity: selected ? analyzeRouteSensitivity(project, ranked, selected) : null,
     routes: ranked
   };
 }
