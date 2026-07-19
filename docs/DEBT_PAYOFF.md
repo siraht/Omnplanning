@@ -37,6 +37,12 @@ The contract rejects duplicate account ids, invalid dates/currencies, non-finite
 
 Any past-due, collections, or legal-action account adds a named professional-review gate. The operating plan also gates insolvency, settlement, tax, secured-debt, lawsuit, garnishment, bankruptcy, consolidation, and refinance decisions behind qualified review and written total-cost terms.
 
+## Governed case application
+
+A mathematical ranking never becomes case policy automatically. The user chooses one feasible strategy, supplies a rationale, and previews the exact effects against the current immutable case version. Approval compiles one explicitly unquantified route, the approved strategy decision, eight dependency-ordered tasks with exact completion-evidence contracts, six monitoring tripwires, financial safety boundaries, and the complete input, projection, effects, and approval hash in a computation receipt. A non-current account adds a pending qualified-review activation gate before stabilization can advance.
+
+The preview hash covers the case snapshot, debt input, strategy, rationale, selected projection, and every entity effect. Any intervening case change or edited approval field makes the hash stale. Byte-identical reapproval preserves valid task execution; a changed balance, rate, budget, buffer rule, or strategy resets in-progress and completed debt-pack work for fresh evidence rather than carrying stale proof forward.
+
 ## Interfaces
 
 Use the bundled synthetic example from a source or installed package:
@@ -44,6 +50,8 @@ Use the bundled synthetic example from a source or installed package:
 ```bash
 omnplan-v2 debt-plan --input examples/debt-payoff.json
 omnplan-v2 debt-plan --input examples/debt-payoff.json --include-schedule
+omnplan-v2 debt-approval-preview --case <case-id> --input examples/debt-payoff.json --strategy avalanche --rationale "Current statements support this route."
+omnplan-v2 debt-approve --case <case-id> --input examples/debt-payoff.json --strategy avalanche --rationale "Current statements support this route." --approve-hash <preview-hash>
 ```
 
-The local web workspace exposes the same contract in a keyboard-labeled form and renders route summaries, the evidence-gated action sequence, tripwires, review gates, and a portable JSON result. Both CLI and web are preview-only in this slice; approving the projection into the case ledger remains an explicit open milestone rather than a hidden mutation.
+The local web workspace exposes the same contract in a keyboard-labeled form and renders route summaries, the evidence-gated action sequence, tripwires, review gates, a portable JSON result, the exact case-effect preview, and explicit approval. Core, API, browser, and CLI acceptance tests complete all eight tasks with exact evidence, revise a statement balance, verify that all stale completion is named and reset, and recomplete the revised plan.

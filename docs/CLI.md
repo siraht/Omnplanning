@@ -62,6 +62,17 @@ An optional life-goal profile adds a one-to-twenty-year horizon, values, desired
 
 The packaged practical corpus is reproducible with `npm run dogfood:projects:generate`; the life-goal corpus uses `npm run dogfood:life-goals:generate`. Their matching analyze commands suppress npm runner noise so stdout remains one JSON document. Every decision quantity, life condition, trait label, and support status is a benchmark input, not a probability, diagnosis, personality inference, or current market/professional advice.
 
+## Approve a debt-payoff operating plan
+
+```bash
+omnplan-v2 schema debt-payoff-approval
+omnplan-v2 debt-plan --input examples/debt-payoff.json
+omnplan-v2 debt-approval-preview --case <case-id> --input examples/debt-payoff.json --strategy avalanche --rationale "Current statements support this route."
+omnplan-v2 debt-approve --case <case-id> --input examples/debt-payoff.json --strategy avalanche --rationale "Current statements support this route." --approve-hash <preview-hash>
+```
+
+`debt-plan` remains non-mutating and ranks only deterministic cash-flow consequences under the declared inputs. `debt-approval-preview` requires a feasible named strategy and human rationale, binds the result to the current case version and exact debt inputs, and names task, route, decision, dependency, monitoring, safety-profile, and revalidation effects. `debt-approve` accepts only that exact hash and creates one case version. The selected route’s outcome probability remains unquantified; modeled payoff months and interest retain their conditional cash-flow semantics. Changed inputs or strategy reset stale debt-task completion, while byte-identical approval preserves valid execution evidence.
+
 ## Output and exits
 
 Structured commands write exactly one UTF-8 JSON document followed by a newline to stdout. Diagnostics and errors use stderr. Help, robot docs, completion scripts, and selected export formats are intentionally textual. Large schedules are omitted from `debt-plan` unless `--include-schedule` is present, and the result includes an explicit retrieval hint.

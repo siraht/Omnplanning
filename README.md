@@ -101,9 +101,11 @@ The debt-payoff planning lens and workspace address the original “pay off my d
 ```bash
 npm run cli -- debt-plan --input examples/debt-payoff.json
 npm run cli -- debt-plan --input examples/debt-payoff.json --include-schedule
+npm run cli -- debt-approval-preview --case <case-id> --input examples/debt-payoff.json --strategy avalanche --rationale "Current records support this route."
+npm run cli -- debt-approve --case <case-id> --input examples/debt-payoff.json --strategy avalanche --rationale "Current records support this route." --approve-hash <preview-hash>
 ```
 
-The first command returns an agent-friendly summary and omits monthly rows with an explicit retrieval hint. The second emits the complete payment schedule. The same workflow is available as a labeled Debt payoff tab in the local web workspace; previews do not mutate the case.
+The first command returns an agent-friendly summary and omits monthly rows with an explicit retrieval hint. The second emits the complete payment schedule. Approval remains separate from mathematical ranking: a person chooses one feasible strategy, records a rationale, reviews its exact version-bound effects, and supplies the returned hash to commit it. The approved strategy becomes an explicitly unquantified route, an approved decision, eight dependency-ordered tasks with exact completion evidence, professional-review gates when account status requires them, six tripwire checks, and an immutable computation receipt. Changed balances or strategy reset stale debt-task completion for revalidation while an exact reapproval preserves valid work. The labeled Debt payoff tab provides the same compare → choose → preview → approve path.
 
 Operational surfaces include a receipt-tracked local notification digest with per-case preferences, deterministic local assistant critiques behind an inspectable proposal/privacy/hash boundary, complete hashed case archives and workspace backups, preview-first restore, complete confirmed deletion, version diffs, and safe Markdown/JSON/CSV/PDF/static-HTML/iCalendar exports. An approved route plan also produces one cohesive operating guide with outcome-first backwards phases, an explicit probe/hedge/commit/maintain/exit ladder, evidence and risk playbooks, live monitoring-driven posture, and source-linked Markdown, task CSV, timeline CSV, Mermaid, and iCalendar downloads.
 
