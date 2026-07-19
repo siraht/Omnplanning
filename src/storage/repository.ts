@@ -28,6 +28,11 @@ import {
   type WorkspaceBackup
 } from "./archive.js";
 import { assistantProposalSchema, type AssistantProposal } from "../ai/proposals.js";
+import {
+  planningPortfolioRequestSchema,
+  type PlanningPortfolioAnalysis,
+  type PlanningPortfolioRequest
+} from "../planning/portfolio.js";
 
 const CURRENT_EVENT_VERSION = 1;
 const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
@@ -86,12 +91,48 @@ export type CaseDeletionReceipt = {
   >;
 };
 
+export type PortfolioMemberSnapshot = {
+  caseId: string;
+  caseVersionId: string | null;
+  caseSnapshotHash: string;
+};
+
+export type StoredPlanningPortfolio = {
+  id: string;
+  status: "draft" | "approved";
+  currentVersionId: string | null;
+  request: PlanningPortfolioRequest;
+  requestHash: string;
+  memberSnapshots: PortfolioMemberSnapshot[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StoredPortfolioVersion = {
+  id: string;
+  portfolioId: string;
+  parentVersionId: string | null;
+  request: PlanningPortfolioRequest;
+  requestHash: string;
+  analysis: PlanningPortfolioAnalysis;
+  analysisHash: string;
+  memberSnapshots: PortfolioMemberSnapshot[];
+  previewHash: string;
+  changeSummary: string;
+  actorSource: Record<string, unknown>;
+  createdAt: string;
+};
+
 export class IdempotencyConflictError extends Error {
   readonly code = "idempotency_conflict";
 }
 
 export class LedgerIntegrityError extends Error {
   readonly code = "ledger_integrity_error";
+}
+
+export class PortfolioMembershipConflictError extends Error {
+  readonly code = "portfolio_membership_conflict";
 }
 
 export class PlanningRepository {
@@ -768,8 +809,153 @@ export class PlanningRepository {
     return { importedCaseIds: backup.cases.map((archive) => archive.caseId), backupHash: backup.backupHash };
   }
 
+  savePortfolioDraft(input: unknown, actorSource: Record<string, unknown>, now = new Date()): StoredPlanningPortfolio {
+    const request = planningPortfolioRequestSchema.parse(input);
+    const snapshots = this.snapshotPortfolioMembers(request);
+    const requestHash = hashJson(request);
+    const timestamp = now.toISOString();
+    this.db.transaction(() => {
+      const current = this.db.prepare("SELECT status, current_version_id, request_hash FROM planning_portfolios WHERE id = ?").get(request.portfolioId) as { status: "draft" | "approved"; current_version_id: string | null; request_hash: string } | undefined;
+      const storedSnapshots = current ? this.listPortfolioMemberSnapshots(request.portfolioId) : [];
+      const unchangedApproval = current?.status === "approved" && current.current_version_id && current.request_hash === requestHash && hashJson(storedSnapshots) === hashJson(snapshots);
+      const status = unchangedApproval ? "approved" : "draft";
+      this.db.prepare(
+        `INSERT INTO planning_portfolios(id, schema_version, name, outcome, status, current_version_id, request_json, request_hash, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET schema_version=excluded.schema_version, name=excluded.name,
+           outcome=excluded.outcome, status=?, request_json=excluded.request_json,
+           request_hash=excluded.request_hash, updated_at=excluded.updated_at`
+      ).run(request.portfolioId, CURRENT_SCHEMA_VERSION, request.name, request.outcome, status, JSON.stringify(request), requestHash, timestamp, timestamp, status);
+      this.replacePortfolioMembers(request.portfolioId, snapshots, timestamp);
+      this.appendPortfolioLedger(request.portfolioId, "portfolio_draft_saved", actorSource, {
+        requestHash,
+        memberSnapshots: snapshots,
+        status
+      }, timestamp);
+    })();
+    return this.getPortfolio(request.portfolioId)!;
+  }
+
+  getPortfolio(portfolioId: string): StoredPlanningPortfolio | undefined {
+    const row = this.db.prepare(
+      `SELECT id, status, current_version_id, request_json, request_hash, created_at, updated_at
+       FROM planning_portfolios WHERE id = ?`
+    ).get(portfolioId) as Record<string, string | null> | undefined;
+    if (!row) return undefined;
+    return {
+      id: String(row.id),
+      status: row.status as "draft" | "approved",
+      currentVersionId: row.current_version_id,
+      request: planningPortfolioRequestSchema.parse(JSON.parse(String(row.request_json))),
+      requestHash: String(row.request_hash),
+      memberSnapshots: this.listPortfolioMemberSnapshots(portfolioId),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at)
+    };
+  }
+
+  listPortfolios(): StoredPlanningPortfolio[] {
+    const ids = this.db.prepare("SELECT id FROM planning_portfolios ORDER BY updated_at DESC, id ASC").all() as Array<{ id: string }>;
+    return ids.map((row) => this.getPortfolio(row.id)!);
+  }
+
+  approvePortfolio(
+    input: unknown,
+    analysis: PlanningPortfolioAnalysis,
+    memberSnapshots: PortfolioMemberSnapshot[],
+    previewHash: string,
+    changeSummary: string,
+    actorSource: Record<string, unknown>,
+    now = new Date()
+  ): StoredPortfolioVersion {
+    const request = planningPortfolioRequestSchema.parse(input);
+    const requestHash = hashJson(request);
+    if (analysis.portfolioId !== request.portfolioId || analysis.requestHash !== requestHash) throw new Error("portfolio analysis does not match the request");
+    if (analysis.status !== "completed" || !analysis.selected) throw new Error("only a completed portfolio recommendation may be approved");
+    const selected = analysis.selected;
+    if (!changeSummary.trim()) throw new Error("portfolio approval requires a change summary");
+    const sortedSnapshots = [...memberSnapshots].sort((left, right) => left.caseId.localeCompare(right.caseId));
+    const currentSnapshots = this.snapshotPortfolioMembers(request);
+    if (hashJson(sortedSnapshots) !== hashJson(currentSnapshots)) throw new Error("portfolio member cases changed after preview");
+    const expectedPreviewHash = hashJson({ requestHash, analysisHash: hashJson(analysis), memberSnapshots: currentSnapshots });
+    if (previewHash !== expectedPreviewHash) throw new Error("portfolio preview hash does not match the exact request, analysis, and case snapshots");
+    const timestamp = now.toISOString();
+    const versionId = randomUUID();
+    this.db.transaction(() => {
+      const portfolio = this.db.prepare("SELECT request_hash, current_version_id FROM planning_portfolios WHERE id = ?").get(request.portfolioId) as { request_hash: string; current_version_id: string | null } | undefined;
+      if (!portfolio) throw new Error(`portfolio not found: ${request.portfolioId}`);
+      if (portfolio.request_hash !== requestHash) throw new Error("saved portfolio draft changed after preview");
+      this.db.prepare(
+        `INSERT INTO portfolio_versions(id, portfolio_id, parent_version_id, request_json, request_hash,
+          analysis_json, analysis_hash, member_snapshots_json, preview_hash, change_summary, actor_source_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(versionId, request.portfolioId, portfolio.current_version_id, JSON.stringify(request), requestHash, JSON.stringify(analysis), hashJson(analysis), JSON.stringify(currentSnapshots), previewHash, changeSummary.trim(), JSON.stringify(actorSource), timestamp);
+      this.db.prepare(
+        "UPDATE planning_portfolios SET status = 'approved', current_version_id = ?, updated_at = ? WHERE id = ?"
+      ).run(versionId, timestamp, request.portfolioId);
+      this.replacePortfolioMembers(request.portfolioId, currentSnapshots, timestamp);
+      this.appendPortfolioLedger(request.portfolioId, "portfolio_focus_set_approved", actorSource, {
+        versionId,
+        parentVersionId: portfolio.current_version_id,
+        previewHash,
+        requestHash,
+        analysisHash: hashJson(analysis),
+        selected: selected.selections,
+        memberSnapshots: currentSnapshots,
+        changeSummary: changeSummary.trim()
+      }, timestamp);
+    })();
+    return this.getPortfolioVersion(request.portfolioId, versionId)!;
+  }
+
+  getPortfolioVersion(portfolioId: string, versionId: string): StoredPortfolioVersion | undefined {
+    const row = this.db.prepare(
+      `SELECT id, portfolio_id, parent_version_id, request_json, request_hash, analysis_json, analysis_hash,
+              member_snapshots_json, preview_hash, change_summary, actor_source_json, created_at
+       FROM portfolio_versions WHERE portfolio_id = ? AND id = ?`
+    ).get(portfolioId, versionId) as Record<string, string | null> | undefined;
+    if (!row) return undefined;
+    return {
+      id: String(row.id),
+      portfolioId: String(row.portfolio_id),
+      parentVersionId: row.parent_version_id,
+      request: planningPortfolioRequestSchema.parse(JSON.parse(String(row.request_json))),
+      requestHash: String(row.request_hash),
+      analysis: JSON.parse(String(row.analysis_json)) as PlanningPortfolioAnalysis,
+      analysisHash: String(row.analysis_hash),
+      memberSnapshots: JSON.parse(String(row.member_snapshots_json)) as PortfolioMemberSnapshot[],
+      previewHash: String(row.preview_hash),
+      changeSummary: String(row.change_summary),
+      actorSource: JSON.parse(String(row.actor_source_json)) as Record<string, unknown>,
+      createdAt: String(row.created_at)
+    };
+  }
+
+  listPortfolioVersions(portfolioId: string): StoredPortfolioVersion[] {
+    const ids = this.db.prepare("SELECT id FROM portfolio_versions WHERE portfolio_id = ? ORDER BY created_at ASC, id ASC").all(portfolioId) as Array<{ id: string }>;
+    return ids.map((row) => this.getPortfolioVersion(portfolioId, row.id)!);
+  }
+
+  listPortfolioLedger(portfolioId: string): Array<Record<string, unknown>> {
+    const rows = this.db.prepare(
+      `SELECT sequence, id, event_version, event_type, actor_source_json, payload_json, payload_hash, created_at
+       FROM portfolio_ledger_entries WHERE portfolio_id = ? ORDER BY sequence ASC`
+    ).all(portfolioId) as Array<Record<string, string | number>>;
+    return rows.map((row) => {
+      const payload = JSON.parse(String(row.payload_json)) as Record<string, unknown>;
+      if (hashJson(payload) !== row.payload_hash) throw new LedgerIntegrityError(`Portfolio ledger payload hash mismatch at sequence ${row.sequence}`);
+      return {
+        sequence: Number(row.sequence), id: String(row.id), eventVersion: Number(row.event_version),
+        eventType: String(row.event_type), actorSource: JSON.parse(String(row.actor_source_json)),
+        payload, payloadHash: String(row.payload_hash), createdAt: String(row.created_at)
+      };
+    });
+  }
+
   deleteCase(caseId: string, now = new Date()): CaseDeletionReceipt {
     if (!this.db.prepare("SELECT 1 FROM planning_cases WHERE id = ?").get(caseId)) throw new Error(`case not found: ${caseId}`);
+    const memberships = this.db.prepare("SELECT portfolio_id FROM portfolio_case_members WHERE case_id = ? ORDER BY portfolio_id").all(caseId) as Array<{ portfolio_id: string }>;
+    if (memberships.length) throw new PortfolioMembershipConflictError(`case ${caseId} belongs to portfolios ${memberships.map((item) => item.portfolio_id).join(", ")}; remove it from or delete those portfolios before deleting the case`);
     const deleted = {
       assistantProposals: 0,
       notifications: 0,
@@ -936,6 +1122,43 @@ export class PlanningRepository {
         this.latestLedgerSequence(world.case.id),
         new Date().toISOString()
       );
+  }
+
+  private snapshotPortfolioMembers(request: PlanningPortfolioRequest): PortfolioMemberSnapshot[] {
+    return request.cases.map((member) => {
+      const world = this.getWorld(member.caseId);
+      if (!world) throw new Error(`portfolio member case not found: ${member.caseId}`);
+      return {
+        caseId: member.caseId,
+        caseVersionId: world.planVersions.at(-1)?.id ?? null,
+        caseSnapshotHash: hashJson(world)
+      };
+    }).sort((left, right) => left.caseId.localeCompare(right.caseId));
+  }
+
+  private listPortfolioMemberSnapshots(portfolioId: string): PortfolioMemberSnapshot[] {
+    const rows = this.db.prepare(
+      `SELECT case_id, case_version_id, case_snapshot_hash FROM portfolio_case_members
+       WHERE portfolio_id = ? ORDER BY case_id`
+    ).all(portfolioId) as Array<{ case_id: string; case_version_id: string | null; case_snapshot_hash: string }>;
+    return rows.map((row) => ({ caseId: row.case_id, caseVersionId: row.case_version_id, caseSnapshotHash: row.case_snapshot_hash }));
+  }
+
+  private replacePortfolioMembers(portfolioId: string, snapshots: PortfolioMemberSnapshot[], timestamp: string): void {
+    this.db.prepare("DELETE FROM portfolio_case_members WHERE portfolio_id = ?").run(portfolioId);
+    const insert = this.db.prepare(
+      `INSERT INTO portfolio_case_members(portfolio_id, case_id, case_version_id, case_snapshot_hash, joined_at)
+       VALUES (?, ?, ?, ?, ?)`
+    );
+    for (const snapshot of snapshots) insert.run(portfolioId, snapshot.caseId, snapshot.caseVersionId, snapshot.caseSnapshotHash, timestamp);
+  }
+
+  private appendPortfolioLedger(portfolioId: string, eventType: string, actorSource: Record<string, unknown>, payload: Record<string, unknown>, createdAt: string): void {
+    const payloadJson = JSON.stringify(payload);
+    this.db.prepare(
+      `INSERT INTO portfolio_ledger_entries(id, portfolio_id, event_version, event_type, actor_source_json, payload_json, payload_hash, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(randomUUID(), portfolioId, CURRENT_EVENT_VERSION, eventType, JSON.stringify(actorSource), payloadJson, hashJson(payload), createdAt);
   }
 
   private insertPlanVersion(version: PlanVersion, world: PlanningWorld): void {

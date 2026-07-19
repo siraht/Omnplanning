@@ -38,7 +38,7 @@ CREATE TABLE portfolio_versions (
   actor_source_json TEXT NOT NULL,
   created_at TEXT NOT NULL,
   FOREIGN KEY (portfolio_id) REFERENCES planning_portfolios(id) ON DELETE CASCADE,
-  FOREIGN KEY (parent_version_id) REFERENCES portfolio_versions(id) ON DELETE RESTRICT
+  FOREIGN KEY (parent_version_id) REFERENCES portfolio_versions(id) ON DELETE SET NULL
 );
 
 CREATE INDEX idx_portfolio_versions_created ON portfolio_versions(portfolio_id, created_at, id);
