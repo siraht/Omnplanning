@@ -477,7 +477,7 @@ describe("API mutation integrity", () => {
     expect(await preview.json()).toMatchObject({ committed: false, preview: { backupHash: backup.backupHash, caseCount: 1 } });
     const conflict = await post("/api/backups/workspace/restore", "backup-approve", { backup, approve: true, previewHash: backup.backupHash });
     expect(conflict.status).toBe(409);
-    expect(await conflict.json()).toMatchObject({ error: { code: "case_already_exists" } });
+    expect(await conflict.json()).toMatchObject({ error: { code: "workspace_record_already_exists" } });
   });
 
   it("deduplicates concurrent case creation with the same request", async () => {

@@ -75,4 +75,26 @@ describe("case data operations", () => {
       { archive, approve: true, previewHash: "verified-hash" }
     ]);
   });
+
+  it("shows portfolio history in a workspace restore preview", async () => {
+    const backup = { contractVersion: "1.1", backupHash: "workspace-hash", cases: [{ caseId: "one" }, { caseId: "two" }], portfolios: [{ portfolioId: "program" }] };
+    vi.stubGlobal("fetch", vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify(body.approve === true
+        ? { committed: true, importedCaseIds: ["one", "two"], importedPortfolioIds: ["program"] }
+        : { committed: false, preview: { backupHash: "workspace-hash", caseCount: 2, cases: [{ caseId: "one", goal: "First" }, { caseId: "two", goal: "Second" }], portfolioCount: 1, portfolios: [{ portfolioId: "program", name: "Durable program", versionCount: 3 }] } }), {
+        status: body.approve === true ? 201 : 200,
+        headers: { "content-type": "application/json" }
+      });
+    }));
+    const restored = vi.fn(async () => undefined);
+    render(<RestoreData onRestored={restored} />);
+    const file = new File([JSON.stringify(backup)], "workspace.json", { type: "application/json" });
+    Object.defineProperty(file, "text", { value: async () => JSON.stringify(backup) });
+    fireEvent.change(screen.getByLabelText("Choose JSON backup"), { target: { files: [file] } });
+    expect(await screen.findByText("2 cases · 1 portfolios")).toBeInTheDocument();
+    expect(screen.getByText("Durable program (3 versions)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve exact restore" }));
+    await waitFor(() => expect(restored).toHaveBeenCalledOnce());
+  });
 });

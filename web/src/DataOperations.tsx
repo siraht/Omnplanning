@@ -9,6 +9,8 @@ type RestorePreview = {
   goal?: string;
   caseCount?: number;
   cases?: Array<{ caseId: string; goal: string }>;
+  portfolioCount?: number;
+  portfolios?: Array<{ portfolioId: string; name: string; versionCount: number }>;
   counts?: Record<string, number>;
 };
 
@@ -81,8 +83,9 @@ export function RestoreData({ onRestored }: { onRestored: () => Promise<void> })
       {error && <p className="inline-error" role="alert">{error}</p>}
       {pending && (
         <div className="restore-preview">
-          <span>{pending.kind === "workspace" ? `${pending.preview.caseCount} case workspace` : "Single case archive"}</span>
+          <span>{pending.kind === "workspace" ? `${pending.preview.caseCount} cases · ${pending.preview.portfolioCount ?? 0} portfolios` : "Single case archive"}</span>
           <h3>{pending.preview.goal ?? pending.preview.cases?.map((item) => item.goal).join(" · ")}</h3>
+          {pending.preview.portfolios?.length ? <p>{pending.preview.portfolios.map((item) => `${item.name} (${item.versionCount} version${item.versionCount === 1 ? "" : "s"})`).join(" · ")}</p> : null}
           <code>{pending.preview.backupHash ?? pending.preview.archiveHash}</code>
           <p>Existing case IDs are never overwritten. Approval imports this exact validated hash.</p>
           <div className="button-row">
@@ -121,7 +124,7 @@ export function DataOperations({ world, onDeleted }: { world: PlanningWorld; onD
       <section className="data-export panel">
         <p className="eyebrow">Portable local records</p>
         <h2>Export and back up</h2>
-        <p>The case archive includes the current world, immutable versions, verified ledger, interviews, evidence reviews, notifications, and assistant proposals. The workspace backup packages every local case.</p>
+        <p>The case archive includes the current world, immutable versions, verified ledger, interviews, evidence reviews, notifications, and assistant proposals. The workspace backup packages every local case plus portfolio requests, approved focus sets, member snapshots, and immutable portfolio history.</p>
         <div className="data-export__links">
           <a className="button button--primary" href={`/api/cases/${world.case.id}/archive`} download>Download case archive</a>
           <a className="button button--quiet" href={`/api/cases/${world.case.id}/dossier`} download>Download readable dossier</a>

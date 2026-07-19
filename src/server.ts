@@ -450,7 +450,9 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         const preview = {
           backupHash: backup.backupHash,
           caseCount: backup.cases.length,
-          cases: backup.cases.map((archive) => ({ caseId: archive.caseId, goal: archive.world.case.userGoal }))
+          cases: backup.cases.map((archive) => ({ caseId: archive.caseId, goal: archive.world.case.userGoal })),
+          portfolioCount: backup.portfolios?.length ?? 0,
+          portfolios: (backup.portfolios ?? []).map((archive) => ({ portfolioId: archive.portfolioId, name: archive.request.name, versionCount: archive.versions.length }))
         };
         if (request.body.approve !== true) return { status: 200, body: { committed: false, preview } };
         if (String(request.body.previewHash ?? "") !== backup.backupHash) {
@@ -459,7 +461,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         return { status: 201, body: { committed: true, ...repository.importWorkspaceBackup(backup) } };
       } catch (error) {
         const message = error instanceof Error ? error.message : "invalid workspace backup";
-        return { status: /already exists/.test(message) ? 409 : 422, body: { error: { code: /already exists/.test(message) ? "case_already_exists" : "backup_invalid", message } } };
+        return { status: /already exists/.test(message) ? 409 : 422, body: { error: { code: /already exists/.test(message) ? "workspace_record_already_exists" : "backup_invalid", message } } };
       }
     });
   });
