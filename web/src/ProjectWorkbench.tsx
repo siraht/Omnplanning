@@ -106,13 +106,14 @@ type WorkItem = {
 type ProjectAnalysis = {
   projectId: string;
   title: string;
-  status: "completed" | "infeasible" | "budget_exhausted";
+  status: "completed" | "searched" | "infeasible" | "budget_exhausted";
   diagnostics: string[];
   lifeGoalProfile?: LifeGoalProfile;
   hierarchyDepth: number;
   declaredTaskCount: number;
   declaredAtomicTaskCount: number;
   routeCombinationCount: number;
+  routeSearch?: { strategy: "exhaustive" | "deterministic_beam"; guarantee: string; evaluatedRouteCount: number; coverageFraction: number; beamWidth?: number };
   feasibleRouteCount: number;
   selectedRouteId: string | null;
   selectedRoute: Route | null;
@@ -142,11 +143,13 @@ type CorpusAnalysis = {
   summary: {
     projects: number;
     completed: number;
+    searched?: number;
     infeasible: number;
     budgetExhausted: number;
     declaredAtomicTasks: number;
     routeCombinations: number;
     feasibleRoutes: number;
+    evaluatedRoutes?: number;
     lifeGoals?: number;
     declaredIdentityTraits?: number;
     declaredSupportingConditions?: number;
@@ -740,16 +743,17 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
           <header className="project-results__header">
             <div>
               <p className="eyebrow">Analysis receipt · {result.requestHash.slice(0, 12)}</p>
-              <h2 id="project-results-title">{result.summary.completed}/{result.summary.projects} projects resolved</h2>
+              <h2 id="project-results-title">{result.summary.completed + (result.summary.searched ?? 0)}/{result.summary.projects} projects produced route results</h2>
               <p>{result.semantics}</p>
             </div>
             <button className="button button--quiet" onClick={exportAnalysis}>Export analysis JSON</button>
           </header>
           <dl className="project-results__metrics">
             <div><dt>Atomic tasks</dt><dd>{result.summary.declaredAtomicTasks}</dd></div>
-            <div><dt>Complete routes</dt><dd>{result.summary.routeCombinations}</dd></div>
-            <div><dt>Feasible routes</dt><dd>{result.summary.feasibleRoutes}</dd></div>
-            <div><dt>Truncated trees</dt><dd>{result.summary.budgetExhausted}</dd></div>
+            <div><dt>Declared route space</dt><dd>{result.summary.routeCombinations}</dd></div>
+            <div><dt>Evaluated routes</dt><dd>{result.summary.evaluatedRoutes ?? result.summary.routeCombinations}</dd></div>
+            <div><dt>Feasible evaluated</dt><dd>{result.summary.feasibleRoutes}</dd></div>
+            <div><dt>Bounded / exhausted</dt><dd>{result.summary.searched ?? 0} / {result.summary.budgetExhausted}</dd></div>
           </dl>
 
           <div className="project-atlas">
@@ -765,7 +769,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                   >
                     <span>{String((result?.projects.indexOf(project) ?? 0) + 1).padStart(2, "0")}</span>
                     <strong>{project.title}</strong>
-                    <small>{project.declaredAtomicTaskCount} leaves · {project.feasibleRouteCount}/{project.routeCombinationCount} routes</small>
+                    <small>{project.declaredAtomicTaskCount} leaves · {project.feasibleRouteCount}/{project.routeSearch?.evaluatedRouteCount ?? project.routeCombinationCount} evaluated</small>
                   </button>
                 ))}
               </div>
@@ -787,11 +791,13 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                   </dl>
                 </header>
 
+                {selected.status === "searched" && selected.routeSearch && <aside className="project-search-warning" role="note"><b>Bounded candidate search, not a global recommendation</b><p>{selected.routeSearch.evaluatedRouteCount} of {selected.routeCombinationCount} routes were evaluated with a deterministic beam{selected.routeSearch.beamWidth ? ` of ${selected.routeSearch.beamWidth}` : ""}. The leading candidate and every sensitivity result apply only to that evaluated set. Narrow the choices or run an exhaustive budget before case approval.</p></aside>}
+
                 {selected.selectedRoute ? (
                   <>
                     <section className="selected-route" aria-labelledby="selected-route-title">
                       <div>
-                        <p className="eyebrow">Recommended declared route</p>
+                        <p className="eyebrow">{selected.status === "searched" ? "Leading evaluated candidate" : "Recommended declared route"}</p>
                         <h3 id="selected-route-title">{displayId(selected.selectedRoute.routeId)}</h3>
                       </div>
                       <dl>
@@ -838,7 +844,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                       </section>
                     )}
 
-                    {world && (
+                    {world && selected.status === "completed" && (
                       <section className="project-case-approval" aria-labelledby="project-case-approval-title">
                         <div>
                           <p className="eyebrow">Active case integration</p>

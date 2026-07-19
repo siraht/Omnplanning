@@ -362,4 +362,31 @@ describe("project route atlas", () => {
     expect(screen.getByDisplayValue("Implement tokens")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Approve wireframe")).not.toBeInTheDocument();
   });
+
+  it("labels bounded route search as candidate-only and withholds case approval", async () => {
+    const searched = structuredClone(analysis) as any;
+    searched.summary.completed = 0;
+    searched.summary.searched = 1;
+    searched.summary.evaluatedRoutes = 2;
+    searched.projects[0].status = "searched";
+    searched.projects[0].routeCombinationCount = 256;
+    searched.projects[0].routeSearch = {
+      strategy: "deterministic_beam", guarantee: "best_evaluated_candidate_no_global_optimality",
+      evaluatedRouteCount: 2, coverageFraction: 2 / 256, beamWidth: 2
+    };
+    searched.projects[0].sensitivity.semantics = "one-way declared-input sensitivity over evaluated routes; not a probability, global frontier, or robustness proof";
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const body = String(input).includes("/analyze") ? searched : corpus;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const world = { case: { id: "case-1", userGoal: "Launch safely" } } as unknown as PlanningWorld;
+
+    render(<ProjectWorkbench world={world} />);
+    fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
+    await screen.findByText("browser-project-corpus");
+    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    expect(await screen.findByRole("note")).toHaveTextContent("2 of 256 routes were evaluated");
+    expect(screen.getByText("Leading evaluated candidate")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Compile this route into/ })).not.toBeInTheDocument();
+  });
 });
