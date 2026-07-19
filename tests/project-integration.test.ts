@@ -68,6 +68,13 @@ describe("approved project integration", () => {
     const projectTasks = integrated.tasks.filter((task) => task.id.startsWith(`${prefix}task:`));
     const projectDecisions = integrated.decisions.filter((decision) => decision.id.startsWith(`${prefix}decision:`));
     expect(projectTasks).toHaveLength(preview.effects.executableTasks);
+    expect(projectTasks.find((task) => task.id.endsWith("measure-deck"))?.completionContract).toMatchObject({
+      projectId,
+      sourceTaskId: "measure-deck",
+      deliverable: expect.any(String),
+      requiredEvidence: expect.any(Array),
+      approvedPreviewHash: preview.previewHash
+    });
     expect(projectTasks.find((task) => task.id.endsWith("obtain-final-acceptance"))?.execution).toMatchObject({
       status: "blocked",
       rationale: expect.stringContaining("approval from")

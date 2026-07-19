@@ -146,7 +146,15 @@ export const taskExecutionSchema = z.object({
   status: taskExecutionStatusSchema,
   updatedAt: isoDate,
   rationale: nonEmpty,
-  completionEvidenceIds: z.array(nonEmpty).default([])
+  completionEvidenceIds: z.array(nonEmpty).default([]),
+  completionEvidenceClaims: z.array(z.object({ requirement: nonEmpty, evidenceId: nonEmpty })).optional()
+});
+export const taskCompletionContractSchema = z.object({
+  deliverable: nonEmpty,
+  requiredEvidence: z.array(nonEmpty).min(1).max(20),
+  projectId: nonEmpty,
+  sourceTaskId: nonEmpty,
+  approvedPreviewHash: nonEmpty
 });
 export const graphNodeTypeSchema = z.enum([
   "outcome",
@@ -191,10 +199,14 @@ export const planGraphNodeSchema = z.object({
   label: nonEmpty,
   status: z.enum(["known", "unknown", "assumed", "stale", "review_needed"]),
   payloadRef: nonEmpty.optional(),
+  completionContract: taskCompletionContractSchema.optional(),
   execution: taskExecutionSchema.optional()
 }).superRefine((node, context) => {
   if (node.execution && node.type !== "task") {
     context.addIssue({ code: "custom", path: ["execution"], message: "only task nodes may carry execution state" });
+  }
+  if (node.completionContract && node.type !== "task") {
+    context.addIssue({ code: "custom", path: ["completionContract"], message: "only task nodes may carry a completion contract" });
   }
   if (node.execution?.status === "completed" && node.execution.completionEvidenceIds.length === 0) {
     context.addIssue({
@@ -202,6 +214,20 @@ export const planGraphNodeSchema = z.object({
       path: ["execution", "completionEvidenceIds"],
       message: "completed tasks require accepted completion evidence"
     });
+  }
+  if (node.execution?.status === "completed" && node.completionContract) {
+    const claims = node.execution.completionEvidenceClaims ?? [];
+    const claimRequirements = claims.map((claim) => claim.requirement);
+    const missing = node.completionContract.requiredEvidence.filter((requirement) => !claimRequirements.includes(requirement));
+    const extra = claimRequirements.filter((requirement) => !node.completionContract!.requiredEvidence.includes(requirement));
+    if (missing.length || extra.length || new Set(claimRequirements).size !== claimRequirements.length) {
+      context.addIssue({ code: "custom", path: ["execution", "completionEvidenceClaims"], message: "completed project tasks must map each exact completion requirement to accepted evidence once" });
+    }
+    const claimedIds = new Set(claims.map((claim) => claim.evidenceId));
+    const completionIds = new Set(node.execution.completionEvidenceIds);
+    if (claimedIds.size !== completionIds.size || [...claimedIds].some((id) => !completionIds.has(id))) {
+      context.addIssue({ code: "custom", path: ["execution", "completionEvidenceIds"], message: "completion evidence ids must exactly match the completion-claim evidence ids" });
+    }
   }
 });
 

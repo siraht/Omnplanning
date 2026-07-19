@@ -4,7 +4,8 @@ import { taskExecutionStatusSchema, type PlanningWorld } from "../domain/schema.
 export const taskTransitionSchema = z.object({
   status: taskExecutionStatusSchema,
   rationale: z.string().trim().min(1).max(5_000),
-  completionEvidenceIds: z.array(z.string().min(1)).default([])
+  completionEvidenceIds: z.array(z.string().min(1)).default([]),
+  completionEvidenceClaims: z.array(z.object({ requirement: z.string().trim().min(1), evidenceId: z.string().min(1) })).default([])
 });
 
 export type TaskTransition = z.infer<typeof taskTransitionSchema>;
@@ -28,7 +29,8 @@ export function transitionTask(world: PlanningWorld, taskId: string, rawTransiti
   const acceptedEvidenceIds = new Set(
     world.evidence.filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change").map((item) => item.id)
   );
-  const unknownEvidence = transition.completionEvidenceIds.filter((id) => !acceptedEvidenceIds.has(id));
+  const claimedEvidenceIds = transition.completionEvidenceClaims.map((claim) => claim.evidenceId);
+  const unknownEvidence = [...transition.completionEvidenceIds, ...claimedEvidenceIds].filter((id) => !acceptedEvidenceIds.has(id));
   if (unknownEvidence.length) throw new Error(`completion evidence is not accepted: ${unknownEvidence.join(", ")}`);
   if (transition.status === "completed" && transition.completionEvidenceIds.length === 0) {
     throw new Error("completed tasks require at least one accepted evidence record");
@@ -36,11 +38,32 @@ export function transitionTask(world: PlanningWorld, taskId: string, rawTransiti
   if (transition.status !== "completed" && transition.completionEvidenceIds.length > 0) {
     throw new Error("completion evidence may only be attached when completing a task");
   }
+  if (transition.status !== "completed" && transition.completionEvidenceClaims.length > 0) {
+    throw new Error("completion evidence claims may only be attached when completing a task");
+  }
+  if (task.completionContract) {
+    const requirements = task.completionContract.requiredEvidence;
+    const claims = transition.completionEvidenceClaims;
+    const claimRequirements = claims.map((claim) => claim.requirement);
+    const missing = requirements.filter((requirement) => !claimRequirements.includes(requirement));
+    const extra = claimRequirements.filter((requirement) => !requirements.includes(requirement));
+    if (transition.status === "completed" && (missing.length || extra.length || new Set(claimRequirements).size !== claimRequirements.length)) {
+      throw new Error(`completion evidence coverage must map every declared requirement exactly; missing: ${missing.join(", ") || "none"}; extra: ${extra.join(", ") || "none"}`);
+    }
+    const claimedIds = new Set(claimedEvidenceIds);
+    const suppliedIds = new Set(transition.completionEvidenceIds);
+    if (transition.status === "completed" && (claimedIds.size !== suppliedIds.size || [...claimedIds].some((id) => !suppliedIds.has(id)))) {
+      throw new Error("completion evidence ids must exactly match the declared requirement claims");
+    }
+  } else if (transition.completionEvidenceClaims.length > 0) {
+    throw new Error("completion evidence claims require a task completion contract");
+  }
   const execution = {
     status: transition.status,
     updatedAt: new Date().toISOString(),
     rationale: transition.rationale,
-    completionEvidenceIds: transition.completionEvidenceIds
+    completionEvidenceIds: transition.completionEvidenceIds,
+    completionEvidenceClaims: transition.completionEvidenceClaims
   };
   const updateNode = (node: PlanningWorld["tasks"][number]) =>
     node.id === taskId ? { ...node, execution } : node;

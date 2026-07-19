@@ -338,7 +338,8 @@ export function applyProjectIntegration(
           rationale: blockers.length
             ? `Compiled from approved project analysis; ${blockers.join("; ")}.`
             : "Compiled from the exact approved project-analysis preview.",
-          completionEvidenceIds: []
+          completionEvidenceIds: [],
+          completionEvidenceClaims: []
         };
     return {
       id,
@@ -347,6 +348,13 @@ export function applyProjectIntegration(
       label: unit.label,
       status: "known" as const,
       payloadRef,
+      completionContract: {
+        deliverable: task.deliverable!,
+        requiredEvidence: task.completionEvidence,
+        projectId,
+        sourceTaskId: unit.sourceId,
+        approvedPreviewHash: preview.previewHash
+      },
       execution
     };
   });
