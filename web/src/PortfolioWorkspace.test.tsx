@@ -69,15 +69,33 @@ describe("portfolio workspace", () => {
         preview.request = body.request;
         return json({ committed: true, portfolio: { status: "draft" }, preview }, 201);
       }
-      if (url.endsWith("/approve")) return json({ committed: true, inspection });
+      if (url.endsWith("/approve")) {
+        inspection.stored.request = body.request;
+        Object.assign(inspection, {
+          governance: body.request.program,
+          goals: body.request.goals,
+          timeline: [{ caseId: "case-a", caseLabel: first.case.userGoal, routeId: "route-a", routeLabel: "Execute runway", startPeriod: 1, endPeriod: 8, deadlinePeriod: 8, startsAfter: [] }],
+          versionHistory: [{ id: "version-1", parentVersionId: null, createdAt: "2026-07-18T00:00:00.000Z", changeSummary: "Approved", requestHash: "request", analysisHash: "analysis", selections: preview.analysis.selected.selections }]
+        });
+        return json({ committed: true, inspection });
+      }
       return json({ portfolios: [] });
     }));
 
     render(<PortfolioWorkspace />);
     const include = await screen.findAllByRole("checkbox", { name: "Include" });
     fireEvent.click(include[0]); fireEvent.click(include[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    fireEvent.change(screen.getByLabelText("Condition"), { target: { value: "Calendar blocks are protected" } });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "secured" } });
+    fireEvent.change(screen.getByLabelText("Why this condition matters"), { target: { value: "The declared capacity depends on it." } });
+    fireEvent.click(screen.getByRole("button", { name: "Add goal" }));
+    fireEvent.change(screen.getByLabelText("Goal"), { target: { value: "Build a durable operating system" } });
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "outcome" } });
+    fireEvent.change(screen.getByLabelText("Condition IDs · comma separated"), { target: { value: "condition-1" } });
     fireEvent.change(screen.getByLabelText("Total budget"), { target: { value: "1000" } });
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Required floor" })[0]);
+    fireEvent.click(screen.getByRole("checkbox", { name: /I reviewed every declared value/ }));
     const submit = screen.getByRole("button", { name: "Save draft and preview every focus set" });
     const invalid = Array.from(submit.closest("form")!.querySelectorAll("input,textarea,select")).filter((element) => !(element as HTMLInputElement).checkValidity()).map((element) => element.outerHTML);
     expect(invalid).toEqual([]);
@@ -88,17 +106,29 @@ describe("portfolio workspace", () => {
     const draftRequest = requests.find((item) => item.url === "/api/portfolios/drafts")?.body.request;
     expect(draftRequest).toMatchObject({
       cases: [
-        { caseId: "case-a", required: true, routes: [{ id: "route-a", scenarioUtility: { base: 70, stress: 55 } }] },
-        { caseId: "case-b", routes: [{ id: "route-b" }] }
+        { caseId: "case-a", required: true, routes: [{ id: "route-a", scenarioUtility: { base: 70, stress: 55 }, schedule: { startPeriod: 1, endPeriod: 8, deadlinePeriod: 8, startsAfter: [] } }] },
+        { caseId: "case-b", routes: [{ id: "route-b", schedule: { startPeriod: 1, endPeriod: 8, deadlinePeriod: 8, startsAfter: [] } }] }
       ],
       resources: expect.arrayContaining([expect.objectContaining({ id: "cash", capacity: 1000 })]),
-      scenarios: [{ id: "base", weight: 2 }, { id: "stress", weight: 1 }]
+      scenarios: [{ id: "base", weight: 2 }, { id: "stress", weight: 1 }],
+      program: expect.objectContaining({
+        accountableOwner: "Me",
+        reviewCadencePeriods: 1,
+        targetPeriod: 8,
+        supportingConditions: [expect.objectContaining({ id: "condition-1", label: "Calendar blocks are protected", status: "secured", requiredForApproval: true })]
+      }),
+      goals: [expect.objectContaining({ id: "goal-1", label: "Build a durable operating system", kind: "outcome", supportingConditionIds: ["condition-1"] })]
     });
     expect(screen.getByText(/no value is a probability/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Compare the recommendation with ranked feasible sets" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Approve this exact focus set" }));
     expect(await screen.findByText("Approved focus set")).toBeInTheDocument();
     expect(screen.getByText("Cross-case calendar")).toBeInTheDocument();
     expect(screen.getByText("Unified next actions")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Me is accountable" })).toBeInTheDocument();
+    expect(screen.getByText("Calendar blocks are protected")).toBeInTheDocument();
+    expect(screen.getByText("Build a durable operating system")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Route windows, deadlines, and precedence" })).toBeInTheDocument();
     await waitFor(() => expect(requests.some((item) => item.url.endsWith("/approve") && item.body.previewHash === "preview-hash")).toBe(true));
   });
 
