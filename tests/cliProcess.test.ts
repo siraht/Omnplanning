@@ -113,6 +113,21 @@ describe("CLI process contract", () => {
     });
   });
 
+  it("turns a completed method into a task proposal without mutating a case", () => {
+    const result = run(["method-task-preview", "--input", resolve("examples/planning-methods.json"), "--method", "goal_regression"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      committed: false,
+      selectedMethod: "goal_regression",
+      taskCandidates: [
+        expect.objectContaining({ sourceId: "collect-evidence", dependencyCandidateIds: [] }),
+        expect.objectContaining({ sourceId: "design-pilot", dependencyCandidateIds: [expect.any(String)] }),
+        expect.objectContaining({ sourceId: "deliver-pilot", dependencyCandidateIds: [expect.any(String)] })
+      ]
+    });
+  });
+
   it("compares three governed portfolio workflows with bounded output", () => {
     const result = run(["portfolio-analyze", "--compact", "--input", resolve("examples/portfolio-workflows.json")]);
     expect(result.status).toBe(0);

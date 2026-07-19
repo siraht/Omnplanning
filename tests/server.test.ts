@@ -1515,24 +1515,35 @@ describe("API mutation integrity", () => {
   });
 
   it("runs selected planning methods without mutating a case", async () => {
-    const preview = await post("/api/methods/analyze", "methods-preview", {
-      request: {
-        contractVersion: "1.0",
-        requestId: "server-method-preview",
-        methods: ["goal_regression", "state_reachability"],
-        goalRegression: {
-          initialFacts: ["ready"],
-          goalFacts: ["done"],
-          actions: [{
-            id: "finish", label: "Finish", preconditions: ["ready"], addEffects: ["done"],
-            deleteEffects: [], cost: 2
-          }]
-        },
-        stateReachability: {
-          states: ["ready", "done"], initialState: "ready", goalStates: ["done"],
-          transitions: [{ id: "finish", label: "Finish", fromState: "ready", toState: "done", cost: 2 }]
-        }
+    const methodRequest = {
+      contractVersion: "1.0",
+      requestId: "server-method-preview",
+      methods: ["goal_regression", "state_reachability"],
+      goalRegression: {
+        initialFacts: ["ready"],
+        goalFacts: ["done"],
+        actions: [{
+          id: "finish", label: "Finish", preconditions: ["ready"], addEffects: ["done"],
+          deleteEffects: [], cost: 2
+        }]
+      },
+      stateReachability: {
+        states: ["ready", "done"], initialState: "ready", goalStates: ["done"],
+        transitions: [{ id: "finish", label: "Finish", fromState: "ready", toState: "done", cost: 2 }]
       }
+    };
+    const preview = await post("/api/methods/analyze", "methods-preview", {
+      request: methodRequest
+    });
+
+    const proposal = await post("/api/methods/tasks/preview", "method-task-preview", {
+      request: { request: methodRequest, selectedMethod: "goal_regression" }
+    });
+    expect(proposal.status).toBe(200);
+    expect(await proposal.json()).toMatchObject({
+      committed: false,
+      selectedMethod: "goal_regression",
+      taskCandidates: [{ sourceId: "finish", label: "Finish", declaredCost: 2, dependencyCandidateIds: [] }]
     });
     expect(preview.status).toBe(200);
     expect(await preview.json()).toMatchObject({
@@ -1557,6 +1568,12 @@ describe("API mutation integrity", () => {
         message: expect.stringContaining("requires its matching input contract")
       }
     });
+
+    const invalidProposal = await post("/api/methods/tasks/preview", "method-task-invalid", {
+      request: { request: methodRequest, selectedMethod: "critical_path" }
+    });
+    expect(invalidProposal.status).toBe(400);
+    expect(await invalidProposal.json()).toMatchObject({ error: { code: "method_task_proposal_invalid" } });
   });
 
   it("analyzes a complete hierarchical project route tree without persistence", async () => {

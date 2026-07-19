@@ -78,6 +78,7 @@ import { dossierHtml, dossierPdf, operatingCalendarIcs, versionDiffMarkdown } fr
 import { findPackageRoot } from "./runtimePaths.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
+import { previewMethodTaskProposal } from "./planning/methodTaskProposal.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
 import { previewProjectArtifact } from "./planning/projectArtifacts.js";
 import { applyProjectIntegration, previewProjectIntegration } from "./planning/projectIntegration.js";
@@ -2220,6 +2221,19 @@ export function createApp(dependencies: AppDependencies = {}): Express {
               message: validationErrorMessage(error, "planning method contract invalid")
             }
           }
+        };
+      }
+    });
+  });
+
+  app.post("/api/methods/tasks/preview", (request, response) => {
+    void executeMutation(request, response, "POST:/api/methods/tasks/preview", () => {
+      try {
+        return { status: 200, body: previewMethodTaskProposal(request.body.request) };
+      } catch (error) {
+        return {
+          status: 400,
+          body: { error: { code: "method_task_proposal_invalid", message: validationErrorMessage(error, "method task proposal invalid") } }
         };
       }
     });

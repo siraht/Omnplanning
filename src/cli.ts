@@ -19,6 +19,7 @@ import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 import { runKernelPreview } from "./computation/kernels.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
+import { previewMethodTaskProposal } from "./planning/methodTaskProposal.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
 import { previewProjectArtifact } from "./planning/projectArtifacts.js";
 import { previewProjectRevision } from "./planning/projectRevision.js";
@@ -476,6 +477,16 @@ program
   .action((options: { input: string }) => {
     const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
     process.stdout.write(JSON.stringify({ committed: false, result: analyzePlanningMethods(request) }, null, 2) + "\n");
+  });
+
+program
+  .command("method-task-preview")
+  .description("Turn one completed planning method into a provenance-preserving task proposal without mutating a case.")
+  .requiredOption("--input <path>", "planning method request JSON path")
+  .requiredOption("--method <name>", "actionable selected method")
+  .action((options: { input: string; method: string }) => {
+    const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+    process.stdout.write(JSON.stringify(previewMethodTaskProposal({ contractVersion: "1.0", request, selectedMethod: options.method }), null, 2) + "\n");
   });
 
 program

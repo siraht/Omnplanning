@@ -5,6 +5,7 @@ import { kernelRequestSchema } from "./computation/kernels.js";
 import { planningWorldSchema } from "./domain/schema.js";
 import { debtPayoffInputSchema } from "./domainPacks/debtPayoff.js";
 import { planningMethodRequestSchema } from "./planning/methodEngine.js";
+import { methodTaskProposalRequestSchema } from "./planning/methodTaskProposal.js";
 import { projectCorpusRequestSchema } from "./planning/projectDecomposition.js";
 import { projectRevisionRequestSchema } from "./planning/projectRevision.js";
 import { planningPortfolioRequestSchema } from "./planning/portfolio.js";
@@ -18,6 +19,7 @@ const contractSchemas = {
   "case-archive": caseArchiveSchema,
   "debt-payoff": debtPayoffInputSchema,
   "planning-methods": planningMethodRequestSchema,
+  "method-task-proposal": methodTaskProposalRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
   "project-corpus": projectCorpusRequestSchema,
   "project-revision": projectRevisionRequestSchema,
@@ -94,6 +96,7 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       { name: "analysis-preview", kind: "compute", mutates: false, output: "json" },
       { name: "debt-plan", kind: "compute", mutates: false, output: "json" },
       { name: "methods-analyze", kind: "compute", mutates: false, output: "json" },
+      { name: "method-task-preview", kind: "compute", mutates: false, output: "json" },
       { name: "portfolio-analyze", kind: "compute", mutates: false, output: "json" },
       { name: "project-analyze", kind: "compute", mutates: false, output: "json" },
       { name: "project-revision-preview", kind: "compute", mutates: false, output: "json" }
@@ -143,7 +146,7 @@ CLI contract: ${CLI_CONTRACT_VERSION}
 1. Inspect with \`list\`, then \`triage\` or \`status --case <id>\`.
 2. Preview creation with \`new --goal ... --template ... --dry-run\`.
 3. Execute the same command without \`--dry-run\`, capture \`caseId\`, and inspect it with \`show --case <id>\`.
-4. Use \`analysis-preview\`, \`debt-plan\`, \`methods-analyze\`, \`portfolio-analyze\`, \`project-analyze\`, or \`project-revision-preview\` for non-mutating typed computation.
+4. Use \`analysis-preview\`, \`debt-plan\`, \`methods-analyze\`, \`method-task-preview\`, \`portfolio-analyze\`, \`project-analyze\`, or \`project-revision-preview\` for non-mutating typed computation.
 5. Export a dossier or operating guide only after assumptions, evidence gaps, and approvals are visible.
 6. Back up before destructive or restorative work. Imports and workspace restores preview by default and require their exact validated hash.
 
@@ -158,6 +161,7 @@ Set \`SOURCE_DATE_EPOCH=<unix-seconds>\` when a generated preview must be byte-r
 \`omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff --dry-run\`  
 \`omnplan-v2 debt-plan --input examples/debt-payoff.json\`  
 \`omnplan-v2 methods-analyze --input examples/planning-methods.json\`  
+\`omnplan-v2 method-task-preview --input examples/planning-methods.json --method goal_regression\`
 \`omnplan-v2 portfolio-analyze --compact --input examples/portfolio-workflows.json\`  
 \`omnplan-v2 project-analyze --input examples/project-dogfood-corpus.json\`  
 \`omnplan-v2 project-analyze --compact --input examples/life-goal-dogfood-corpus.json\`  
@@ -170,7 +174,7 @@ Treat every forecast and optimized plan as conditional. Preserve provenance, dis
 
 const completionCommands = [
   "analysis-preview", "backup", "capabilities", "completion", "debt-plan", "delete-case", "doctor", "export",
-  "import-case", "init-sample", "list", "methods-analyze", "new", "portfolio-analyze", "project-analyze", "project-revision-preview", "restore", "restore-backup", "robot-docs",
+  "import-case", "init-sample", "list", "method-task-preview", "methods-analyze", "new", "portfolio-analyze", "project-analyze", "project-revision-preview", "restore", "restore-backup", "robot-docs",
   "schema", "show", "smoke", "status", "triage", "validate-sample"
 ];
 

@@ -13,6 +13,7 @@ describe("CLI discovery", () => {
     expect(document.commands.map((command) => command.name)).toContain("triage");
     expect(document.commands.map((command) => command.name)).toContain("project-analyze");
     expect(document.commands.map((command) => command.name)).toContain("project-revision-preview");
+    expect(document.commands.map((command) => command.name)).toContain("method-task-preview");
     expect(document.commands.map((command) => command.name)).toContain("portfolio-analyze");
     expect(document.contracts.map((contract) => contract.name)).toContain("planning-portfolio");
     expect(document.contracts.map((contract) => contract.name)).toEqual(contractNames());
@@ -32,6 +33,10 @@ describe("CLI discovery", () => {
     });
     expect(contractJsonSchema("project-revision")).toMatchObject({
       $id: "https://omnplanning.local/contracts/project-revision.schema.json",
+      type: "object"
+    });
+    expect(contractJsonSchema("method-task-proposal")).toMatchObject({
+      $id: "https://omnplanning.local/contracts/method-task-proposal.schema.json",
       type: "object"
     });
     expect(contractJsonSchema("planning-portfolio")).toMatchObject({
