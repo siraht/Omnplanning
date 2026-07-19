@@ -3,7 +3,8 @@ import {
   analyzeDecomposedProject,
   analyzeProjectCorpus,
   compactProjectCorpusAnalysis,
-  decomposedProjectSchema
+  decomposedProjectSchema,
+  projectCorpusRequestSchema
 } from "../src/planning/projectDecomposition.js";
 
 function projectFixture() {
@@ -306,6 +307,19 @@ describe("deep project decomposition", () => {
     staleBlocker.decisions[0].options[0].feasible = true;
     staleBlocker.decisions[0].options[0].blockers = ["Old blocker"];
     expect(() => decomposedProjectSchema.parse(staleBlocker)).toThrow(/cannot retain active blockers/);
+  });
+
+  it("rejects misplaced or misspelled project-search controls instead of silently ignoring them", () => {
+    const misspelledProject = { ...projectFixture(), routeSerach: { strategy: "constraint_pruned", maxExpandedNodes: 10 } };
+    expect(() => decomposedProjectSchema.parse(misspelledProject)).toThrow(/Unrecognized key.*routeSerach/);
+
+    const misplacedCorpus = {
+      contractVersion: "1.0",
+      corpusId: "misplaced-search-control",
+      projects: [projectFixture()],
+      maxRouteCombinations: 1
+    };
+    expect(() => projectCorpusRequestSchema.parse(misplacedCorpus)).toThrow(/Unrecognized key.*maxRouteCombinations/);
   });
 
   it("summarizes a heterogeneous corpus under one stable hash", () => {

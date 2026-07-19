@@ -313,7 +313,7 @@ export const decomposedProjectSchema = z.object({
   minimumAtomicTasks: z.number().int().min(10).max(5_000).default(10),
   maxRouteCombinations: z.number().int().min(1).max(100_000).default(4_096),
   maxOccurrenceExpansions: z.number().int().min(1).max(100_000).default(20_000).describe("Per-route safety budget for explicit recurring occurrences; exceeding it fails closed.")
-}).superRefine((project, context) => {
+}).strict().superRefine((project, context) => {
   const unique = (label: string, ids: string[], path: PropertyKey[]) => {
     if (new Set(ids).size !== ids.length) context.addIssue({ code: "custom", path, message: `${label} ids must be unique` });
   };
@@ -506,7 +506,7 @@ export const projectCorpusRequestSchema = z.object({
   contractVersion: z.literal("1.0").default("1.0"),
   corpusId: identifier,
   projects: z.array(decomposedProjectSchema).min(1).max(100)
-}).superRefine((corpus, context) => {
+}).strict().superRefine((corpus, context) => {
   if (new Set(corpus.projects.map((project) => project.projectId)).size !== corpus.projects.length) {
     context.addIssue({ code: "custom", path: ["projects"], message: "project ids must be unique within a corpus" });
   }
