@@ -1648,6 +1648,31 @@ describe("API mutation integrity", () => {
     expect(await invalid.json()).toMatchObject({ error: { code: "project_corpus_contract_invalid" } });
   });
 
+  it("previews project artifacts without mutating a case or hiding completed checklist rows", async () => {
+    const response = await post("/api/projects/artifacts/preview", "project-artifact-preview", {
+      request: {
+        artifactId: "launch-checklist",
+        fileName: "launch.md",
+        format: "markdown",
+        content: "# Build\n- [ ] Obtain hosting access\n- [x] Approve wireframes"
+      }
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      committed: false,
+      taskCandidates: [
+        { label: "Obtain hosting access", selectedByDefault: true, gateHints: ["access"] },
+        { label: "Approve wireframes", selectedByDefault: false, gateHints: ["approval"] }
+      ],
+      proposalHash: expect.stringMatching(/^[a-f0-9]{64}$/)
+    });
+    expect(repository.listCases()).toHaveLength(0);
+
+    const invalid = await post("/api/projects/artifacts/preview", "project-artifact-invalid", { request: { content: "task" } });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: "project_artifact_contract_invalid" } });
+  });
+
   it("previews and explicitly approves one project into executable case state", async () => {
     const created = await post("/api/cases", "project-integration-case", { goal: "Make the deck safely movable" });
     const { caseId } = await created.json() as { caseId: string };

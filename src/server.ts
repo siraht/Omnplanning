@@ -79,6 +79,7 @@ import { findPackageRoot } from "./runtimePaths.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
+import { previewProjectArtifact } from "./planning/projectArtifacts.js";
 import { applyProjectIntegration, previewProjectIntegration } from "./planning/projectIntegration.js";
 import { applyOutcomeContractRevision, previewOutcomeContractRevision } from "./planning/outcomeRevision.js";
 import {
@@ -2239,6 +2240,19 @@ export function createApp(dependencies: AppDependencies = {}): Express {
               message: validationErrorMessage(error, "project corpus contract invalid")
             }
           }
+        };
+      }
+    });
+  });
+
+  app.post("/api/projects/artifacts/preview", (request, response) => {
+    void executeMutation(request, response, "POST:/api/projects/artifacts/preview", () => {
+      try {
+        return { status: 200, body: previewProjectArtifact(request.body.request) };
+      } catch (error) {
+        return {
+          status: 400,
+          body: { error: { code: "project_artifact_contract_invalid", message: validationErrorMessage(error, "project artifact contract invalid") } }
         };
       }
     });

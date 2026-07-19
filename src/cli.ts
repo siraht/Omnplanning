@@ -20,6 +20,7 @@ import { runKernelPreview } from "./computation/kernels.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
+import { previewProjectArtifact } from "./planning/projectArtifacts.js";
 import { analyzePlanningPortfolio } from "./planning/portfolio.js";
 import {
   capabilityDocument,
@@ -474,6 +475,15 @@ program
   .action((options: { input: string }) => {
     const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
     process.stdout.write(JSON.stringify({ committed: false, result: analyzePlanningMethods(request) }, null, 2) + "\n");
+  });
+
+program
+  .command("project-artifact-preview")
+  .description("Extract a deterministic, line-provenanced project-authoring proposal from Markdown or plain text without mutating a case.")
+  .requiredOption("--input <path>", "project artifact preview request JSON path")
+  .action((options: { input: string }) => {
+    const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+    process.stdout.write(JSON.stringify(previewProjectArtifact(request), null, 2) + "\n");
   });
 
 program
