@@ -192,4 +192,64 @@ describe("hard-constraint execution solver", () => {
     expect(solution.scheduledTasks[0]).toMatchObject({ taskId: "year-ten-review", startPeriod: 519 });
     expect(solution.resourceUtilization).toHaveLength(1_040);
   });
+
+  it("matches an independent exhaustive oracle across deterministic tiny scheduling problems", () => {
+    const world = seedWorldFromTemplate("business_launch", "Audit exact schedule feasibility");
+    const routeId = world.routes[0].id;
+    let state = 91_733;
+    const random = () => {
+      state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+      return state / 2 ** 32;
+    };
+
+    for (let trial = 0; trial < 100; trial += 1) {
+      const periods = 4;
+      const capacity = random() < 0.5 ? 1 : 2;
+      const tasks = Array.from({ length: 3 }, (_, index) => {
+        const durationPeriods = random() < 0.35 ? 2 : 1;
+        const earliestPeriod = random() < 0.25 ? 2 : 1;
+        const minimumDeadline = earliestPeriod + durationPeriods - 1;
+        const deadlinePeriod = minimumDeadline + Math.floor(random() * (periods - minimumDeadline + 1));
+        return {
+          id: `task-${index}`,
+          routeId,
+          label: `Task ${index}`,
+          dependencies: Array.from({ length: index }, (_, dependency) => dependency).filter(() => random() < 0.3).map((dependency) => `task-${dependency}`),
+          durationPeriods,
+          resourceRequirements: { crew: 1 },
+          earliestPeriod,
+          deadlinePeriod
+        };
+      });
+      const blackout = random() < 0.3 ? 1 + Math.floor(random() * periods) : undefined;
+      const capacityByPeriod = blackout ? { [String(blackout)]: 0 } : {};
+      const starts = tasks.map((task) => Array.from(
+        { length: task.deadlinePeriod - task.durationPeriods - task.earliestPeriod + 2 },
+        (_, offset) => task.earliestPeriod + offset
+      ));
+      const oracleFeasible = starts[0].some((first) => starts[1].some((second) => starts[2].some((third) => {
+        const assigned = [first, second, third];
+        const precedence = tasks.every((task, index) => task.dependencies.every((dependency) => {
+          const dependencyIndex = Number(dependency.slice("task-".length));
+          return assigned[dependencyIndex] + tasks[dependencyIndex].durationPeriods <= assigned[index];
+        }));
+        if (!precedence) return false;
+        return Array.from({ length: periods }, (_, offset) => offset + 1).every((period) => {
+          const used = tasks.reduce((sum, task, index) => sum + (assigned[index] <= period && period < assigned[index] + task.durationPeriods ? 1 : 0), 0);
+          const available = capacityByPeriod[String(period)] ?? capacity;
+          return used <= available;
+        });
+      })));
+
+      const solution = solveExecutionPlan(world, {
+        periods,
+        periodLabel: "day",
+        maxExpandedStates: 100_000,
+        resources: [{ id: "crew", label: "Crew", capacityPerPeriod: capacity, capacityByPeriod }],
+        tasks
+      });
+      expect(solution.status, `trial ${trial}`).not.toBe("budget_exhausted");
+      expect(solution.status === "feasible", `trial ${trial}`).toBe(oracleFeasible);
+    }
+  });
 });
