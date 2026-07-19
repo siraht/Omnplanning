@@ -349,11 +349,6 @@ export function applyProjectIntegration(
       return requirement?.status !== "available";
     });
     const consentBlocks = task.affectedPersonIds.filter((personId) => !["granted", "not_required"].includes(project.lifeGoalProfile?.affectedPeople.find((person) => person.id === personId)?.consentStatus ?? "not_requested"));
-    const blockers = [
-      ...accessBlocks.map((requirementId) => `access ${requirementId} is not granted`),
-      ...consentBlocks.map((personId) => `consent ${personId} is unresolved`),
-      ...(task.approvalGate ? [`approval from ${task.approvalGate.approver} is pending`] : [])
-    ];
     const proposedActivationGates: NonNullable<PlanningWorld["tasks"][number]["activationGates"]> = [
       ...accessBlocks.map((requirementId) => {
         const requirement = project.accessRequirements.find((candidate) => candidate.id === requirementId)!;
@@ -389,17 +384,24 @@ export function applyProjectIntegration(
     const activationGates = proposedActivationGates.map((gate) => prior?.payloadRef === payloadRef
       ? prior.activationGates?.find((candidate) => candidate.id === gate.id && candidate.status === "satisfied") ?? gate
       : gate);
+    const activeBlockers = activationGates
+      .filter((gate) => gate.status === "pending")
+      .map((gate) => gate.kind === "access"
+        ? `access ${gate.id.slice("access:".length)} is not granted`
+        : gate.kind === "consent"
+          ? `consent ${gate.id.slice("consent:".length)} is unresolved`
+          : `approval from ${gate.owner} is pending`);
     const execution = prior?.payloadRef === payloadRef && prior.execution && !revalidationTaskIds.has(id)
       ? prior.execution
       : {
-          status: blockers.length ? "blocked" as const : "queued" as const,
+          status: activeBlockers.length ? "blocked" as const : "queued" as const,
           updatedAt: timestamp,
           rationale: revalidationTaskIds.has(id)
-            ? blockers.length
-              ? `Upstream project work changed and prior execution evidence requires revalidation; ${blockers.join("; ")}.`
+            ? activeBlockers.length
+              ? `Upstream project work changed and prior execution evidence requires revalidation; ${activeBlockers.join("; ")}.`
               : "Upstream project work changed; prior execution evidence requires revalidation before this task can close again."
-            : blockers.length
-            ? `Compiled from approved project analysis; ${blockers.join("; ")}.`
+            : activeBlockers.length
+            ? `Compiled from approved project analysis; ${activeBlockers.join("; ")}.`
             : "Compiled from the exact approved project-analysis preview.",
           completionEvidenceIds: [],
           completionEvidenceClaims: []
