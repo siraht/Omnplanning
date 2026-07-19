@@ -178,6 +178,33 @@ describe("project route atlas", () => {
     expect(screen.getByText("20 of 20 matching routes")).toBeInTheDocument();
   });
 
+  it("renders legacy additive 1.0 life profiles without the newer governance arrays", async () => {
+    const legacyCorpus = structuredClone(corpus) as any;
+    const profile = {
+      horizonYears: 8,
+      values: ["care", "agency", "truth"],
+      desiredConditions: [{ id: "condition", label: "Stable life", domain: "wellbeing", currentEvidence: ["Baseline"], desiredEvidence: ["Quarterly evidence"], targetYear: 4 }],
+      protectedConditions: [{ id: "protected", label: "Health floor", failureSignal: "Recovery declines", responseTaskIds: ["task-1"] }],
+      identityTraits: [{ id: "trait", label: "Adaptive", rationale: "Conditions change", behavioralEvidence: ["Plan revised", "Assumption retired"], contradictionSignals: ["Stale plan defended"], practiceTaskIds: ["task-1"] }],
+      supportingConditions: [{ id: "support", label: "Review time", kind: "system", status: "established", indicators: ["Review held"], acquisitionTaskIds: [], maintenanceTaskIds: ["task-1"] }],
+      persistentTensions: [{ id: "tension", label: "Growth and rest", between: ["growth", "recovery"], resolutionRule: "Recovery floor governs", reviewTaskId: "task-1" }],
+      reviewSystem: { monthlyTaskIds: ["task-1"], quarterlyTaskIds: ["task-1"], annualTaskIds: ["task-1"], replanTriggers: ["Health changes", "Role changes", "Evidence changes"] }
+    };
+    legacyCorpus.projects[0].lifeGoalProfile = profile;
+    const legacyAnalysis = structuredClone(analysis) as any;
+    legacyAnalysis.projects[0].lifeGoalProfile = profile;
+    legacyAnalysis.projects[0].selectedRoute.lifeGoalCoverage = { desiredConditions: { covered: 1, total: 1 } };
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => new Response(JSON.stringify(String(input).includes("/analyze") ? legacyAnalysis : legacyCorpus), { status: 200, headers: { "content-type": "application/json" } })));
+
+    render(<ProjectWorkbench />);
+    fireEvent.click(screen.getByRole("button", { name: "Load 20 life directions" }));
+    await screen.findByText("browser-project-corpus");
+    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    expect(await screen.findByRole("heading", { name: "Conditions that make the direction livable" })).toBeInTheDocument();
+    expect(screen.getByText("Stable life")).toBeInTheDocument();
+    expect(screen.queryByText("Anti-goals")).not.toBeInTheDocument();
+  });
+
   it("shows the selected route's hard schedule, cost composition, and peak capacity", async () => {
     const scheduledCorpus = structuredClone(corpus) as any;
     scheduledCorpus.projects[0].executionModel = {

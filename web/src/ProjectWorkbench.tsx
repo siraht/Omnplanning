@@ -6,13 +6,13 @@ import type { PlanningWorld } from "./types";
 type LifeGoalProfile = {
   horizonYears: number;
   values: string[];
-  antiGoals: string[];
+  antiGoals?: string[];
   desiredConditions: Array<{ id: string; label: string; domain: string; currentEvidence: string[]; desiredEvidence: string[]; targetYear: number }>;
   protectedConditions: Array<{ id: string; label: string; failureSignal: string; responseTaskIds: string[] }>;
   identityTraits: Array<{ id: string; label: string; rationale: string; behavioralEvidence: string[]; contradictionSignals: string[]; practiceTaskIds: string[]; choiceEvidence?: string }>;
   supportingConditions: Array<{ id: string; label: string; kind: string; status: string; indicators: string[]; acquisitionTaskIds: string[]; maintenanceTaskIds: string[] }>;
-  affectedPeople: Array<{ id: string; nameOrRole: string; affectedAreas: string[]; consentStatus: string; consentEvidence: string[]; obligationTaskIds: string[]; reviewTrigger: string }>;
-  lifeSeasons: Array<{ id: string; label: string; startsInYear: number; endsInYear: number; conditions: string[]; resourceCapacityMultipliers: Record<string, number>; cadenceOverrides: Array<{ taskId: string; occurrencesPerYear: number }>; transitionTriggers: string[] }>;
+  affectedPeople?: Array<{ id: string; nameOrRole: string; affectedAreas: string[]; consentStatus: string; consentEvidence: string[]; obligationTaskIds: string[]; reviewTrigger: string }>;
+  lifeSeasons?: Array<{ id: string; label: string; startsInYear: number; endsInYear: number; conditions: string[]; resourceCapacityMultipliers: Record<string, number>; cadenceOverrides: Array<{ taskId: string; occurrencesPerYear: number }>; transitionTriggers: string[] }>;
   persistentTensions: Array<{ id: string; label: string; between: [string, string]; resolutionRule: string; reviewTaskId: string }>;
   reviewSystem: { monthlyTaskIds: string[]; quarterlyTaskIds: string[]; annualTaskIds: string[]; replanTriggers: string[] };
 };
@@ -198,6 +198,9 @@ function TaskTree({ items, activeIds }: { items: WorkItem[]; activeIds: Set<stri
 
 function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route: Route }) {
   const coverage = route.lifeGoalCoverage;
+  const antiGoals = profile.antiGoals ?? [];
+  const affectedPeople = profile.affectedPeople ?? [];
+  const lifeSeasons = profile.lifeSeasons ?? [];
   const covered = coverage ? Object.values(coverage).reduce((sum, item) => sum + item.covered, 0) : 0;
   const total = coverage ? Object.values(coverage).reduce((sum, item) => sum + item.total, 0) : 0;
   return (
@@ -216,7 +219,7 @@ function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route:
         <div><span>Peak practice load</span><strong>{route.peakAnnualRecurringHours ?? 0}h</strong><small>year {route.peakRecurringYear ?? "—"} · declared capacity, not an adherence forecast</small></div>
       </div>
 
-      {profile.antiGoals.length > 0 && <div className="life-architecture__boundaries"><span>Anti-goals</span><ul>{profile.antiGoals.map((antiGoal) => <li key={antiGoal}>{antiGoal}</li>)}</ul></div>}
+      {antiGoals.length > 0 && <div className="life-architecture__boundaries"><span>Anti-goals</span><ul>{antiGoals.map((antiGoal) => <li key={antiGoal}>{antiGoal}</li>)}</ul></div>}
 
       <div className="life-architecture__conditions">
         <div>
@@ -266,10 +269,10 @@ function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route:
         </section>
       </div>
 
-      {(profile.affectedPeople.length > 0 || profile.lifeSeasons.length > 0) && <div className="life-architecture__grid">
+      {(affectedPeople.length > 0 || lifeSeasons.length > 0) && <div className="life-architecture__grid">
         <section>
           <h4>Affected people and consent</h4>
-          {profile.affectedPeople.map((person) => <article key={person.id}>
+          {affectedPeople.map((person) => <article key={person.id}>
             <span>{displayId(person.consentStatus)} · {person.affectedAreas.join(" · ")}</span>
             <strong>{person.nameOrRole}</strong>
             <p>{person.reviewTrigger}</p>
@@ -277,7 +280,7 @@ function LifeArchitecture({ profile, route }: { profile: LifeGoalProfile; route:
         </section>
         <section>
           <h4>Changing life seasons</h4>
-          {profile.lifeSeasons.map((season) => <article key={season.id}>
+          {lifeSeasons.map((season) => <article key={season.id}>
             <span>Years {season.startsInYear}–{season.endsInYear}</span>
             <strong>{season.label}</strong>
             <p>{season.conditions.join(" · ")}</p>
