@@ -1,6 +1,6 @@
 # Production dogfood — 2026-07-18
 
-This pass tested the production-served browser and installed CLI against one realistic debt-payoff case. The values are synthetic user inputs for product verification, not financial advice or evidence of forecast calibration.
+This record consolidates the production-served browser, installed CLI, field-corpus, portfolio, and release passes completed on 2026-07-18. All values are synthetic user inputs for product verification, not professional advice, observed personal facts, or evidence of forecast calibration.
 
 ## Workflow exercised
 
@@ -10,13 +10,17 @@ This pass tested the production-served browser and installed CLI against one rea
 - Built an 18-task execution graph, inspected four immutable versions, and verified the same approved route assumptions through the CLI after browser reload.
 - Ran all seven planning methods. Goal regression, HTN, AND/OR, partial-order validation, STN, and finite-state reachability returned exact guarantees; PERT/CPM declared its bounded approximation.
 - Ran the debt lens with balances of $7,200 at 24.99%, $6,400 at 19.99%, and $4,800 at 15.49%, a $1,850 monthly budget, and a protected $2,000 buffer. Avalanche required 11 months and $1,796.91 interest; snowball required 12 months and $2,147.49 interest.
+- Analyzed the 20-project field corpus—541 atomic tasks and 82 declared routes across websites, facilities, procurement, taxes, business operations, learning, migrations, career work, finance, and backups—without truncating a possibility tree.
+- Analyzed 20 one-to-twenty-year life directions with 1,253 independently completable leaves, 80 explicit decisions, protected conditions, support acquisition, consent, life seasons, recurring practices, pause/stop governance, and capacity-checked occurrences.
+- Approved and restored a governed cross-case portfolio with goal hierarchy, supporting conditions, renewable and consumable resources, protected reserves, temporal precedence, Pareto alternatives, stale-member detection, and immutable member snapshots.
+- Previewed an active project integration as exact task, decision, dependency, and monitoring add/update/remove/unchanged sets. A real selected-project change named every affected route forecast and returned it to unquantified on approval, while an unrelated edit elsewhere in the corpus did not create false invalidation.
 
 ## Human and operational acceptance
 
-The final browser state survived reload, used only loopback resources, fit a 390-by-844 viewport without horizontal overflow, honored reduced motion, and supported arrow/Home/End tab navigation. The production CLI reopened the same SQLite case and returned the blockers, actions, route measures, current version, and professional boundary. The release gate separately covers isolated-package startup and automated semantics.
+The final browser state survived reload, used only loopback resources, fit a 390-by-844 viewport without horizontal overflow, honored reduced motion, and supported arrow/Home/End tab navigation. The production CLI reopened the same SQLite case and returned the blockers, actions, route measures, current version, and professional boundary. The closing release gate passes 58 test files and 268 tests, current generated contracts, both TypeScript builds, packaged Python docstrings, production startup, CLI semantics, placeholder honesty, a clean tarball install, and a zero-high-severity dependency audit.
 
-Dogfood findings were fixed in granular commits: revisable interview answers (`34bdf30`), correctable compilation targets (`fe8aca0`), auditable outcome revision core/API/UI (`fa6006e`, `0afff7f`, `65473b4`), tablist keyboard behavior (`76cd01e`), and deduplicated boundary assumptions (`816a320`). No high- or medium-severity browser finding remained after retest.
+Dogfood findings were fixed in granular commits, including revisable interview answers (`34bdf30`), auditable outcome revision (`fa6006e`, `0afff7f`, `65473b4`), standard tab behavior (`76cd01e`), long-horizon additive-field compatibility (`84636b8`), structured project approval invalidation (`0ec5955`), and the human-readable change set (`a242a1c`). No high- or medium-severity browser finding remained after retest.
 
 ## Honest frontier
 
-The debt lens still needs a direct approval path that compiles a chosen projection into the case route/task ledger, then a pack-originated evidence-and-replan loop. Planning methods still need HTN alternative backtracking, richer state/action features, approved method-to-plan application, and critical-path overlays on live tasks. Programs/portfolios, stochastic/adaptive planning, connectors, collaboration, promoted research kernels, durable jobs, encrypted storage, plugins, and API/SDK breadth remain open under the exit gates in `IMPLEMENTATION_PLAN.md`; they need new implementation campaigns, real datasets, external service authority, or benchmark evidence rather than stronger marketing claims.
+The debt lens still needs a direct approval path that compiles a chosen projection into the case route/task ledger, then a pack-originated evidence-and-replan loop. Planning methods still need route sensitivity and scalable search, HTN alternative backtracking, richer state/action features, approved method-to-plan application, project-originated evidence/replan closure, and critical-path overlays on live tasks. Connectors, collaboration, encrypted storage, plugins, and broader API/SDK mutation parity remain gated by identity, external service authority, credential handling, conflict semantics, or separately benchmarked value. Those boundaries remain explicit rather than being represented by placeholder success.

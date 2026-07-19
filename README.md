@@ -72,7 +72,7 @@ npm run cli -- methods-analyze --input examples/planning-methods.json
 
 See [`docs/PLANNING_METHODS.md`](docs/PLANNING_METHODS.md) for contracts, algorithms, assumptions, complexity, and refusal behavior.
 
-The Project Route Atlas and `project-analyze` CLI handle deeper projects with ten or more independently completable leaves. A project contract combines one hierarchical work breakdown with decision options, route-specific tasks, alternative prerequisite joins, access and approval gates, scenarios, hard cost/time/risk caps, critical paths, and a complete bounded route tree. The packaged 20-project field corpus covers websites, facilities, procurement, taxes, business operations, learning, data migration, career work, and backup systems:
+The Project Route Atlas and `project-analyze` CLI handle deeper projects with ten or more independently completable leaves. A project contract combines one hierarchical work breakdown with decision options, route-specific tasks, alternative prerequisite joins, access and approval gates, scenarios, hard cost/time/risk caps, critical paths, and a complete bounded route tree. Case integration previews exact task, decision, dependency, and monitoring additions, updates, removals, and unchanged records; when the selected project changes the execution policy, the same preview names every route forecast that approval will conservatively return to unquantified. The packaged 20-project field corpus covers websites, facilities, procurement, taxes, business operations, learning, data migration, career work, and backup systems:
 
 ```bash
 npm run dogfood:projects:generate
