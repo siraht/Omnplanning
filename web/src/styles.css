@@ -1190,6 +1190,21 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .debt-guardrails { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
 .debt-guardrails ul { padding-left: 1.2rem; }
 .debt-guardrails li { margin: .45rem 0; line-height: 1.4; }
+.debt-approval { display: grid; gap: .9rem; border-color: var(--ink); background: var(--paper-light); }
+.debt-approval > h3 { margin: 0; font: 500 1.45rem/1.15 var(--display); }
+.debt-approval > p { margin: 0; color: var(--ink-soft); line-height: 1.5; }
+.debt-approval > label { display: grid; gap: .4rem; color: var(--ink-soft); font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.debt-approval > label select, .debt-approval > label textarea { width: 100%; border: 1px solid var(--rule-dark); background: var(--paper); color: var(--ink); padding: .7rem; font: 500 .9rem var(--sans); text-transform: none; letter-spacing: normal; }
+.debt-approval__preview { display: grid; gap: .8rem; border-left: 5px solid var(--signal); padding: 1rem; background: color-mix(in srgb, var(--signal) 7%, var(--paper)); }
+.debt-approval__preview > div { display: flex; justify-content: space-between; gap: 1rem; }
+.debt-approval__preview > div span { color: var(--ink-soft); font: 700 .67rem ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; }
+.debt-approval__preview dl { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .6rem; margin: 0; }
+.debt-approval__preview dl div { border-top: 1px solid var(--rule-dark); padding-top: .5rem; }
+.debt-approval__preview dt { color: var(--ink-soft); font-size: .72rem; }
+.debt-approval__preview dd { margin: .2rem 0 0; font: 600 1.15rem var(--display); }
+.debt-approval__preview ul { margin: 0; padding-left: 1.2rem; }
+.debt-approval__preview li { margin: .3rem 0; line-height: 1.4; }
+.success-note { border-left: 4px solid var(--signal); margin: 0; padding: .75rem; background: color-mix(in srgb, var(--signal) 8%, var(--paper)); line-height: 1.45; }
 .version-list { list-style: none; padding: 0 0 0 1rem; margin: 2rem 0; }
 .version-list li { position: relative; border-left: 1px solid var(--rule-dark); padding: 0 0 2.2rem 2rem; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 1rem; }
 .version-dot { width: 11px; height: 11px; border: 2px solid var(--paper); background: var(--signal); border-radius: 50%; position: absolute; left: -6px; top: 2px; box-shadow: 0 0 0 1px var(--signal); }
@@ -1506,8 +1521,9 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .analysis-kernel-tabs button { border-right: 0; border-bottom: 1px solid var(--ink); }
   .analysis-kernel-tabs button:last-child { border-bottom: 0; }
   .analysis-result { position: static; }
-  .debt-global-grid, .debt-account, .debt-projections, .debt-guardrails { grid-template-columns: 1fr; }
+  .debt-global-grid, .debt-account, .debt-projections, .debt-guardrails, .debt-approval__preview dl { grid-template-columns: 1fr; }
   .debt-account-heading, .debt-result-heading { align-items: stretch; flex-direction: column; }
+  .debt-approval__preview > div { flex-direction: column; }
   .portfolio-heading, .portfolio-preview > header, .portfolio-field-grid, .portfolio-route-grid, .portfolio-focus-set, .portfolio-approval { grid-template-columns: 1fr; }
   .portfolio-condition-grid, .portfolio-goal-grid, .portfolio-condition-register, .portfolio-goal-map, .portfolio-alternatives > div, .portfolio-governance > header, .portfolio-governance__priorities, .portfolio-timeline article { grid-template-columns: minmax(0,1fr); }
   .portfolio-goal-map > .eyebrow { grid-column: auto; }

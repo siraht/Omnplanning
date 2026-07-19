@@ -988,6 +988,12 @@ export function App() {
     setWorld(caseData.world); setProposals(evidenceData.proposals); setNotifications(notificationData.notifications); setView("workspace");
   }, []);
 
+  useEffect(() => {
+    const refreshAfterCaseUpdate = () => { void refresh(); };
+    window.addEventListener("omnplanning:case-updated", refreshAfterCaseUpdate);
+    return () => window.removeEventListener("omnplanning:case-updated", refreshAfterCaseUpdate);
+  }, [refresh]);
+
   async function prepareReview(interviewId: string) {
     setBusy(true); setError("");
     try { setPreview(await post<CompilePreview>("/api/compile", { interviewId, approve: false })); setView("review"); }
