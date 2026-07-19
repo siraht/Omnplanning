@@ -672,7 +672,18 @@ export type ProjectCorpusAnalysis = {
   projects: DecomposedProjectAnalysis[];
 };
 
-export type CompactDecomposedProjectAnalysis = Omit<DecomposedProjectAnalysis, "routes" | "workBreakdown"> & {
+export type CompactDecomposedProjectAnalysis = Omit<DecomposedProjectAnalysis, "routes" | "workBreakdown" | "sensitivity"> & {
+  sensitivity: (ProjectRouteSensitivity & {
+    omittedDetail: {
+      preferenceReversals: number;
+      nearFeasibleAlternatives: number;
+      paretoRouteIds: number;
+      selectedDominatesRouteIds: number;
+      routeIdsDominatingSelected: number;
+      hardConstraintMargins: number;
+      hint: string;
+    };
+  }) | null;
   omittedDetail: {
     routes: number;
     workBreakdownTasks: number;
@@ -1487,8 +1498,27 @@ export function compactProjectCorpusAnalysis(analysis: ProjectCorpusAnalysis): C
   return {
     ...analysis,
     detail: "compact",
-    projects: analysis.projects.map(({ routes, workBreakdown, ...project }) => ({
+    projects: analysis.projects.map(({ routes, workBreakdown, sensitivity, ...project }) => ({
       ...project,
+      sensitivity: sensitivity ? {
+        ...sensitivity,
+        paretoRouteIds: [],
+        selectedDominatesRouteIds: [],
+        routeIdsDominatingSelected: [],
+        preferenceReversals: [],
+        nearFeasibleAlternatives: [],
+        hardConstraintMargins: [],
+        diagnostics: [],
+        omittedDetail: {
+          preferenceReversals: sensitivity.preferenceReversals.length,
+          nearFeasibleAlternatives: sensitivity.nearFeasibleAlternatives.length,
+          paretoRouteIds: sensitivity.paretoRouteIds.length,
+          selectedDominatesRouteIds: sensitivity.selectedDominatesRouteIds.length,
+          routeIdsDominatingSelected: sensitivity.routeIdsDominatingSelected.length,
+          hardConstraintMargins: sensitivity.hardConstraintMargins.length,
+          hint: "Request full project detail for every exact preference reversal and one-cap near miss."
+        }
+      } : null,
       omittedDetail: {
         routes: routes.length,
         workBreakdownTasks: project.declaredTaskCount,

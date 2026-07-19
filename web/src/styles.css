@@ -526,6 +526,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .project-sensitivity__detail li { padding-left: .15rem; font-size: .63rem; }
 .project-sensitivity__detail li b, .project-sensitivity__detail li span { display: block; }
 .project-sensitivity__detail li span, .project-sensitivity__detail p { color: var(--ink-soft); line-height: 1.45; }
+.project-sensitivity__omitted { margin: 0 0 .6rem; color: var(--ink-soft); font-size: .62rem; }
 .project-section { padding: clamp(1.5rem,3vw,3rem); border-bottom: 1px solid var(--ink); }
 .project-section:last-child { border-bottom: 0; }
 .project-section__heading { display: grid; grid-template-columns: 55px minmax(0,1fr); gap: 1rem; margin-bottom: 1.5rem; }

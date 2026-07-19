@@ -127,6 +127,7 @@ type ProjectAnalysis = {
     hardConstraintMargins: Array<{ constraint: string; cap: number; selectedValue: number; slack: number; slackFraction: number }>;
     nearFeasibleAlternatives: Array<{ routeId: string; constraint: string; cap: number; routeValue: number; relaxationRequired: number; relaxationFraction: number }>;
     diagnostics: string[];
+    omittedDetail?: { preferenceReversals: number; nearFeasibleAlternatives: number; paretoRouteIds: number; selectedDominatesRouteIds: number; routeIdsDominatingSelected: number; hardConstraintMargins: number; hint: string };
   } | null;
   routes?: Route[];
   workBreakdown?: WorkItem[];
@@ -720,6 +721,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                             {selected.sensitivity.nearFeasibleAlternatives.slice(0, 3).map((alternate) => <p key={`${alternate.routeId}:${alternate.constraint}`}>Relax {displayId(alternate.constraint)} by {alternate.relaxationRequired} to admit {displayId(alternate.routeId)}.</p>)}
                           </article>
                         </div>
+                        {selected.sensitivity.omittedDetail && (selected.sensitivity.omittedDetail.preferenceReversals > 0 || selected.sensitivity.omittedDetail.nearFeasibleAlternatives > 0 || selected.sensitivity.omittedDetail.paretoRouteIds > 0) && <p className="project-sensitivity__omitted">{selected.sensitivity.omittedDetail.hint} · {selected.sensitivity.omittedDetail.preferenceReversals} reversals, {selected.sensitivity.omittedDetail.nearFeasibleAlternatives} near misses, and {selected.sensitivity.omittedDetail.paretoRouteIds} Pareto routes omitted here.</p>}
                         <small>{selected.sensitivity.semantics}</small>
                       </section>
                     )}

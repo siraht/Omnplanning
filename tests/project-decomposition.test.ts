@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeDecomposedProject,
   analyzeProjectCorpus,
+  compactProjectCorpusAnalysis,
   decomposedProjectSchema
 } from "../src/planning/projectDecomposition.js";
 
@@ -207,6 +208,11 @@ describe("deep project decomposition", () => {
     expect(left.requestHash).toBe(right.requestHash);
     expect(left.summary).toMatchObject({ projects: 2, completed: 2, routeCombinations: 8 });
     expect(left.projects.map((project) => project.projectId)).toEqual(["physical-upgrade", "second-project"]);
+    const compact = compactProjectCorpusAnalysis(left);
+    expect(compact.projects[0].sensitivity?.preferenceReversals).toEqual([]);
+    expect(compact.projects[0].sensitivity?.nearFeasibleAlternatives).toEqual([]);
+    expect(compact.projects[0].sensitivity?.paretoRouteIds).toEqual([]);
+    expect(compact.projects[0].sensitivity?.omittedDetail.hint).toContain("full project detail");
   });
 
   it("composes each route with hard resource calendars, lead times, task expenses, and dependencies", () => {
