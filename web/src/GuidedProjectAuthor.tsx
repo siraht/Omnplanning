@@ -128,9 +128,10 @@ type ProjectDraft = {
   maxCriticalPathHours: string;
   maxAnnualRecurringHours: string;
   maxRouteRisk: string;
-  routeSearchStrategy: "exhaustive" | "deterministic_beam";
+  routeSearchStrategy: "exhaustive" | "constraint_pruned" | "deterministic_beam";
   maxRouteCombinations: number;
   beamWidth: number;
+  constraintMaxNodes: number;
 };
 
 function list(value: string): string[] {
@@ -394,7 +395,8 @@ function initialDraft(world?: PlanningWorld): ProjectDraft {
     maxRouteRisk: "",
     routeSearchStrategy: "exhaustive",
     maxRouteCombinations: 4_096,
-    beamWidth: 250
+    beamWidth: 250,
+    constraintMaxNodes: 25_000
   };
 }
 
@@ -521,6 +523,7 @@ function readiness(draft: ProjectDraft): string[] {
   if ([draft.maxTotalCost, draft.maxCriticalPathHours, draft.maxAnnualRecurringHours, draft.maxRouteRisk].some((value) => value.trim() && (!Number.isFinite(Number(value)) || Number(value) < 0))) issues.push("Every hard limit must be a non-negative number or remain blank.");
   if (draft.maxRouteRisk.trim() && Number(draft.maxRouteRisk) > 100) issues.push("Maximum route risk cannot exceed 100.");
   if (!Number.isInteger(draft.maxRouteCombinations) || draft.maxRouteCombinations < 1 || draft.maxRouteCombinations > 100_000) issues.push("Route evaluation budget must be an integer from 1 to 100,000.");
+  if (draft.routeSearchStrategy === "constraint_pruned" && (!Number.isInteger(draft.constraintMaxNodes) || draft.constraintMaxNodes < 1 || draft.constraintMaxNodes > 1_000_000)) issues.push("Constraint-pruned search needs an integer node budget from 1 to 1,000,000.");
   if (draft.routeSearchStrategy === "deterministic_beam" && (!Number.isInteger(draft.beamWidth) || draft.beamWidth < 2 || draft.beamWidth > 5_000 || draft.beamWidth > draft.maxRouteCombinations)) issues.push("Bounded beam width must be an integer from 2 to 5,000 and cannot exceed the route evaluation budget.");
   return [...new Set(issues)];
 }
@@ -648,7 +651,11 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
         ...(draft.recurringTimeScaleHours.trim() ? { recurringTimeScaleHours: Number(draft.recurringTimeScaleHours) } : {}),
         ...limits
       },
-      ...(draft.routeSearchStrategy === "deterministic_beam" ? { routeSearch: { strategy: "deterministic_beam", beamWidth: draft.beamWidth } } : {}),
+      ...(draft.routeSearchStrategy === "deterministic_beam"
+        ? { routeSearch: { strategy: "deterministic_beam", beamWidth: draft.beamWidth } }
+        : draft.routeSearchStrategy === "constraint_pruned"
+          ? { routeSearch: { strategy: "constraint_pruned", maxExpandedNodes: draft.constraintMaxNodes } }
+          : {}),
       atomicHourLimit: Math.max(8, ...draft.tasks.filter((task) => task.kind === "atomic").map((task) => task.estimatedHours)),
       minimumAtomicTasks: 10,
       maxRouteCombinations: draft.maxRouteCombinations,
@@ -949,8 +956,9 @@ export function GuidedProjectAuthor({ world, onAnalyze, artifactTaskIntake }: { 
         <div><h3>Decision rule and hard limits</h3><p>Hard limits remove routes before utility ranking. Leave a limit blank when it is genuinely unknown.</p></div>
         <div className="guided-project__limits">
           <label>Decision rule<select value={draft.decisionMode} onChange={(event) => update("decisionMode", event.target.value as ProjectDraft["decisionMode"])}><option value="max_expected_utility">Maximum declared utility</option><option value="minimax_regret">Minimize maximum regret</option><option value="maximin">Maximize worst scenario</option></select></label>
-          <label>Route search<select value={draft.routeSearchStrategy} onChange={(event) => update("routeSearchStrategy", event.target.value as ProjectDraft["routeSearchStrategy"])}><option value="exhaustive">Exhaustive or fail closed</option><option value="deterministic_beam">Bounded candidate beam</option></select><small>Bounded search finds inspectable candidates but cannot be approved as a global result.</small></label>
+          <label>Route search<select value={draft.routeSearchStrategy} onChange={(event) => update("routeSearchStrategy", event.target.value as ProjectDraft["routeSearchStrategy"])}><option value="exhaustive">Exhaustive or fail closed</option><option value="constraint_pruned">Exact constraint-pruned</option><option value="deterministic_beam">Bounded candidate beam</option></select><small>Constraint pruning skips only branches proven hard-infeasible; the beam finds candidates without a global guarantee.</small></label>
           <label>Route evaluation budget<input type="number" min="1" max="100000" value={draft.maxRouteCombinations} onChange={(event) => update("maxRouteCombinations", Number(event.target.value))} /></label>
+          {draft.routeSearchStrategy === "constraint_pruned" && <label>Partial-search node budget<input type="number" min="1" max="1000000" value={draft.constraintMaxNodes} onChange={(event) => update("constraintMaxNodes", Number(event.target.value))} /><small>If this or the route evaluation budget ends first, analysis fails closed without a recommendation.</small></label>}
           {draft.routeSearchStrategy === "deterministic_beam" && <label>Candidate beam width<input type="number" min="2" max="5000" value={draft.beamWidth} onChange={(event) => update("beamWidth", Number(event.target.value))} /><small>Partial routes use a disclosed heuristic; final ranking recomputes the complete route model.</small></label>}
           {(Object.keys(draft.weights) as Array<keyof ProjectDraft["weights"]>).map((weight) => <label key={weight}>{weight} weight<input type="number" min="0" step="1" value={draft.weights[weight]} onChange={(event) => update("weights", { ...draft.weights, [weight]: Number(event.target.value) })} /></label>)}
           <label>Cost score reaches zero at<input type="number" min="0.01" step="0.01" value={draft.costScale} onChange={(event) => update("costScale", event.target.value)} /><small>Blank uses twice the currently declared route costs.</small></label>

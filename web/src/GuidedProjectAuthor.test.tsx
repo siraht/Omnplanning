@@ -87,6 +87,8 @@ describe("guided project authoring", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "5 · Review" }));
     fireEvent.change(screen.getByLabelText("cost weight"), { target: { value: "20" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /Route search/ }), { target: { value: "constraint_pruned" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Partial-search node budget/ }), { target: { value: "4321" } });
     expect(screen.getByRole("heading", { name: "Ready to enumerate routes" })).toBeInTheDocument();
     const analyze = screen.getByRole("button", { name: /Build and analyze project/ });
     expect(analyze).toBeEnabled();
@@ -107,6 +109,7 @@ describe("guided project authoring", () => {
           resources: [{ id: "operator", capacityPerPeriod: 1 }]
         },
         decisionRule: { weights: { cost: 20 } },
+        routeSearch: { strategy: "constraint_pruned", maxExpandedNodes: 4321 },
         minimumAtomicTasks: 10
       }]
     });

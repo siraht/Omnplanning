@@ -113,7 +113,17 @@ type ProjectAnalysis = {
   declaredTaskCount: number;
   declaredAtomicTaskCount: number;
   routeCombinationCount: number;
-  routeSearch?: { strategy: "exhaustive" | "deterministic_beam"; guarantee: string; evaluatedRouteCount: number; coverageFraction: number; beamWidth?: number };
+  routeSearch?: {
+    strategy: "exhaustive" | "constraint_pruned" | "deterministic_beam";
+    guarantee: string;
+    evaluatedRouteCount: number;
+    coverageFraction: number;
+    beamWidth?: number;
+    expandedPartialCount?: number;
+    prunedRouteCount?: number;
+    pruneReasons?: Array<{ reason: string; routeCount: number }>;
+    limitReason?: "partial_node_budget" | "route_evaluation_budget";
+  };
   feasibleRouteCount: number;
   selectedRouteId: string | null;
   selectedRoute: Route | null;
@@ -887,6 +897,8 @@ export function ProjectWorkbench({ world, onCaseUpdated, taskIntake }: { world?:
                 </header>
 
                 {selected.status === "searched" && selected.routeSearch && <aside className="project-search-warning" role="note"><b>Bounded candidate search, not a global recommendation</b><p>{selected.routeSearch.evaluatedRouteCount} of {selected.routeCombinationCount} routes were evaluated with a deterministic beam{selected.routeSearch.beamWidth ? ` of ${selected.routeSearch.beamWidth}` : ""}. The leading candidate and every sensitivity result apply only to that evaluated set. Narrow the choices or run an exhaustive budget before case approval.</p></aside>}
+                {selected.status === "completed" && selected.routeSearch?.strategy === "constraint_pruned" && <aside className="project-search-proof" role="note"><b>Global result with safe constraint pruning</b><p>All {selected.routeCombinationCount} routes are certified: {selected.routeSearch.evaluatedRouteCount} complete routes were evaluated and {selected.routeSearch.prunedRouteCount ?? 0} were proven hard-infeasible after {selected.routeSearch.expandedPartialCount ?? 0} partial assignments. Pruned branches cannot change the selected feasible route; their individual near-feasible detail is intentionally absent.</p>{selected.routeSearch.pruneReasons?.[0] && <small>Largest prune · {selected.routeSearch.pruneReasons[0].routeCount} routes · {selected.routeSearch.pruneReasons[0].reason}</small>}</aside>}
+                {selected.status === "budget_exhausted" && selected.routeSearch?.strategy === "constraint_pruned" && <aside className="project-search-warning" role="alert"><b>Constraint search stopped without a recommendation</b><p>{selected.routeSearch.evaluatedRouteCount} complete and {selected.routeSearch.prunedRouteCount ?? 0} safely rejected routes were certified before the {selected.routeSearch.limitReason === "partial_node_budget" ? "partial-node" : "route-evaluation"} budget ended. Increase that budget or reduce the decision tree; evaluated routes are diagnostic and cannot be approved.</p></aside>}
 
                 {selected.selectedRoute ? (
                   <>

@@ -537,6 +537,9 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .project-search-warning { margin: 1.2rem; padding: 1rem 1.2rem; border: 1px solid var(--signal-dark); background: var(--signal-pale); }
 .project-search-warning b { color: var(--signal-dark); font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; }
 .project-search-warning p { margin: .45rem 0 0; color: var(--ink-soft); font-size: .7rem; line-height: 1.55; }
+.project-search-proof { margin: 1.2rem; padding: 1rem 1.2rem; border: 1px solid var(--moss); background: var(--moss-light); }
+.project-search-proof b { color: var(--moss); font-size: .65rem; text-transform: uppercase; letter-spacing: .08em; }
+.project-search-proof p, .project-search-proof small { display: block; margin: .45rem 0 0; color: var(--ink-soft); font-size: .7rem; line-height: 1.55; }
 .project-atlas { display: grid; grid-template-columns: minmax(250px,340px) minmax(0,1fr); align-items: start; margin-top: 2.4rem; border: 1px solid var(--ink); background: var(--paper-light); }
 .project-atlas__index { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; border-right: 1px solid var(--ink); }
 .project-atlas__index > label { margin: 0; padding: 1.2rem 1.2rem .35rem; }

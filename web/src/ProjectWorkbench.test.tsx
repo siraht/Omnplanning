@@ -448,4 +448,29 @@ describe("project route atlas", () => {
     expect(screen.getByText("Leading evaluated candidate")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Compile this route into/ })).not.toBeInTheDocument();
   });
+
+  it("explains exact constraint pruning as a global result with omitted hard-infeasible branches", async () => {
+    const pruned = structuredClone(analysis) as any;
+    pruned.projects[0].routeCombinationCount = 256;
+    pruned.projects[0].routeSearch = {
+      strategy: "constraint_pruned", guarantee: "global_over_declared_routes",
+      evaluatedRouteCount: 4, coverageFraction: 1, expandedPartialCount: 55, prunedRouteCount: 252,
+      pruneReasons: [{ reason: "Selected option blocked is declared infeasible.", routeCount: 128 }]
+    };
+    pruned.projects[0].sensitivity.semantics = "one-way declared-input sensitivity over every potentially feasible route; safely pruned hard-infeasible branches are omitted from near-feasible diagnostics";
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const body = String(input).includes("/analyze") ? pruned : corpus;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+
+    render(<ProjectWorkbench />);
+    fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
+    await screen.findByText("browser-project-corpus");
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
+
+    const receipt = await screen.findByText("Global result with safe constraint pruning");
+    expect(receipt.closest("aside")).toHaveTextContent("4 complete routes were evaluated and 252 were proven hard-infeasible");
+    expect(receipt.closest("aside")).toHaveTextContent("Largest prune");
+    expect(screen.getByText("Recommended declared route")).toBeInTheDocument();
+  });
 });
