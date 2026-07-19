@@ -3,6 +3,7 @@ import { planningWorldSchema } from "../domain/schema.js";
 import { hashJson } from "../domain/validation.js";
 import { evidenceProposalSchema } from "../evidence/review.js";
 import { notificationSchema } from "../notifications/outbox.js";
+import { planningPortfolioRequestSchema } from "../planning/portfolio.js";
 
 const nonEmpty = z.string().trim().min(1);
 const isoDate = z.string().datetime({ offset: true });
@@ -107,10 +108,90 @@ export function sealCaseArchive(body: CaseArchiveBody): CaseArchive {
   return caseArchiveSchema.parse({ ...parsed, archiveHash: hashJson(parsed) });
 }
 
-const workspaceBackupBodySchema = z.object({
+export const archivedPortfolioMemberSnapshotSchema = z.object({
+  caseId: nonEmpty,
+  caseVersionId: nonEmpty.nullable(),
+  caseSnapshotHash: nonEmpty
+});
+
+export const archivedPortfolioVersionSchema = z.object({
+  id: nonEmpty,
+  portfolioId: nonEmpty,
+  parentVersionId: nonEmpty.nullable(),
+  request: planningPortfolioRequestSchema,
+  requestHash: nonEmpty,
+  analysis: z.record(z.string(), z.unknown()),
+  analysisHash: nonEmpty,
+  memberSnapshots: z.array(archivedPortfolioMemberSnapshotSchema),
+  previewHash: nonEmpty,
+  changeSummary: nonEmpty,
+  actorSource,
+  createdAt: isoDate
+});
+
+export const archivedPortfolioLedgerEntrySchema = z.object({
+  sourceSequence: z.number().int().positive(),
+  id: nonEmpty,
+  eventVersion: z.number().int().positive(),
+  eventType: nonEmpty,
+  actorSource,
+  payload: z.record(z.string(), z.unknown()),
+  payloadHash: nonEmpty,
+  createdAt: isoDate
+});
+
+const portfolioArchiveBodySchema = z.object({
   contractVersion: z.literal("1.0"),
+  schemaVersion: z.number().int().positive(),
   exportedAt: isoDate,
-  cases: z.array(caseArchiveSchema)
+  portfolioId: nonEmpty,
+  status: z.enum(["draft", "approved"]),
+  currentVersionId: nonEmpty.nullable(),
+  request: planningPortfolioRequestSchema,
+  requestHash: nonEmpty,
+  memberSnapshots: z.array(archivedPortfolioMemberSnapshotSchema),
+  createdAt: isoDate,
+  updatedAt: isoDate,
+  versions: z.array(archivedPortfolioVersionSchema),
+  ledger: z.array(archivedPortfolioLedgerEntrySchema)
+});
+
+export const portfolioArchiveSchema = portfolioArchiveBodySchema.extend({ archiveHash: nonEmpty }).superRefine((archive, context) => {
+  const { archiveHash, ...body } = archive;
+  if (hashJson(body) !== archiveHash) context.addIssue({ code: "custom", path: ["archiveHash"], message: "portfolio archive hash does not match its contents" });
+  if (archive.portfolioId !== archive.request.portfolioId) context.addIssue({ code: "custom", path: ["portfolioId"], message: "portfolio archive and request IDs differ" });
+  if (hashJson(archive.request) !== archive.requestHash) context.addIssue({ code: "custom", path: ["requestHash"], message: "portfolio request hash mismatch" });
+  const requestCaseIds = archive.request.cases.map((member) => member.caseId).sort();
+  const snapshotCaseIds = archive.memberSnapshots.map((snapshot) => snapshot.caseId).sort();
+  if (hashJson(requestCaseIds) !== hashJson(snapshotCaseIds)) context.addIssue({ code: "custom", path: ["memberSnapshots"], message: "portfolio member snapshots do not exactly cover request cases" });
+  const versionIds = new Set(archive.versions.map((version) => version.id));
+  if (versionIds.size !== archive.versions.length) context.addIssue({ code: "custom", path: ["versions"], message: "portfolio archive contains duplicate version IDs" });
+  if (archive.currentVersionId && !versionIds.has(archive.currentVersionId)) context.addIssue({ code: "custom", path: ["currentVersionId"], message: "current portfolio version is absent from history" });
+  if (archive.status === "approved" && !archive.currentVersionId) context.addIssue({ code: "custom", path: ["currentVersionId"], message: "approved portfolio requires a current version" });
+  for (const [index, version] of archive.versions.entries()) {
+    if (version.portfolioId !== archive.portfolioId || version.request.portfolioId !== archive.portfolioId) context.addIssue({ code: "custom", path: ["versions", index], message: "portfolio version belongs to another portfolio" });
+    if (version.parentVersionId && !versionIds.has(version.parentVersionId)) context.addIssue({ code: "custom", path: ["versions", index, "parentVersionId"], message: "portfolio version parent is absent" });
+    if (hashJson(version.request) !== version.requestHash) context.addIssue({ code: "custom", path: ["versions", index, "requestHash"], message: "portfolio version request hash mismatch" });
+    if (hashJson(version.analysis) !== version.analysisHash) context.addIssue({ code: "custom", path: ["versions", index, "analysisHash"], message: "portfolio version analysis hash mismatch" });
+    if (version.analysis.requestHash !== version.requestHash || version.analysis.portfolioId !== archive.portfolioId) context.addIssue({ code: "custom", path: ["versions", index, "analysis"], message: "portfolio version analysis references a different request" });
+    if (hashJson({ requestHash: version.requestHash, analysisHash: version.analysisHash, memberSnapshots: version.memberSnapshots }) !== version.previewHash) context.addIssue({ code: "custom", path: ["versions", index, "previewHash"], message: "portfolio version preview hash mismatch" });
+  }
+  for (const [index, entry] of archive.ledger.entries()) if (hashJson(entry.payload) !== entry.payloadHash) context.addIssue({ code: "custom", path: ["ledger", index, "payloadHash"], message: "portfolio ledger payload hash mismatch" });
+});
+
+export type PortfolioArchive = z.infer<typeof portfolioArchiveSchema>;
+export type PortfolioArchiveBody = z.infer<typeof portfolioArchiveBodySchema>;
+
+export function sealPortfolioArchive(body: PortfolioArchiveBody): PortfolioArchive {
+  const parsed = portfolioArchiveBodySchema.parse(body);
+  return portfolioArchiveSchema.parse({ ...parsed, archiveHash: hashJson(parsed) });
+}
+
+const workspaceBackupBodySchema = z.object({
+  contractVersion: z.enum(["1.0", "1.1"]),
+  exportedAt: isoDate,
+  cases: z.array(caseArchiveSchema),
+  portfolios: z.array(portfolioArchiveSchema).optional()
 });
 
 export const workspaceBackupSchema = workspaceBackupBodySchema.extend({ backupHash: nonEmpty }).superRefine((backup, context) => {
@@ -122,11 +203,17 @@ export const workspaceBackupSchema = workspaceBackupBodySchema.extend({ backupHa
   if (new Set(ids).size !== ids.length) {
     context.addIssue({ code: "custom", path: ["cases"], message: "workspace backup contains duplicate case IDs" });
   }
+  const portfolioIds = (backup.portfolios ?? []).map((archive) => archive.portfolioId);
+  if (new Set(portfolioIds).size !== portfolioIds.length) context.addIssue({ code: "custom", path: ["portfolios"], message: "workspace backup contains duplicate portfolio IDs" });
+  const caseIds = new Set(ids);
+  for (const [portfolioIndex, portfolio] of (backup.portfolios ?? []).entries()) for (const [memberIndex, member] of portfolio.request.cases.entries()) {
+    if (!caseIds.has(member.caseId)) context.addIssue({ code: "custom", path: ["portfolios", portfolioIndex, "request", "cases", memberIndex], message: `portfolio member case is absent from workspace backup: ${member.caseId}` });
+  }
 });
 
 export type WorkspaceBackup = z.infer<typeof workspaceBackupSchema>;
 
-export function sealWorkspaceBackup(cases: CaseArchive[], exportedAt = new Date().toISOString()): WorkspaceBackup {
-  const body = workspaceBackupBodySchema.parse({ contractVersion: "1.0", exportedAt, cases });
+export function sealWorkspaceBackup(cases: CaseArchive[], exportedAt = new Date().toISOString(), portfolios: PortfolioArchive[] = []): WorkspaceBackup {
+  const body = workspaceBackupBodySchema.parse({ contractVersion: "1.1", exportedAt, cases, portfolios });
   return workspaceBackupSchema.parse({ ...body, backupHash: hashJson(body) });
 }

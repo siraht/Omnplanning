@@ -21,10 +21,13 @@ import {
 } from "../notifications/outbox.js";
 import {
   caseArchiveSchema,
+  portfolioArchiveSchema,
   sealCaseArchive,
+  sealPortfolioArchive,
   sealWorkspaceBackup,
   workspaceBackupSchema,
   type CaseArchive,
+  type PortfolioArchive,
   type WorkspaceBackup
 } from "./archive.js";
 import { assistantProposalSchema, type AssistantProposal } from "../ai/proposals.js";
@@ -791,22 +794,63 @@ export class PlanningRepository {
     return this.getWorld(archive.caseId)!;
   }
 
-  exportWorkspaceBackup(now = new Date()): WorkspaceBackup {
-    const exportedAt = now.toISOString();
-    return sealWorkspaceBackup(this.listCases().map((record) => this.exportCaseArchive(record.id, now)), exportedAt);
+  exportPortfolioArchive(portfolioId: string, now = new Date()): PortfolioArchive {
+    const portfolio = this.getPortfolio(portfolioId);
+    if (!portfolio) throw new Error(`portfolio not found: ${portfolioId}`);
+    const versions = this.listPortfolioVersions(portfolioId);
+    const ledger = this.listPortfolioLedger(portfolioId);
+    return sealPortfolioArchive({
+      contractVersion: "1.0",
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      exportedAt: now.toISOString(),
+      portfolioId,
+      status: portfolio.status,
+      currentVersionId: portfolio.currentVersionId,
+      request: portfolio.request,
+      requestHash: portfolio.requestHash,
+      memberSnapshots: portfolio.memberSnapshots,
+      createdAt: portfolio.createdAt,
+      updatedAt: portfolio.updatedAt,
+      versions: versions.map((version) => ({ ...version, analysis: version.analysis as unknown as Record<string, unknown> })),
+      ledger: ledger.map((entry) => ({
+        sourceSequence: Number(entry.sequence),
+        id: String(entry.id),
+        eventVersion: Number(entry.eventVersion),
+        eventType: String(entry.eventType),
+        actorSource: entry.actorSource as Record<string, unknown>,
+        payload: entry.payload as Record<string, unknown>,
+        payloadHash: String(entry.payloadHash),
+        createdAt: String(entry.createdAt)
+      }))
+    });
   }
 
-  importWorkspaceBackup(input: unknown): { importedCaseIds: string[]; backupHash: string } {
+  exportWorkspaceBackup(now = new Date()): WorkspaceBackup {
+    const exportedAt = now.toISOString();
+    return sealWorkspaceBackup(
+      this.listCases().map((record) => this.exportCaseArchive(record.id, now)),
+      exportedAt,
+      this.listPortfolios().map((portfolio) => this.exportPortfolioArchive(portfolio.id, now))
+    );
+  }
+
+  importWorkspaceBackup(input: unknown): { importedCaseIds: string[]; importedPortfolioIds: string[]; backupHash: string } {
     const backup = workspaceBackupSchema.parse(input);
     for (const archive of backup.cases) {
       if (this.db.prepare("SELECT 1 FROM planning_cases WHERE id = ?").get(archive.caseId)) {
         throw new Error(`case already exists: ${archive.caseId}`);
       }
     }
+    for (const archive of backup.portfolios ?? []) if (this.db.prepare("SELECT 1 FROM planning_portfolios WHERE id = ?").get(archive.portfolioId)) throw new Error(`portfolio already exists: ${archive.portfolioId}`);
     this.db.transaction(() => {
       for (const archive of backup.cases) this.insertArchivedCase(archive);
+      for (const archive of backup.portfolios ?? []) this.insertArchivedPortfolio(archive);
     })();
-    return { importedCaseIds: backup.cases.map((archive) => archive.caseId), backupHash: backup.backupHash };
+    return {
+      importedCaseIds: backup.cases.map((archive) => archive.caseId),
+      importedPortfolioIds: (backup.portfolios ?? []).map((archive) => archive.portfolioId),
+      backupHash: backup.backupHash
+    };
   }
 
   savePortfolioDraft(input: unknown, actorSource: Record<string, unknown>, now = new Date()): StoredPlanningPortfolio {
@@ -1130,6 +1174,62 @@ export class PlanningRepository {
          VALUES (?, ?, ?, ?, ?, ?, ?)`
       ).run(proposal.id, archive.caseId, proposal.purpose, proposal.status, JSON.stringify(proposal.proposal), proposal.createdAt, proposal.updatedAt);
     }
+  }
+
+  private insertArchivedPortfolio(archive: PortfolioArchive): void {
+    this.db.prepare(
+      `INSERT INTO planning_portfolios(id, schema_version, name, outcome, status, current_version_id,
+        request_json, request_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`
+    ).run(
+      archive.portfolioId,
+      archive.schemaVersion,
+      archive.request.name,
+      archive.request.outcome,
+      archive.status,
+      JSON.stringify(archive.request),
+      archive.requestHash,
+      archive.createdAt,
+      archive.updatedAt
+    );
+    const memberInsert = this.db.prepare(
+      `INSERT INTO portfolio_case_members(portfolio_id, case_id, case_version_id, case_snapshot_hash, joined_at)
+       VALUES (?, ?, ?, ?, ?)`
+    );
+    for (const snapshot of archive.memberSnapshots) memberInsert.run(archive.portfolioId, snapshot.caseId, snapshot.caseVersionId, snapshot.caseSnapshotHash, archive.createdAt);
+
+    const pending = [...archive.versions];
+    const inserted = new Set<string>();
+    while (pending.length) {
+      const index = pending.findIndex((version) => !version.parentVersionId || inserted.has(version.parentVersionId));
+      if (index < 0) throw new Error(`portfolio version history cannot be ordered: ${archive.portfolioId}`);
+      const [version] = pending.splice(index, 1);
+      this.db.prepare(
+        `INSERT INTO portfolio_versions(id, portfolio_id, parent_version_id, request_json, request_hash,
+          analysis_json, analysis_hash, member_snapshots_json, preview_hash, change_summary, actor_source_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        version.id,
+        archive.portfolioId,
+        version.parentVersionId,
+        JSON.stringify(version.request),
+        version.requestHash,
+        JSON.stringify(version.analysis),
+        version.analysisHash,
+        JSON.stringify(version.memberSnapshots),
+        version.previewHash,
+        version.changeSummary,
+        JSON.stringify(version.actorSource),
+        version.createdAt
+      );
+      inserted.add(version.id);
+    }
+    if (archive.currentVersionId) this.db.prepare("UPDATE planning_portfolios SET current_version_id = ? WHERE id = ?").run(archive.currentVersionId, archive.portfolioId);
+
+    const ledgerInsert = this.db.prepare(
+      `INSERT INTO portfolio_ledger_entries(id, portfolio_id, event_version, event_type, actor_source_json,
+        payload_json, payload_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const entry of archive.ledger) ledgerInsert.run(entry.id, archive.portfolioId, entry.eventVersion, entry.eventType, JSON.stringify(entry.actorSource), JSON.stringify(entry.payload), entry.payloadHash, entry.createdAt);
   }
 
   private upsertReadModel(world: PlanningWorld, currentVersionId?: string): void {

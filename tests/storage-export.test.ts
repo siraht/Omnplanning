@@ -7,6 +7,7 @@ import { hashJson } from "../src/domain/validation.js";
 import { createEvidenceProposal } from "../src/evidence/review.js";
 import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
 import { startInterview } from "../src/interview/workflow.js";
+import { analyzePlanningPortfolio, planningPortfolioRequestSchema } from "../src/planning/portfolio.js";
 import { seedWorldFromTemplate } from "../src/templates/templates.js";
 import {
   IdempotencyConflictError,
@@ -250,6 +251,7 @@ describe("repository and exports", () => {
       } finally {
         target.close();
       }
+
     });
   });
 
@@ -259,20 +261,70 @@ describe("repository and exports", () => {
       const second = seedWorldFromTemplate("decision_evaluation", "Choose a bounded second route");
       repo.saveNewWorld(first);
       repo.saveNewWorld(second);
+      const request = planningPortfolioRequestSchema.parse({
+        portfolioId: "portable-program",
+        name: "Portable two-case program",
+        outcome: "Preserve the approved cross-case program in a workspace backup.",
+        periods: 2,
+        resources: [{ id: "time", label: "Focus time", unit: "hours", kind: "renewable", capacity: 10, protectedReserve: 2 }],
+        scenarios: [{ id: "declared", label: "Declared conditions", weight: 1 }],
+        cases: [
+          { caseId: first.case.id, label: first.case.userGoal, category: "floor", required: true, routes: [{ id: first.routes[0].id, label: first.routes[0].interventionPolicy, scenarioUtility: { declared: 80 }, resourceDemandByPeriod: { time: { "1": 2 } }, schedule: { startPeriod: 1, endPeriod: 1, deadlinePeriod: 1 } }] },
+          { caseId: second.case.id, label: second.case.userGoal, category: "choice", required: false, routes: [{ id: second.routes[0].id, label: second.routes[0].interventionPolicy, scenarioUtility: { declared: 70 }, resourceDemandByPeriod: { time: { "2": 3 } }, schedule: { startPeriod: 2, endPeriod: 2, deadlinePeriod: 2, startsAfter: [{ caseId: first.case.id, routeId: first.routes[0].id }] } }] }
+        ],
+        decisionRule: { mode: "max_weighted_utility", minimumSelectedCases: 1, maximumSelectedCases: 2 }
+      });
+      const actor = { actorId: "backup-test", actorType: "user", source: "test" };
+      const draft = repo.savePortfolioDraft(request, actor);
+      const analysis = analyzePlanningPortfolio(request);
+      const previewHash = hashJson({ requestHash: analysis.requestHash, analysisHash: hashJson(analysis), memberSnapshots: draft.memberSnapshots });
+      const approved = repo.approvePortfolio(request, analysis, draft.memberSnapshots, previewHash, "Approve portable program.", actor);
       const backup = repo.exportWorkspaceBackup(new Date("2026-07-17T14:00:00.000Z"));
+      expect(backup.contractVersion).toBe("1.1");
       expect(backup.cases.map((item) => item.caseId).sort()).toEqual([first.case.id, second.case.id].sort());
+      expect(backup.portfolios).toEqual([expect.objectContaining({ portfolioId: request.portfolioId, currentVersionId: approved.id, versions: [expect.objectContaining({ id: approved.id })] })]);
 
       const target = new PlanningRepository(":memory:");
       try {
         expect(target.importWorkspaceBackup(backup)).toMatchObject({
           importedCaseIds: expect.arrayContaining([first.case.id, second.case.id]),
+          importedPortfolioIds: [request.portfolioId],
           backupHash: backup.backupHash
         });
         expect(target.getWorld(first.case.id)).toEqual(first);
+        expect(target.getPortfolio(request.portfolioId)).toMatchObject({ status: "approved", currentVersionId: approved.id, request });
+        expect(target.listPortfolioVersions(request.portfolioId)).toEqual(repo.listPortfolioVersions(request.portfolioId));
+        expect(target.listPortfolioLedger(request.portfolioId).map((entry) => entry.eventType)).toEqual(["portfolio_draft_saved", "portfolio_focus_set_approved"]);
         expect(() => target.importWorkspaceBackup(backup)).toThrow(/case already exists/);
         expect(target.listCases()).toHaveLength(2);
       } finally {
         target.close();
+      }
+
+      const legacy = structuredClone(backup) as any;
+      delete legacy.portfolios;
+      legacy.contractVersion = "1.0";
+      const { backupHash: _legacyHash, ...legacyBody } = legacy;
+      legacy.backupHash = hashJson(legacyBody);
+      const legacyTarget = new PlanningRepository(":memory:");
+      try {
+        expect(legacyTarget.importWorkspaceBackup(legacy)).toMatchObject({ importedPortfolioIds: [] });
+      } finally {
+        legacyTarget.close();
+      }
+
+      const tampered = structuredClone(backup) as any;
+      tampered.portfolios[0].versions[0].analysis.status = "infeasible";
+      const { archiveHash: _portfolioHash, ...portfolioBody } = tampered.portfolios[0];
+      tampered.portfolios[0].archiveHash = hashJson(portfolioBody);
+      const { backupHash: _tamperedHash, ...tamperedBody } = tampered;
+      tampered.backupHash = hashJson(tamperedBody);
+      const tamperTarget = new PlanningRepository(":memory:");
+      try {
+        expect(() => tamperTarget.importWorkspaceBackup(tampered)).toThrow(/portfolio version analysis hash mismatch/);
+        expect(tamperTarget.listCases()).toEqual([]);
+      } finally {
+        tamperTarget.close();
       }
     });
   });
