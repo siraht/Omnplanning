@@ -93,7 +93,7 @@ describe("project route atlas", () => {
     render(<ProjectWorkbench />);
     fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
     expect(await screen.findByText("browser-project-corpus")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
 
     expect(await screen.findByRole("heading", { name: "Build a complete website" })).toBeInTheDocument();
     expect(screen.getByText("Phased delivery")).toBeInTheDocument();
@@ -109,6 +109,63 @@ describe("project route atlas", () => {
       "/api/projects/analyze",
       "/api/projects/analyze"
     ]));
+  });
+
+  it("previews downstream route and critical-path changes before accepting an edited corpus", async () => {
+    const paths: string[] = [];
+    const revision = {
+      committed: false,
+      changed: true,
+      baselineHash: "a".repeat(64),
+      candidateHash: "b".repeat(64),
+      previewHash: "c".repeat(64),
+      semantics: "read-only downstream project revision impact; declared quantities are not probabilities",
+      projectChanges: { addedIds: [], removedIds: [], commonIds: ["website-build"] },
+      approvalBoundary: "This preview changes no project or case. Accept the exact candidate hash explicitly before replacing the analyzed project model.",
+      impacts: [{
+        projectId: "website-build",
+        title: "Build a complete website",
+        changeKind: "updated",
+        comparisonScope: "all_declared_routes",
+        baselineStatus: "completed",
+        candidateStatus: "completed",
+        selectedRoute: { before: "content=phased", after: "content=complete", changed: true },
+        sourceTasks: { addedIds: [], updatedIds: ["task-1"], removedIds: [], unchangedIds: [] },
+        sourceDecisions: { addedIds: [], updatedIds: [], removedIds: [], unchangedIds: ["content"] },
+        routes: { addedIds: [], updatedIds: ["content=phased", "content=complete"], removedIds: [], unchangedIds: [], feasibilityChangedIds: ["content=complete"] },
+        activeTasks: { addedIds: ["task-2"], removedIds: [], unchangedIds: ["task-1"] },
+        criticalPath: { beforeTaskIds: ["task-1"], afterTaskIds: ["task-1", "task-2"], addedTaskIds: ["task-2"], removedTaskIds: [], beforeHours: 12, afterHours: 16, hoursDelta: 4 },
+        selectedRouteMeasures: [{ measure: "total_task_hours", before: 20, after: 24, delta: 4 }],
+        warnings: ["The leading route changed; inspect option, gate, capacity, and preference changes before accepting the candidate."]
+      }]
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const path = String(input);
+      paths.push(path);
+      const body = path.includes("/revisions/preview") ? revision : path.includes("/analyze") ? analysis : corpus;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+
+    render(<ProjectWorkbench />);
+    fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
+    await screen.findByText("browser-project-corpus");
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
+    await screen.findByRole("heading", { name: "Build a complete website" });
+    const candidate = structuredClone(corpus);
+    candidate.projects[0].currentState = "The first prototype exists.";
+    fireEvent.change(screen.getByLabelText("Project-corpus JSON"), { target: { value: JSON.stringify(candidate, null, 2) } });
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
+
+    const preview = await screen.findByRole("heading", { name: "Review the downstream change before replacing the analysis" });
+    const region = preview.closest("section")!;
+    expect(within(region).getByText("Leading route changed")).toBeInTheDocument();
+    expect(within(region).getByText("12 → 16h · +4h")).toBeInTheDocument();
+    expect(within(region).getByText(/0 add · 1 edit · 0 remove/)).toBeInTheDocument();
+    expect(paths.filter((path) => path.includes("/analyze"))).toHaveLength(2);
+    fireEvent.click(within(region).getByRole("button", { name: "Accept exact revision and analyze" }));
+    await waitFor(() => expect(paths.filter((path) => path.includes("/analyze"))).toHaveLength(4));
+    expect(screen.queryByRole("heading", { name: "Review the downstream change before replacing the analysis" })).not.toBeInTheDocument();
+    expect(paths.filter((path) => path.includes("/revisions/preview"))).toHaveLength(1);
   });
 
   it("renders longitudinal conditions, behavioral traits, supports, tensions, and recurring load", async () => {
@@ -175,7 +232,7 @@ describe("project route atlas", () => {
     render(<ProjectWorkbench />);
     fireEvent.click(screen.getByRole("button", { name: "Load 20 life directions" }));
     expect(await screen.findByText("life-corpus")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
 
     expect(await screen.findByRole("heading", { name: "Conditions that make the direction livable" })).toBeInTheDocument();
     expect(screen.getByText("Unhurried close relationships")).toBeInTheDocument();
@@ -215,7 +272,7 @@ describe("project route atlas", () => {
     render(<ProjectWorkbench />);
     fireEvent.click(screen.getByRole("button", { name: "Load 20 life directions" }));
     await screen.findByText("browser-project-corpus");
-    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
     expect(await screen.findByRole("heading", { name: "Conditions that make the direction livable" })).toBeInTheDocument();
     expect(screen.getByText("Stable life")).toBeInTheDocument();
     expect(screen.queryByText("Anti-goals")).not.toBeInTheDocument();
@@ -251,7 +308,7 @@ describe("project route atlas", () => {
     render(<ProjectWorkbench />);
     fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
     expect(await screen.findByText("browser-project-corpus")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
 
     expect(await screen.findByRole("heading", { name: "Hard resource schedule" })).toBeInTheDocument();
     expect(screen.getByText("Period 3")).toBeInTheDocument();
@@ -304,7 +361,7 @@ describe("project route atlas", () => {
     render(<ProjectWorkbench world={world} onCaseUpdated={refreshed} />);
     fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
     expect(await screen.findByText("browser-project-corpus")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
     expect(await screen.findByRole("heading", { name: /Compile this route into/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Review case changes" }));
@@ -384,7 +441,7 @@ describe("project route atlas", () => {
     render(<ProjectWorkbench world={world} />);
     fireEvent.click(screen.getByRole("button", { name: "Load 20 practical projects" }));
     await screen.findByText("browser-project-corpus");
-    fireEvent.click(screen.getByRole("button", { name: /Analyze every declared route/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Analyze declared routes/ }));
     expect(await screen.findByRole("note")).toHaveTextContent("2 of 256 routes were evaluated");
     expect(screen.getByText("Leading evaluated candidate")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Compile this route into/ })).not.toBeInTheDocument();

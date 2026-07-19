@@ -157,6 +157,43 @@ type CorpusAnalysis = {
   projects: ProjectAnalysis[];
 };
 
+type RevisionImpact = {
+  projectId: string;
+  title: string;
+  changeKind: "added" | "removed" | "updated" | "unchanged";
+  comparisonScope: "all_declared_routes" | "evaluated_candidates_only" | "no_selected_route";
+  baselineStatus: ProjectAnalysis["status"] | null;
+  candidateStatus: ProjectAnalysis["status"] | null;
+  selectedRoute: { before: string | null; after: string | null; changed: boolean };
+  sourceTasks: { addedIds: string[]; updatedIds: string[]; removedIds: string[]; unchangedIds: string[] };
+  sourceDecisions: { addedIds: string[]; updatedIds: string[]; removedIds: string[]; unchangedIds: string[] };
+  routes: { addedIds: string[]; updatedIds: string[]; removedIds: string[]; unchangedIds: string[]; feasibilityChangedIds: string[] };
+  activeTasks: { addedIds: string[]; removedIds: string[]; unchangedIds: string[] };
+  criticalPath: {
+    beforeTaskIds: string[];
+    afterTaskIds: string[];
+    addedTaskIds: string[];
+    removedTaskIds: string[];
+    beforeHours: number | null;
+    afterHours: number | null;
+    hoursDelta: number | null;
+  };
+  selectedRouteMeasures: Array<{ measure: string; before: number; after: number; delta: number }>;
+  warnings: string[];
+};
+
+type RevisionPreview = {
+  committed: false;
+  baselineHash: string;
+  candidateHash: string;
+  changed: boolean;
+  previewHash: string;
+  semantics: string;
+  projectChanges: { addedIds: string[]; removedIds: string[]; commonIds: string[] };
+  impacts: RevisionImpact[];
+  approvalBoundary: string;
+};
+
 type IntegrationPreview = {
   committed: false;
   caseId: string;
@@ -399,6 +436,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
   const Root = world ? "section" : "main";
   const [requestText, setRequestText] = useState("");
   const [loaded, setLoaded] = useState<ProjectCorpusInput>();
+  const [analyzedCorpus, setAnalyzedCorpus] = useState<ProjectCorpusInput>();
   const [result, setResult] = useState<CorpusAnalysis>();
   const [detailedProject, setDetailedProject] = useState<ProjectAnalysis>();
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -411,6 +449,8 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
   const [integrationPreview, setIntegrationPreview] = useState<IntegrationPreview>();
   const [integrationBusy, setIntegrationBusy] = useState<"preview" | "approve" | "">("");
   const [integrationMessage, setIntegrationMessage] = useState("");
+  const [revisionPreview, setRevisionPreview] = useState<RevisionPreview>();
+  const [revisionCandidate, setRevisionCandidate] = useState<ProjectCorpusInput>();
   const [artifactPreview, setArtifactPreview] = useState<ArtifactPreview>();
   const [artifactSelections, setArtifactSelections] = useState<Record<string, boolean>>({});
   const [artifactTaskIntake, setArtifactTaskIntake] = useState<ArtifactTaskIntake>();
@@ -453,6 +493,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
     try {
       const corpus = await api<ProjectCorpusInput>(path);
       setLoaded(corpus);
+      setAnalyzedCorpus(undefined);
       setRequestText(JSON.stringify(corpus, null, 2));
       setResult(undefined);
       setDetailedProject(undefined);
@@ -460,6 +501,8 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
       setQuery("");
       setIntegrationPreview(undefined);
       setIntegrationMessage("");
+      setRevisionPreview(undefined);
+      setRevisionCandidate(undefined);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The example corpus could not be loaded.");
     } finally {
@@ -476,12 +519,15 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
       const corpus = JSON.parse(text) as ProjectCorpusInput;
       setRequestText(JSON.stringify(corpus, null, 2));
       setLoaded(corpus);
+      setAnalyzedCorpus(undefined);
       setResult(undefined);
       setDetailedProject(undefined);
       setSelectedProjectId("");
       setQuery("");
       setIntegrationPreview(undefined);
       setIntegrationMessage("");
+      setRevisionPreview(undefined);
+      setRevisionCandidate(undefined);
     } catch {
       setError("That file is not valid project-corpus JSON.");
     } finally {
@@ -556,13 +602,22 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
     }
   }
 
-  async function analyzeCorpus(corpus: ProjectCorpusInput) {
+  async function analyzeCorpus(corpus: ProjectCorpusInput, acceptedRevision = false) {
     setBusy("analyze");
     setError("");
     try {
+      if (!acceptedRevision && analyzedCorpus && JSON.stringify(analyzedCorpus) !== JSON.stringify(corpus)) {
+        const preview = await post<RevisionPreview>("/api/projects/revisions/preview", {
+          request: { contractVersion: "1.0", baseline: analyzedCorpus, candidate: corpus }
+        });
+        setRevisionPreview(preview);
+        setRevisionCandidate(corpus);
+        return;
+      }
       const analysis = await post<CorpusAnalysis>("/api/projects/analyze", { request: corpus, detail: "compact" });
       setRequestText(JSON.stringify(corpus, null, 2));
       setLoaded(corpus);
+      setAnalyzedCorpus(corpus);
       setResult(analysis);
       setDetailedProject(undefined);
       const firstProjectId = analysis.projects[0]?.projectId ?? "";
@@ -570,6 +625,8 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
       setQuery("");
       setIntegrationPreview(undefined);
       setIntegrationMessage("");
+      setRevisionPreview(undefined);
+      setRevisionCandidate(undefined);
       if (firstProjectId) await selectProject(firstProjectId, corpus);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The corpus could not be analyzed.");
@@ -588,6 +645,11 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
 
   async function analyzeAuthored(corpus: AuthoredProjectCorpus) {
     await analyzeCorpus(corpus as unknown as ProjectCorpusInput);
+  }
+
+  async function acceptRevision() {
+    if (!revisionCandidate) return;
+    await analyzeCorpus(revisionCandidate, true);
   }
 
   function exportAnalysis() {
@@ -641,11 +703,11 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
     <Root id={world ? undefined : "main-content"} className="project-lab">
       <header className="project-lab__hero">
         <div>
-          <p className="eyebrow">Bounded exhaustive planning · Route atlas</p>
-          <h1>Inspect the work. Compare every declared path.</h1>
+          <p className="eyebrow">Exact and bounded-candidate planning · Route atlas</p>
+          <h1>Inspect the work. Compare declared paths honestly.</h1>
           <p>
             Decompose projects and long-horizon life directions into independently completable work, recurring
-            practices, protected conditions, and explicit choices, then rank every route without inventing probabilities.
+            practices, protected conditions, and explicit choices, then rank either every route or a disclosed candidate set without inventing probabilities.
           </p>
         </div>
       </header>
@@ -687,18 +749,50 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
           <textarea
             id="project-corpus-json"
             value={requestText}
-            onChange={(event) => { setRequestText(event.target.value); setLoaded(undefined); setResult(undefined); }}
+            onChange={(event) => { setRequestText(event.target.value); setRevisionPreview(undefined); setRevisionCandidate(undefined); setIntegrationPreview(undefined); }}
             rows={12}
             spellCheck={false}
             placeholder="Load a field atlas or paste a project-corpus contract…"
           />
           {error && <p className="inline-error" role="alert">{error}</p>}
           <button className="button button--primary" onClick={analyze} disabled={Boolean(busy) || !requestText.trim()}>
-            {busy === "analyze" ? "Enumerating routes…" : "Analyze every declared route"}<span aria-hidden="true">→</span>
+            {busy === "analyze" ? "Analyzing routes…" : "Analyze declared routes"}<span aria-hidden="true">→</span>
           </button>
           <p className="field-hint">Analysis is read-only. {world ? "The case changes only after you inspect and approve an exact route preview." : "No planning case is mutated."}</p>
         </div>
       </section>
+
+      {revisionPreview && revisionCandidate && (
+        <section className="project-revision" aria-labelledby="project-revision-title" aria-live="polite">
+          <header>
+            <div>
+              <p className="eyebrow">Read-only revision preview · {revisionPreview.previewHash.slice(0, 12)}</p>
+              <h2 id="project-revision-title">Review the downstream change before replacing the analysis</h2>
+              <p>{revisionPreview.approvalBoundary}</p>
+            </div>
+            <span className="state-pill">{revisionPreview.impacts.filter((impact) => impact.changeKind !== "unchanged").length} changed project{revisionPreview.impacts.filter((impact) => impact.changeKind !== "unchanged").length === 1 ? "" : "s"}</span>
+          </header>
+          <div className="project-revision__hashes"><span>Accepted {revisionPreview.baselineHash.slice(0, 16)}</span><span>Candidate {revisionPreview.candidateHash.slice(0, 16)}</span></div>
+          <div className="project-revision__impacts">
+            {revisionPreview.impacts.map((impact) => (
+              <article key={impact.projectId}>
+                <header><div><span>{displayId(impact.changeKind)} · {displayId(impact.comparisonScope)}</span><h3>{impact.title}</h3><small>{impact.projectId}</small></div>{impact.selectedRoute.changed && <b>Leading route changed</b>}</header>
+                <dl>
+                  <div><dt>Source tasks</dt><dd>{impact.sourceTasks.addedIds.length} add · {impact.sourceTasks.updatedIds.length} edit · {impact.sourceTasks.removedIds.length} remove</dd></div>
+                  <div><dt>Evaluated routes</dt><dd>{impact.routes.addedIds.length} add · {impact.routes.updatedIds.length} changed · {impact.routes.feasibilityChangedIds.length} feasibility shift</dd></div>
+                  <div><dt>Selected work</dt><dd>{impact.activeTasks.addedIds.length} add · {impact.activeTasks.removedIds.length} remove</dd></div>
+                  <div><dt>Critical path</dt><dd>{impact.criticalPath.beforeHours ?? "—"} → {impact.criticalPath.afterHours ?? "—"}h{impact.criticalPath.hoursDelta === null ? "" : ` · ${impact.criticalPath.hoursDelta >= 0 ? "+" : ""}${impact.criticalPath.hoursDelta}h`}</dd></div>
+                </dl>
+                <p className="project-revision__route"><span>Before</span><b>{impact.selectedRoute.before ? displayId(impact.selectedRoute.before) : "No selected route"}</b><span>After</span><b>{impact.selectedRoute.after ? displayId(impact.selectedRoute.after) : "No selected route"}</b></p>
+                {(impact.criticalPath.addedTaskIds.length > 0 || impact.criticalPath.removedTaskIds.length > 0) && <p>{impact.criticalPath.addedTaskIds.length} tasks enter and {impact.criticalPath.removedTaskIds.length} leave the declared critical path.</p>}
+                {impact.selectedRouteMeasures.length > 0 && <details><summary>Selected-route measure changes</summary><ul>{impact.selectedRouteMeasures.map((measure) => <li key={measure.measure}><b>{displayId(measure.measure)}</b>: {measure.before} → {measure.after} ({measure.delta >= 0 ? "+" : ""}{measure.delta})</li>)}</ul></details>}
+                {impact.warnings.length > 0 && <ul className="project-revision__warnings">{impact.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
+              </article>
+            ))}
+          </div>
+          <footer><p>The currently displayed analysis remains accepted until you choose the exact candidate.</p><div><button className="button button--primary" onClick={() => void acceptRevision()} disabled={Boolean(busy)}>{busy === "analyze" ? "Replacing analysis…" : "Accept exact revision and analyze"}</button><button className="text-button" onClick={() => { setRevisionPreview(undefined); setRevisionCandidate(undefined); }} disabled={Boolean(busy)}>Keep editing</button></div></footer>
+        </section>
+      )}
 
       {artifactPreview && (
         <section className="artifact-proposal" aria-labelledby="artifact-proposal-title">
@@ -734,7 +828,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
       {!result && (
         <section className="project-lab__empty" aria-live="polite">
           <b>NO ROUTE ATLAS YET</b>
-          <span>Load or import a corpus, then run the bounded exhaustive analysis.</span>
+          <span>Load or import a corpus, then run exhaustive or explicitly bounded candidate analysis.</span>
         </section>
       )}
 
