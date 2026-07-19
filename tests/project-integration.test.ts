@@ -37,8 +37,16 @@ describe("approved project integration", () => {
         executableTasks: 19,
         blockedTasks: 1,
         decisionRecords: 2,
-        replacesPriorProjectLayer: false
+        replacesPriorProjectLayer: false,
+        policyContextChanged: true,
+        invalidatedRouteAssessmentIds: [world.routes[0].outcomeProbabilityAssessment.id]
       }
+    });
+    expect(preview.effects.changes.find((change) => change.entityType === "task")).toMatchObject({
+      addedIds: expect.arrayContaining([`project:${projectId}:task:measure-deck`]),
+      updatedIds: [],
+      removedIds: [],
+      unchangedIds: []
     });
     expect(preview.previewHash).toHaveLength(64);
     expect(world).toEqual(before);
@@ -76,6 +84,12 @@ describe("approved project integration", () => {
         approvedPreviewHash: preview.previewHash
       }
     });
+    expect(integrated.routes[0].outcomeProbabilityAssessment).toMatchObject({
+      valueMode: "unquantified",
+      modelClass: "unquantified after project execution policy change",
+      qualitativeStatus: "insufficient_history"
+    });
+    expect(integrated.routes[0].outcomeProbabilityAssessment.provenance.at(-1)).toContain(preview.previewHash);
     expect(validatePlanningWorld(integrated)).toMatchObject({ ok: true, errors: [] });
   });
 
@@ -87,6 +101,14 @@ describe("approved project integration", () => {
     expect(() => applyProjectIntegration(changedWorld, request, projectId, preview.previewHash, actor)).toThrow(/stale/);
 
     const integrated = applyProjectIntegration(world, request, projectId, preview.previewHash, actor);
+    const unrelatedEdit = structuredClone(request);
+    const unrelatedProject = unrelatedEdit.projects.find((candidate: any) => candidate.projectId !== projectId);
+    unrelatedProject.outcome += " with an unrelated wording revision";
+    const unrelatedPreview = previewProjectIntegration(integrated, unrelatedEdit, projectId);
+    expect(unrelatedPreview.requestHash).not.toBe(preview.requestHash);
+    expect(unrelatedPreview.projectSourceHash).toBe(preview.projectSourceHash);
+    expect(unrelatedPreview.effects.policyContextChanged).toBe(false);
+    expect(unrelatedPreview.effects.invalidatedRouteAssessmentIds).toEqual([]);
     const retainedId = `project:${projectId}:task:measure-deck`;
     const advanced = {
       ...integrated,
@@ -101,14 +123,45 @@ describe("approved project integration", () => {
       }
     };
     const revisedPreview = previewProjectIntegration(advanced, request, projectId);
+    expect(revisedPreview.effects.policyContextChanged).toBe(false);
+    expect(revisedPreview.effects.invalidatedRouteAssessmentIds).toEqual([]);
+    expect(revisedPreview.effects.changes.find((change) => change.entityType === "task")?.unchangedIds).toHaveLength(19);
     const reapplied = applyProjectIntegration(advanced, request, projectId, revisedPreview.previewHash, actor);
     expect(reapplied.tasks.find((task) => task.id === retainedId)?.execution?.status).toBe("in_progress");
 
     const project = request.projects.find((candidate: any) => candidate.projectId === projectId);
     project.tasks.find((task: any) => task.id === "measure-deck").label += " precisely";
     const editedPreview = previewProjectIntegration(reapplied, request, projectId);
+    expect(editedPreview.effects.policyContextChanged).toBe(true);
+    expect(editedPreview.effects.changes.find((change) => change.entityType === "task")?.updatedIds).toContain(retainedId);
     const edited = applyProjectIntegration(reapplied, request, projectId, editedPreview.previewHash, actor);
     expect(edited.tasks.find((task) => task.id === retainedId)?.execution?.status).toBe("queued");
+  });
+
+  it("clears numeric forecasts when an approved project changes the execution policy", () => {
+    const base = buildSampleWorld();
+    const numeric: typeof base = {
+      ...base,
+      routes: base.routes.map((route) => ({
+        ...route,
+        outcomeProbabilityAssessment: {
+          ...route.outcomeProbabilityAssessment,
+          valueMode: "numeric" as const,
+          numericProbability: 0.62,
+          qualitativeStatus: undefined
+        }
+      }))
+    };
+    const preview = previewProjectIntegration(numeric, corpus(), projectId);
+    const integrated = applyProjectIntegration(numeric, corpus(), projectId, preview.previewHash, actor);
+
+    expect(preview.effects.invalidatedRouteAssessmentIds).toEqual(["pa-bootstrap-outcome"]);
+    expect(integrated.routes[0].outcomeProbabilityAssessment.numericProbability).toBeUndefined();
+    expect(integrated.routes[0].outcomeProbabilityAssessment.valueMode).toBe("unquantified");
+    expect(integrated.computationRuns.at(-1)?.outputs.invalidatedRouteAssessmentIds).toEqual([
+      "pa-bootstrap-outcome"
+    ]);
+    expect(validatePlanningWorld(integrated)).toMatchObject({ ok: true, errors: [] });
   });
 
   it("compiles life protections and replan triggers into ordinary evidence-backed monitoring", () => {

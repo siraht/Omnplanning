@@ -17,6 +17,7 @@ export type ProjectIntegrationPreview = {
   baseVersionId: string;
   baseSnapshotHash: string;
   requestHash: string;
+  projectSourceHash: string;
   previewHash: string;
   analysis: DecomposedProjectAnalysis;
   effects: {
@@ -26,6 +27,15 @@ export type ProjectIntegrationPreview = {
     dependencyEdges: number;
     monitoringChecks: number;
     replacesPriorProjectLayer: boolean;
+    policyContextChanged: boolean;
+    invalidatedRouteAssessmentIds: string[];
+    changes: Array<{
+      entityType: "task" | "decision" | "dependency" | "monitoring";
+      addedIds: string[];
+      updatedIds: string[];
+      removedIds: string[];
+      unchangedIds: string[];
+    }>;
   };
 };
 
@@ -39,6 +49,10 @@ function prefix(projectId: string): string {
 
 function taskId(projectId: string, sourceTaskId: string): string {
   return `${prefix(projectId)}task:${sourceTaskId}`;
+}
+
+function unitPayloadRef(projectId: string, unit: IntegrationUnit): string {
+  return `${prefix(projectId)}source-task:${unit.sourceId}:${hashJson({ task: unit.task, occurrence: unit.occurrence }).slice(0, 16)}`;
 }
 
 function decisionId(projectId: string, sourceDecisionId: string): string {
@@ -133,7 +147,27 @@ function projectMonitoringDefinitions(project: DecomposedProject, units: Integra
   return [...unique.values()].sort((left, right) => left.kind.localeCompare(right.kind) || left.condition.localeCompare(right.condition));
 }
 
-function integrationEffects(world: PlanningWorld, project: DecomposedProject, analysis: DecomposedProjectAnalysis) {
+function classifyChanges(
+  entityType: "task" | "decision" | "dependency" | "monitoring",
+  currentIds: Set<string>,
+  proposedIds: Set<string>,
+  unchangedIds: Set<string>
+) {
+  return {
+    entityType,
+    addedIds: [...proposedIds].filter((id) => !currentIds.has(id)).sort(),
+    updatedIds: [...proposedIds].filter((id) => currentIds.has(id) && !unchangedIds.has(id)).sort(),
+    removedIds: [...currentIds].filter((id) => !proposedIds.has(id)).sort(),
+    unchangedIds: [...unchangedIds].filter((id) => currentIds.has(id) && proposedIds.has(id)).sort()
+  };
+}
+
+function integrationEffects(
+  world: PlanningWorld,
+  project: DecomposedProject,
+  analysis: DecomposedProjectAnalysis,
+  projectSourceHash: string
+) {
   const units = integrationUnits(project, analysis);
   const blockedTasks = units.filter((unit) => {
     const accessBlocked = unit.task.accessRequirementIds.some((requirementId) => {
@@ -143,16 +177,79 @@ function integrationEffects(world: PlanningWorld, project: DecomposedProject, an
     const consentBlocked = unit.task.affectedPersonIds.some((personId) => !["granted", "not_required"].includes(project.lifeGoalProfile?.affectedPeople.find((person) => person.id === personId)?.consentStatus ?? "not_requested"));
     return Boolean(unit.task.approvalGate) || accessBlocked || consentBlocked;
   });
-  const dependencyEdges = integrationDependencyPairs(project, analysis, units).length + units.reduce((count, unit) => count + unit.task.activeWhen.length, 0);
-  const monitoringChecks = projectMonitoringDefinitions(project, units).length;
+  const projectPrefix = prefix(project.projectId);
+  const dependencyIds = new Set([
+    ...integrationDependencyPairs(project, analysis, units).map(([dependency, dependent]) => `${projectPrefix}edge:${dependency.unitId}:enables:${dependent.unitId}`),
+    ...units.flatMap((unit) => unit.task.activeWhen.map((condition) => `${projectPrefix}edge:${condition.decisionId}:selects:${unit.unitId}`))
+  ]);
+  const monitoringDefinitions = projectMonitoringDefinitions(project, units);
+  const monitoringIds = new Set(monitoringDefinitions.map((definition) => `${projectPrefix}monitor:${hashJson({ kind: definition.kind, condition: definition.condition }).slice(0, 20)}`));
+  const taskIds = new Set(units.map((unit) => taskId(project.projectId, unit.unitId)));
+  const decisionIds = new Set(project.decisions.map((decision) => decisionId(project.projectId, decision.id)));
+  const currentTaskIds = new Set(world.tasks.filter((task) => task.id.startsWith(`${projectPrefix}task:`)).map((task) => task.id));
+  const currentDecisionIds = new Set(world.decisions.filter((decision) => decision.id.startsWith(`${projectPrefix}decision:`)).map((decision) => decision.id));
+  const currentDependencyIds = new Set(world.graph.edges.filter((edge) => edge.id.startsWith(`${projectPrefix}edge:`)).map((edge) => edge.id));
+  const currentMonitoringIds = new Set(world.monitoring.checks.filter((check) => check.id.startsWith(`${projectPrefix}monitor:`)).map((check) => check.id));
+  const unchangedTaskIds = new Set(units.filter((unit) => {
+    const existing = world.tasks.find((task) => task.id === taskId(project.projectId, unit.unitId));
+    return existing?.payloadRef === unitPayloadRef(project.projectId, unit);
+  }).map((unit) => taskId(project.projectId, unit.unitId)));
+  const priorRun = [...world.computationRuns].reverse().find((run) => run.id.startsWith(`${projectPrefix}run:`));
+  const priorProjectSourceHash = priorRun?.outputs.projectSourceHash;
+  const policyContextChanged = priorProjectSourceHash !== projectSourceHash;
+  const stableRequest = priorProjectSourceHash === projectSourceHash;
+  const changes = [
+    classifyChanges("task", currentTaskIds, taskIds, unchangedTaskIds),
+    classifyChanges("decision", currentDecisionIds, decisionIds, stableRequest ? decisionIds : new Set()),
+    classifyChanges("dependency", currentDependencyIds, dependencyIds, stableRequest ? dependencyIds : new Set()),
+    classifyChanges("monitoring", currentMonitoringIds, monitoringIds, stableRequest ? monitoringIds : new Set())
+  ];
   return {
     executableTasks: units.length,
     blockedTasks: blockedTasks.length,
     decisionRecords: project.decisions.length,
-    dependencyEdges,
-    monitoringChecks,
-    replacesPriorProjectLayer: world.graph.nodes.some((node) => node.id.startsWith(prefix(project.projectId)))
+    dependencyEdges: dependencyIds.size,
+    monitoringChecks: monitoringDefinitions.length,
+    replacesPriorProjectLayer: world.graph.nodes.some((node) => node.id.startsWith(prefix(project.projectId))),
+    policyContextChanged,
+    invalidatedRouteAssessmentIds: policyContextChanged
+      ? world.routes.map((route) => route.outcomeProbabilityAssessment.id)
+      : [],
+    changes
   };
+}
+
+function invalidateProjectChangedForecasts(
+  world: PlanningWorld,
+  preview: ProjectIntegrationPreview,
+  timestamp: string,
+  actorSource: ActorSource
+): PlanningWorld["routes"] {
+  if (!preview.effects.policyContextChanged) return world.routes;
+  const invalidationReason = `Project execution policy changed; prior assessment invalidated from preview ${preview.previewHash}.`;
+  return world.routes.map((route) => ({
+    ...route,
+    updatedAt: timestamp,
+    actorSource,
+    outcomeProbabilityAssessment: {
+      ...route.outcomeProbabilityAssessment,
+      updatedAt: timestamp,
+      actorSource,
+      provenance: [...route.outcomeProbabilityAssessment.provenance, invalidationReason],
+      modelClass: "unquantified after project execution policy change",
+      assumptionSet: [
+        "The approved project route changes the execution policy; a new policy-conditioned forecast is required."
+      ],
+      evidenceBasis: [],
+      valueMode: "unquantified" as const,
+      numericProbability: undefined,
+      credalRange: undefined,
+      qualitativeStatus: "insufficient_history" as const,
+      priorSourceType: "none" as const,
+      calibrationScope: { status: "insufficient_history" as const },
+      uncertaintyStatus: "unknown" as const
+    }
+  }));
 }
 
 /** Build an exact, version-bound preview of compiling one analyzed project into a planning case. */
@@ -168,11 +265,13 @@ export function previewProjectIntegration(
   if (!baseVersionId) throw new Error("project integration requires a versioned planning case");
   const baseSnapshotHash = hashJson(world);
   const requestHash = hashJson(request);
-  const effects = integrationEffects(world, project, analysis);
+  const projectSourceHash = hashJson(project);
+  const effects = integrationEffects(world, project, analysis, projectSourceHash);
   const previewHash = hashJson({
     baseVersionId,
     baseSnapshotHash,
     requestHash,
+    projectSourceHash,
     projectId,
     selectedRouteId: analysis.selectedRouteId,
     effects
@@ -184,6 +283,7 @@ export function previewProjectIntegration(
     baseVersionId,
     baseSnapshotHash,
     requestHash,
+    projectSourceHash,
     previewHash,
     analysis,
     effects
@@ -218,7 +318,7 @@ export function applyProjectIntegration(
   const compiledTasks: PlanningWorld["tasks"] = units.map((unit) => {
     const task = unit.task;
     const id = taskId(projectId, unit.unitId);
-    const payloadRef = `${projectPrefix}source-task:${unit.sourceId}:${hashJson({ task, occurrence: unit.occurrence }).slice(0, 16)}`;
+    const payloadRef = unitPayloadRef(projectId, unit);
     const prior = priorNodes.get(id);
     const accessBlocks = task.accessRequirementIds.filter((requirementId) => {
       const requirement = project.accessRequirements.find((candidate) => candidate.id === requirementId);
@@ -343,17 +443,22 @@ export function applyProjectIntegration(
     codeModelVersion: "project-decomposition:1.0",
     outputs: {
       project,
+      projectSourceHash: preview.projectSourceHash,
       analysis,
       selectedRouteId: analysis.selectedRouteId,
       integrationEffects: preview.effects,
-      approvedPreviewHash: preview.previewHash
+      approvedPreviewHash: preview.previewHash,
+      invalidatedRouteAssessmentIds: preview.effects.invalidatedRouteAssessmentIds
     },
     diagnostics: analysis.diagnostics,
     uncertaintyStatus: "unknown",
     warnings: [
       "Project scores and scenario weights are declared decision quantities, not calibrated probabilities.",
       "Blocked access, consent, and approval gates require external evidence before execution may advance.",
-      "Recurring occurrence records are declared capacity demands; completion and adherence require observed evidence."
+      "Recurring occurrence records are declared capacity demands; completion and adherence require observed evidence.",
+      ...(preview.effects.policyContextChanged
+        ? ["Existing route forecasts were invalidated because the approved project changes the execution policy."]
+        : [])
     ],
     disagreementWithOtherMethods: [],
     computationalBudget: {
@@ -400,6 +505,7 @@ export function applyProjectIntegration(
         ...compiledMonitoringChecks
       ]
     },
+    routes: invalidateProjectChangedForecasts(world, preview, timestamp, actorSource),
     computationRuns: [
       ...world.computationRuns.filter((run) => run.id !== runId),
       computationRun

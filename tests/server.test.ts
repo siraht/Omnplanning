@@ -1662,7 +1662,15 @@ describe("API mutation integrity", () => {
     expect(previewResponse.status).toBe(200);
     const preview = await previewResponse.json() as { previewHash: string; effects: Record<string, unknown> };
     expect(preview).toMatchObject({
-      effects: { executableTasks: 19, blockedTasks: 1, decisionRecords: 2, replacesPriorProjectLayer: false }
+      effects: {
+        executableTasks: 19,
+        blockedTasks: 1,
+        decisionRecords: 2,
+        replacesPriorProjectLayer: false,
+        policyContextChanged: true,
+        invalidatedRouteAssessmentIds: [expect.any(String)],
+        changes: expect.arrayContaining([expect.objectContaining({ entityType: "task", addedIds: expect.any(Array) })])
+      }
     });
 
     const approval = await post(`/api/cases/${caseId}/projects/approve`, "project-integration-approve", {
