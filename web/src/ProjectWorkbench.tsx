@@ -1,6 +1,6 @@
 import { ChangeEvent, useMemo, useRef, useState } from "react";
 import { api, post } from "./api";
-import { AuthoredProjectCorpus, GuidedProjectAuthor } from "./GuidedProjectAuthor";
+import { ArtifactTaskIntake, AuthoredProjectCorpus, GuidedProjectAuthor } from "./GuidedProjectAuthor";
 import type { PlanningWorld } from "./types";
 
 type LifeGoalProfile = {
@@ -178,6 +178,34 @@ type IntegrationPreview = {
       unchangedIds: string[];
     }>;
   };
+};
+
+type ArtifactPreview = {
+  committed: false;
+  semantics: string;
+  artifactId: string;
+  fileName: string;
+  contentHash: string;
+  proposalHash: string;
+  lineCount: number;
+  taskCandidates: Array<{
+    candidateId: string;
+    label: string;
+    workstream: string;
+    owner: string;
+    defaultHours: number;
+    sourceLine: number;
+    sourceExcerpt: string;
+    completionState: "open" | "completed" | "unspecified";
+    gateHints: Array<"access" | "approval" | "consent">;
+    selectedByDefault: boolean;
+  }>;
+  outcomeCandidates: Array<{ text: string; sourceLine: number; heading: string }>;
+  successCriterionCandidates: Array<{ text: string; sourceLine: number; heading: string }>;
+  contextCandidates: Array<{ kind: string; text: string; sourceLine: number; heading: string }>;
+  omittedCandidateCount: number;
+  ignoredLineCount: number;
+  warnings: string[];
 };
 
 function displayId(value: string): string {
@@ -380,6 +408,11 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
   const [integrationPreview, setIntegrationPreview] = useState<IntegrationPreview>();
   const [integrationBusy, setIntegrationBusy] = useState<"preview" | "approve" | "">("");
   const [integrationMessage, setIntegrationMessage] = useState("");
+  const [artifactPreview, setArtifactPreview] = useState<ArtifactPreview>();
+  const [artifactSelections, setArtifactSelections] = useState<Record<string, boolean>>({});
+  const [artifactTaskIntake, setArtifactTaskIntake] = useState<ArtifactTaskIntake>();
+  const [artifactBusy, setArtifactBusy] = useState(false);
+  const [showAllArtifactTasks, setShowAllArtifactTasks] = useState(false);
   const [error, setError] = useState("");
   const detailSequence = useRef(0);
 
@@ -401,6 +434,8 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
     });
   }, [routeQuery, routeState, selected?.routes]);
   const displayedRoutes = showAllRoutes ? filteredRoutes : filteredRoutes.slice(0, 15);
+  const selectedArtifactTasks = artifactPreview?.taskCandidates.filter((candidate) => artifactSelections[candidate.candidateId]) ?? [];
+  const displayedArtifactTasks = showAllArtifactTasks ? artifactPreview?.taskCandidates ?? [] : artifactPreview?.taskCandidates.slice(0, 50) ?? [];
 
   function filterProjects(value: string) {
     setQuery(value);
@@ -449,6 +484,48 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
     } finally {
       event.target.value = "";
     }
+  }
+
+  async function previewArtifact(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError("");
+    setArtifactPreview(undefined);
+    setArtifactTaskIntake(undefined);
+    setShowAllArtifactTasks(false);
+    try {
+      if (file.size > 500_000) throw new Error("Planning artifacts must be 500 kB or smaller.");
+      setArtifactBusy(true);
+      const slug = file.name.toLowerCase().replace(/[^a-z0-9_.:-]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "planning-artifact";
+      const preview = await post<ArtifactPreview>("/api/projects/artifacts/preview", {
+        request: {
+          contractVersion: "1.0",
+          artifactId: `artifact-${slug}`,
+          fileName: file.name,
+          format: /\.(md|markdown)$/i.test(file.name) ? "markdown" : "plain_text",
+          content: await file.text(),
+          defaultOwner: "Unassigned",
+          defaultHours: 1,
+          maxCandidates: 250
+        }
+      });
+      setArtifactPreview(preview);
+      setArtifactSelections(Object.fromEntries(preview.taskCandidates.map((candidate) => [candidate.candidateId, candidate.selectedByDefault])));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The planning artifact could not be previewed.");
+    } finally {
+      setArtifactBusy(false);
+      event.target.value = "";
+    }
+  }
+
+  function sendArtifactTasksToAuthor() {
+    if (!artifactPreview || !selectedArtifactTasks.length) return;
+    setArtifactTaskIntake({
+      proposalHash: artifactPreview.proposalHash,
+      sourceLabel: `${artifactPreview.fileName} · sha256 ${artifactPreview.contentHash}`,
+      tasks: selectedArtifactTasks.map(({ label, workstream, owner, defaultHours }) => ({ label, workstream, owner, defaultHours }))
+    });
   }
 
   async function selectProject(projectId: string, corpus = loaded) {
@@ -570,7 +647,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
         </div>
       </header>
 
-      <GuidedProjectAuthor world={world} onAnalyze={analyzeAuthored} />
+      <GuidedProjectAuthor world={world} onAnalyze={analyzeAuthored} artifactTaskIntake={artifactTaskIntake} />
 
       <section className="project-lab__intake" aria-labelledby="project-input-title">
         <div className="project-lab__brief">
@@ -587,6 +664,10 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
             <label className="button button--quiet project-file-button">
               Import corpus
               <input type="file" accept="application/json,.json" onChange={importFile} />
+            </label>
+            <label className="button button--quiet project-file-button">
+              {artifactBusy ? "Extracting…" : "Extract planning artifact"}
+              <input type="file" accept="text/markdown,text/plain,.md,.markdown,.txt" onChange={previewArtifact} disabled={artifactBusy} />
             </label>
           </div>
           {loaded && (
@@ -615,6 +696,37 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
           <p className="field-hint">Analysis is read-only. {world ? "The case changes only after you inspect and approve an exact route preview." : "No planning case is mutated."}</p>
         </div>
       </section>
+
+      {artifactPreview && (
+        <section className="artifact-proposal" aria-labelledby="artifact-proposal-title">
+          <header>
+            <div><p className="eyebrow">Artifact proposal · {artifactPreview.proposalHash.slice(0, 12)}</p><h2 id="artifact-proposal-title">Review extracted work before authoring</h2><p>{artifactPreview.fileName} produced {artifactPreview.taskCandidates.length} bounded candidate{artifactPreview.taskCandidates.length === 1 ? "" : "s"} from {artifactPreview.lineCount} lines. Nothing has changed in the case or project draft.</p></div>
+            <span className="state-pill">{selectedArtifactTasks.length} selected</span>
+          </header>
+          <dl className="artifact-proposal__summary">
+            <div><dt>Outcome clues</dt><dd>{artifactPreview.outcomeCandidates.length}</dd></div>
+            <div><dt>Success clues</dt><dd>{artifactPreview.successCriterionCandidates.length}</dd></div>
+            <div><dt>Context clues</dt><dd>{artifactPreview.contextCandidates.length}</dd></div>
+            <div><dt>Ignored prose lines</dt><dd>{artifactPreview.ignoredLineCount}</dd></div>
+          </dl>
+          <div className="artifact-proposal__actions">
+            <button className="text-button" onClick={() => setArtifactSelections(Object.fromEntries(artifactPreview.taskCandidates.map((candidate) => [candidate.candidateId, true])))}>Select all</button>
+            <button className="text-button" onClick={() => setArtifactSelections({})}>Clear all</button>
+          </div>
+          <ol className="artifact-candidates">
+            {displayedArtifactTasks.map((candidate) => <li key={candidate.candidateId}>
+              <label>
+                <input type="checkbox" checked={Boolean(artifactSelections[candidate.candidateId])} onChange={(event) => setArtifactSelections({ ...artifactSelections, [candidate.candidateId]: event.target.checked })} />
+                <span><b>{candidate.label}</b><small>{candidate.workstream} · line {candidate.sourceLine} · {candidate.completionState}{candidate.gateHints.length ? ` · possible ${candidate.gateHints.join("/")} gate` : ""}</small></span>
+              </label>
+              <code>{candidate.sourceExcerpt}</code>
+            </li>)}
+          </ol>
+          {artifactPreview.taskCandidates.length > 50 && <button className="button button--quiet" onClick={() => setShowAllArtifactTasks((value) => !value)}>{showAllArtifactTasks ? "Show first 50" : `Show all ${artifactPreview.taskCandidates.length}`}</button>}
+          {artifactPreview.warnings.length > 0 && <ul className="artifact-proposal__warnings">{artifactPreview.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
+          <div className="artifact-proposal__commit"><p>Sending candidates fills labels, sections, owners, and provisional hours only. You must still confirm atomicity, deliverables, completion evidence, dependencies, gates, estimates, alternatives, and every decision input.</p><button className="button button--primary" disabled={!selectedArtifactTasks.length} onClick={sendArtifactTasksToAuthor}>Send {selectedArtifactTasks.length} selected task{selectedArtifactTasks.length === 1 ? "" : "s"} to structured author</button></div>
+        </section>
+      )}
 
       {!result && (
         <section className="project-lab__empty" aria-live="polite">

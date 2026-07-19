@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PlanningWorld } from "./types";
 
 type ScenarioDraft = { id: string; label: string; weight: number };
@@ -69,6 +69,12 @@ export type AuthoredProjectCorpus = {
   contractVersion: "1.0";
   corpusId: string;
   projects: Array<Record<string, unknown>>;
+};
+
+export type ArtifactTaskIntake = {
+  proposalHash: string;
+  sourceLabel: string;
+  tasks: Array<{ label: string; workstream: string; owner: string; defaultHours: number }>;
 };
 
 type ProjectDraft = {
@@ -640,7 +646,7 @@ function Lines({ id, label, value, onChange, hint }: { id: string; label: string
 }
 
 /** Structured project authoring for users who should not need to hand-write the project JSON contract. */
-export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorld; onAnalyze: (corpus: AuthoredProjectCorpus) => Promise<void> }) {
+export function GuidedProjectAuthor({ world, onAnalyze, artifactTaskIntake }: { world?: PlanningWorld; onAnalyze: (corpus: AuthoredProjectCorpus) => Promise<void>; artifactTaskIntake?: ArtifactTaskIntake }) {
   const [draft, setDraft] = useState(() => initialDraft(world));
   const [open, setOpen] = useState(false);
   const [section, setSection] = useState<"outcome" | "routes" | "work" | "life" | "limits">("outcome");
@@ -651,6 +657,24 @@ export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorl
   const update = <K extends keyof ProjectDraft>(key: K, value: ProjectDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
   const updateDecision = (index: number, next: DecisionDraft) => update("decisions", draft.decisions.map((item, itemIndex) => itemIndex === index ? next : item));
   const updateTask = (index: number, next: TaskDraft) => update("tasks", draft.tasks.map((item, itemIndex) => itemIndex === index ? next : item));
+
+  useEffect(() => {
+    if (!artifactTaskIntake) return;
+    setDraft((current) => ({
+      ...current,
+      sourceArtifacts: [...list(current.sourceArtifacts), `${artifactTaskIntake.sourceLabel} · proposal ${artifactTaskIntake.proposalHash}`].join("\n"),
+      tasks: artifactTaskIntake.tasks.map((candidate, index) => ({
+        ...emptyTask(index),
+        label: candidate.label,
+        workstream: candidate.workstream || "Unsectioned work",
+        owner: candidate.owner,
+        estimatedHours: candidate.defaultHours,
+        resourceRequirements: current.scheduleEnabled ? { [current.resources[0]?.id ?? "operator"]: 1 } : {}
+      }))
+    }));
+    setOpen(true);
+    setSection("work");
+  }, [artifactTaskIntake]);
 
   function toggleSchedule(enabled: boolean) {
     const resourceId = draft.resources[0]?.id ?? "operator";

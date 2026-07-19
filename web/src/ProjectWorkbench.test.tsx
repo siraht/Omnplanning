@@ -327,4 +327,39 @@ describe("project route atlas", () => {
       body: { request: corpus, projectId: "website-build", previewHash: "preview-hash-1234567890" }
     });
   });
+
+  it("reviews artifact candidates before sending only selected unfinished work into structured authoring", async () => {
+    const artifactPreview = {
+      committed: false,
+      semantics: "deterministic artifact extraction proposal; every candidate requires human review before project authoring",
+      artifactId: "artifact-launch.md",
+      fileName: "launch.md",
+      contentHash: "a".repeat(64),
+      proposalHash: "b".repeat(64),
+      lineCount: 4,
+      taskCandidates: [
+        { candidateId: "candidate-1", label: "Obtain hosting access", workstream: "Launch", owner: "Unassigned", defaultHours: 1, sourceLine: 2, sourceExcerpt: "- [ ] Obtain hosting access", completionState: "open", gateHints: ["access"], selectedByDefault: true },
+        { candidateId: "candidate-2", label: "Implement tokens", workstream: "Build", owner: "Unassigned", defaultHours: 1, sourceLine: 3, sourceExcerpt: "- Implement tokens", completionState: "unspecified", gateHints: [], selectedByDefault: true },
+        { candidateId: "candidate-3", label: "Approve wireframe", workstream: "Design", owner: "Unassigned", defaultHours: 1, sourceLine: 4, sourceExcerpt: "- [x] Approve wireframe", completionState: "completed", gateHints: ["approval"], selectedByDefault: false }
+      ],
+      outcomeCandidates: [], successCriterionCandidates: [], contextCandidates: [], omittedCandidateCount: 0, ignoredLineCount: 0,
+      warnings: ["Human review required."]
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(artifactPreview), { status: 200, headers: { "content-type": "application/json" } })));
+    const file = new File(["# Launch"], "launch.md", { type: "text/markdown" });
+    Object.defineProperty(file, "text", { value: vi.fn(async () => "# Launch\n- [ ] Obtain hosting access") });
+
+    render(<ProjectWorkbench />);
+    fireEvent.change(screen.getByLabelText("Extract planning artifact"), { target: { files: [file] } });
+    expect(await screen.findByRole("heading", { name: "Review extracted work before authoring" })).toBeInTheDocument();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    expect(screen.getByText(/possible access gate/)).toBeInTheDocument();
+    expect(screen.getByText("Approve wireframe").closest("label")?.querySelector("input")).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send 2 selected tasks to structured author" }));
+    expect(await screen.findByRole("heading", { name: "Work breakdown" })).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Obtain hosting access")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Implement tokens")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Approve wireframe")).not.toBeInTheDocument();
+  });
 });
