@@ -320,10 +320,10 @@ function actionPlan(input: DebtPayoffInput, projections: DebtPayoffProjection[])
     {
       id: "debt.buffer",
       phase: "stabilize",
-      label: "Fund the confirmed emergency-buffer gap without dropping below required minimums",
+      label: "Confirm the protected liquid buffer and fund any declared gap without dropping below required minimums",
       rationale: `The declared gap is ${input.currency} ${(input.targetEmergencyBuffer - input.currentEmergencyBuffer).toFixed(2)}; the buffer route caps contributions when minimums would otherwise be missed.`,
       dependencies: ["debt.stabilize"],
-      evidenceRequired: ["separate liquid-buffer balance", "monthly transfer record"]
+      evidenceRequired: ["separate liquid-buffer balance and, when a gap exists, the monthly transfer record"]
     },
     {
       id: "debt.execute",
@@ -339,8 +339,7 @@ function actionPlan(input: DebtPayoffInput, projections: DebtPayoffProjection[])
       label: "Request written hardship, rate-reduction, fee-waiver, or refinance terms where applicable",
       rationale: "A lower contractual cost can dominate payment-order optimization, but fees, term extension, collateral, taxes, and eligibility must be compared explicitly.",
       dependencies: ["debt.verify"],
-      evidenceRequired: ["written offer terms", "fees", "new APR", "new term", "total repayment", "collateral or tax consequences"],
-      escalation: "Use a qualified nonprofit counselor, attorney, tax professional, or regulated adviser when account status or proposed terms require it."
+      evidenceRequired: ["written offer terms with fees, APR, term, total repayment, and collateral or tax consequences, or a documented decision that no applicable offer is being pursued"]
     },
     {
       id: "debt.monthly_review",
