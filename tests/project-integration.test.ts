@@ -7,6 +7,7 @@ import {
   applyProjectIntegration,
   previewProjectIntegration
 } from "../src/planning/projectIntegration.js";
+import { resolveTaskActivationGate } from "../src/execution/tasks.js";
 import { transitionMonitoringCheck } from "../src/monitoring/workflow.js";
 
 const actor = { actorId: "planner", actorType: "user" as const, source: "project integration test" };
@@ -146,6 +147,55 @@ describe("approved project integration", () => {
     expect(editedPreview.effects.changes.find((change) => change.entityType === "task")?.updatedIds).toContain(retainedId);
     const edited = applyProjectIntegration(reapplied, request, projectId, editedPreview.previewHash, actor);
     expect(edited.tasks.find((task) => task.id === retainedId)?.execution?.status).toBe("queued");
+  });
+
+  it("preserves satisfied external gates across byte-identical project reapproval", () => {
+    const world = buildSampleWorld();
+    const request = corpus();
+    const preview = previewProjectIntegration(world, request, projectId);
+    const integrated = applyProjectIntegration(world, request, projectId, preview.previewHash, actor);
+    const gatedTask = integrated.tasks.find((task) => task.activationGates?.some((gate) => gate.status === "pending"));
+    const gate = gatedTask?.activationGates?.find((candidate) => candidate.status === "pending");
+    expect(gatedTask).toBeDefined();
+    expect(gate).toBeDefined();
+    const evidence = {
+      schemaVersion: 1 as const,
+      id: "project-gate-proof",
+      createdAt: "2026-07-18T18:00:00.000Z",
+      provenance: ["accepted project gate evidence"],
+      sourceType: "file_upload" as const,
+      sourceRecordId: "project-gate-source",
+      observation: "The external owner satisfied the declared project gate.",
+      timestamp: "2026-07-18T18:00:00.000Z",
+      affectedVariables: ["project activation gate"],
+      affectedRoutes: [integrated.routes[0].id],
+      descriptiveStrength: "strong" as const,
+      direction: "positive" as const,
+      reliability: "high" as const,
+      freshness: "fresh" as const,
+      dependencyLinks: [],
+      duplicateEvidenceLinks: [],
+      reviewStatus: "no_change" as const
+    };
+    const withEvidence = { ...integrated, evidence: [...integrated.evidence, evidence] };
+    const resolved = resolveTaskActivationGate(withEvidence, gatedTask!.id, gate!.id, {
+      rationale: "Reviewed accepted evidence against every declared gate requirement.",
+      evidenceClaims: gate!.requiredEvidence.map((requirement) => ({ requirement, evidenceId: evidence.id }))
+    }, new Date("2026-07-18T18:01:00.000Z"));
+
+    const reapprovalPreview = previewProjectIntegration(resolved, request, projectId);
+    expect(reapprovalPreview.effects.policyContextChanged).toBe(false);
+    expect(reapprovalPreview.effects.changes.find((change) => change.entityType === "task")?.unchangedIds).toContain(gatedTask!.id);
+    const reapplied = applyProjectIntegration(resolved, request, projectId, reapprovalPreview.previewHash, actor);
+    expect(reapplied.tasks.find((task) => task.id === gatedTask!.id)).toMatchObject({
+      activationGates: [{
+        id: gate!.id,
+        status: "satisfied",
+        evidenceClaims: gate!.requiredEvidence.map((requirement) => ({ requirement, evidenceId: evidence.id }))
+      }],
+      execution: { status: "queued" }
+    });
+    expect(validatePlanningWorld(reapplied)).toMatchObject({ ok: true, errors: [] });
   });
 
   it("clears numeric forecasts when an approved project changes the execution policy", () => {
