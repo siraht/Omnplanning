@@ -295,6 +295,93 @@ describe("planning method engine", () => {
     expect(resolved.results[0]).toMatchObject({ status: "completed", output: { threats: [] } });
   });
 
+  it("resolves partial-order threats with deterministic promotion or demotion constraints", () => {
+    const base = {
+      initialFacts: [],
+      steps: [
+        { id: "produce", label: "Produce", preconditions: [], addEffects: ["token"], deleteEffects: [] },
+        { id: "consume", label: "Consume", preconditions: ["token"], addEffects: ["done"], deleteEffects: [] },
+        { id: "disrupt", label: "Disrupt", preconditions: [], addEffects: [], deleteEffects: ["token"] }
+      ],
+      orderings: [{ before: "produce", after: "consume" }],
+      causalLinks: [{ producer: "produce", consumer: "consume", condition: "token" }],
+      resolutionMode: "resolve" as const
+    };
+    const promoted = analyzePlanningMethods(request("partial_order", { partialOrder: base }));
+    expect(promoted.results[0]).toMatchObject({
+      status: "completed",
+      guarantee: "exact",
+      output: {
+        originalThreats: [{ threateningStepId: "disrupt", producerStepId: "produce", consumerStepId: "consume", condition: "token", supportOrigin: "causal_link" }],
+        threats: [],
+        addedOrderings: [{ before: "consume", after: "disrupt", strategy: "promotion" }],
+        resolutionSearch: { attempted: true, expandedStates: 2, stateLimitReached: false }
+      }
+    });
+    expect(promoted.results[0].semantics).toContain("not an ordering optimum");
+
+    const forcedDemotion = analyzePlanningMethods(request("partial_order", {
+      partialOrder: { ...base, orderings: [...base.orderings, { before: "disrupt", after: "consume" }] }
+    }));
+    expect(forcedDemotion.results[0]).toMatchObject({
+      status: "completed",
+      output: { addedOrderings: [{ before: "disrupt", after: "produce", strategy: "demotion" }] }
+    });
+  });
+
+  it("protects initial-fact support and distinguishes exhaustive failure from a search budget", () => {
+    const initialSupport = analyzePlanningMethods(request("partial_order", {
+      partialOrder: {
+        initialFacts: ["authorized"],
+        steps: [
+          { id: "use", label: "Use authorization", preconditions: ["authorized"], addEffects: ["done"], deleteEffects: [] },
+          { id: "revoke", label: "Revoke authorization", preconditions: [], addEffects: [], deleteEffects: ["authorized"] }
+        ],
+        orderings: [], causalLinks: [], resolutionMode: "resolve"
+      }
+    }));
+    expect(initialSupport.results[0]).toMatchObject({
+      status: "completed",
+      output: {
+        originalThreats: [{ producerStepId: null, consumerStepId: "use", threateningStepId: "revoke", supportOrigin: "initial_fact" }],
+        addedOrderings: [{ before: "use", after: "revoke", strategy: "promotion" }]
+      }
+    });
+
+    const impossibleInput = {
+      initialFacts: [],
+      steps: [
+        { id: "produce", label: "Produce", preconditions: [], addEffects: ["token"], deleteEffects: [] },
+        { id: "consume", label: "Consume", preconditions: ["token"], addEffects: [], deleteEffects: [] },
+        { id: "disrupt", label: "Disrupt", preconditions: [], addEffects: [], deleteEffects: ["token"] }
+      ],
+      orderings: [
+        { before: "produce", after: "disrupt" },
+        { before: "disrupt", after: "consume" },
+        { before: "produce", after: "consume" }
+      ],
+      causalLinks: [{ producer: "produce", consumer: "consume", condition: "token" }],
+      resolutionMode: "resolve" as const
+    };
+    const impossible = analyzePlanningMethods(request("partial_order", { partialOrder: impossibleInput }));
+    expect(impossible.results[0]).toMatchObject({ status: "infeasible", guarantee: "exact" });
+    expect(impossible.results[0].diagnostics).toContain("Every acyclic promotion/demotion branch was exhausted without resolving all declared threats.");
+
+    const bounded = analyzePlanningMethods(request("partial_order", {
+      partialOrder: {
+        ...impossibleInput,
+        orderings: [{ before: "produce", after: "consume" }],
+        maxResolutionStates: 1
+      }
+    }));
+    expect(bounded.results[0]).toMatchObject({
+      status: "budget_exhausted",
+      guarantee: "diagnostic",
+      output: { resolutionSearch: { stateLimitReached: true, expandedStates: 1 } }
+    });
+    expect(bounded.results[0].diagnostics.at(-1)).toContain("no feasibility claim");
+  });
+
   it("propagates exact simple-temporal-network bounds and rejects negative cycles", () => {
     const feasible = analyzePlanningMethods(request("temporal_network", {
       temporalNetwork: {

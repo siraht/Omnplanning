@@ -168,13 +168,27 @@ const partialOrderStepSchema = z.object({
   preconditions: factList,
   addEffects: factList,
   deleteEffects: factList
+}).superRefine((step, context) => {
+  const overlap = step.addEffects.filter((fact) => step.deleteEffects.includes(fact));
+  if (overlap.length) context.addIssue({ code: "custom", message: `partial-order step cannot add and delete the same facts: ${overlap.join(", ")}` });
 });
 
 const partialOrderSchema = z.object({
   initialFacts: factList,
   steps: z.array(partialOrderStepSchema).min(1).max(2_000),
-  orderings: z.array(z.object({ before: identifier, after: identifier })).default([]),
-  causalLinks: z.array(z.object({ producer: identifier, consumer: identifier, condition: identifier })).default([])
+  orderings: z.array(z.object({ before: identifier, after: identifier })).max(20_000).default([]),
+  causalLinks: z.array(z.object({ producer: identifier, consumer: identifier, condition: identifier })).max(20_000).default([]),
+  resolutionMode: z.enum(["diagnose", "resolve"]).optional().describe("Diagnose threats without mutation, or search for additional acyclic promotion/demotion orderings."),
+  maxResolutionStates: z.number().int().min(1).max(100_000).optional().describe("Bound on distinct partial-order search states when resolutionMode is resolve."),
+  maxAddedOrderings: z.number().int().min(1).max(1_000).optional().describe("Bound on direct ordering constraints added during threat resolution.")
+}).superRefine((input, context) => {
+  const orderingKeys = input.orderings.map((ordering) => `${ordering.before}->${ordering.after}`);
+  if (new Set(orderingKeys).size !== orderingKeys.length) context.addIssue({ code: "custom", path: ["orderings"], message: "partial-order constraints must be unique" });
+  const linkKeys = input.causalLinks.map((link) => `${link.producer}->${link.consumer}:${link.condition}`);
+  if (new Set(linkKeys).size !== linkKeys.length) context.addIssue({ code: "custom", path: ["causalLinks"], message: "partial-order causal links must be unique" });
+  if (input.resolutionMode === "resolve" && input.steps.length > 250) {
+    context.addIssue({ code: "custom", path: ["steps"], message: "automatic threat resolution supports at most 250 declared steps; use diagnose mode or partition the plan" });
+  }
 });
 
 const temporalSchema = z.object({
@@ -692,6 +706,139 @@ function transitiveClosure(ids: string[], orderings: Array<{ before: string; aft
   return reachable;
 }
 
+type PartialOrderInput = z.infer<typeof partialOrderSchema>;
+type PartialOrderOrdering = { before: string; after: string };
+type PartialOrderResolutionOrdering = PartialOrderOrdering & { strategy: "demotion" | "promotion" };
+type PartialOrderSupport = {
+  producerStepId: string | null;
+  consumerStepId: string;
+  condition: string;
+  supportOrigin: "causal_link" | "initial_fact";
+};
+type PartialOrderThreat = PartialOrderSupport & { threateningStepId: string };
+
+/** Build explicit and implicit initial-state supports for every declared precondition. */
+function partialOrderSupports(input: PartialOrderInput): PartialOrderSupport[] {
+  const explicit = input.causalLinks.map((link): PartialOrderSupport => ({
+    producerStepId: link.producer,
+    consumerStepId: link.consumer,
+    condition: link.condition,
+    supportOrigin: "causal_link"
+  }));
+  const explicitlySupported = new Set(explicit.map((support) => `${support.consumerStepId}:${support.condition}`));
+  const initial = input.steps.flatMap((step) => step.preconditions
+    .filter((condition) => input.initialFacts.includes(condition) && !explicitlySupported.has(`${step.id}:${condition}`))
+    .map((condition): PartialOrderSupport => ({
+      producerStepId: null,
+      consumerStepId: step.id,
+      condition,
+      supportOrigin: "initial_fact"
+    })));
+  return [...explicit, ...initial];
+}
+
+/** Return every delete effect still able to occur between a support and its consumer. */
+function partialOrderThreats(
+  input: PartialOrderInput,
+  closure: Map<string, Set<string>>,
+  supports: PartialOrderSupport[]
+): PartialOrderThreat[] {
+  return supports.flatMap((support) => input.steps
+    .filter((step) => step.id !== support.producerStepId && step.id !== support.consumerStepId && step.deleteEffects.includes(support.condition))
+    .filter((step) => support.producerStepId === null
+      ? !closure.get(support.consumerStepId)!.has(step.id)
+      : !closure.get(step.id)!.has(support.producerStepId) && !closure.get(support.consumerStepId)!.has(step.id))
+    .map((step): PartialOrderThreat => ({ ...support, threateningStepId: step.id })))
+    .sort((left, right) => [left.condition, left.consumerStepId, left.producerStepId ?? "", left.threateningStepId].join("\0")
+      .localeCompare([right.condition, right.consumerStepId, right.producerStepId ?? "", right.threateningStepId].join("\0")));
+}
+
+/** Add one acyclic ordering to a transitive closure without recomputing the whole graph. */
+function extendPartialOrderClosure(
+  ids: string[],
+  closure: Map<string, Set<string>>,
+  ordering: PartialOrderOrdering
+): Map<string, Set<string>> | undefined {
+  if (ordering.before === ordering.after || closure.get(ordering.after)!.has(ordering.before)) return undefined;
+  const next = new Map(ids.map((id) => [id, new Set(closure.get(id)!)]));
+  const predecessors = ids.filter((id) => id === ordering.before || next.get(id)!.has(ordering.before));
+  const successors = [ordering.after, ...next.get(ordering.after)!];
+  for (const predecessor of predecessors) for (const successor of successors) next.get(predecessor)!.add(successor);
+  return next;
+}
+
+/** Canonicalize reachability so equivalent search branches are explored only at their shallowest depth. */
+function partialOrderClosureKey(ids: string[], closure: Map<string, Set<string>>): string {
+  return ids.flatMap((from) => ids.filter((to) => closure.get(from)!.has(to)).map((to) => `${from}->${to}`)).join("|");
+}
+
+/** Search deterministically for a safe promotion/demotion set without claiming ordering optimality. */
+function resolvePartialOrderThreats(
+  input: PartialOrderInput,
+  baseClosure: Map<string, Set<string>>,
+  supports: PartialOrderSupport[]
+): {
+  status: "resolved" | "infeasible" | "budget_exhausted";
+  addedOrderings: PartialOrderResolutionOrdering[];
+  unresolvedThreats: PartialOrderThreat[];
+  expandedStates: number;
+  stateLimitReached: boolean;
+  orderingLimitReached: boolean;
+} {
+  const ids = input.steps.map((step) => step.id);
+  const maxResolutionStates = input.maxResolutionStates ?? 10_000;
+  const maxAddedOrderings = input.maxAddedOrderings ?? 250;
+  const visitedDepth = new Map<string, number>();
+  let expandedStates = 0;
+  let stateLimitReached = false;
+  let orderingLimitReached = false;
+
+  function search(
+    closure: Map<string, Set<string>>,
+    addedOrderings: PartialOrderResolutionOrdering[]
+  ): PartialOrderResolutionOrdering[] | undefined {
+    const key = partialOrderClosureKey(ids, closure);
+    const priorDepth = visitedDepth.get(key);
+    if (priorDepth !== undefined && priorDepth <= addedOrderings.length) return undefined;
+    if (expandedStates >= maxResolutionStates) {
+      stateLimitReached = true;
+      return undefined;
+    }
+    visitedDepth.set(key, addedOrderings.length);
+    expandedStates += 1;
+    const threats = partialOrderThreats(input, closure, supports);
+    if (!threats.length) return addedOrderings;
+    if (addedOrderings.length >= maxAddedOrderings) {
+      orderingLimitReached = true;
+      return undefined;
+    }
+    const threat = threats[0];
+    const candidates: PartialOrderResolutionOrdering[] = [
+      ...(threat.producerStepId === null ? [] : [{ before: threat.threateningStepId, after: threat.producerStepId, strategy: "demotion" as const }]),
+      { before: threat.consumerStepId, after: threat.threateningStepId, strategy: "promotion" as const }
+    ].sort((left, right) => `${left.before}->${left.after}`.localeCompare(`${right.before}->${right.after}`));
+    for (const candidate of candidates) {
+      const nextClosure = extendPartialOrderClosure(ids, closure, candidate);
+      if (!nextClosure) continue;
+      const resolved = search(nextClosure, [...addedOrderings, candidate]);
+      if (resolved) return resolved;
+    }
+    return undefined;
+  }
+
+  const resolved = search(baseClosure, []);
+  if (resolved) return { status: "resolved", addedOrderings: resolved, unresolvedThreats: [], expandedStates, stateLimitReached, orderingLimitReached };
+  const unresolvedThreats = partialOrderThreats(input, baseClosure, supports);
+  return {
+    status: stateLimitReached || orderingLimitReached ? "budget_exhausted" : "infeasible",
+    addedOrderings: [],
+    unresolvedThreats,
+    expandedStates,
+    stateLimitReached,
+    orderingLimitReached
+  };
+}
+
 function inspectPartialOrder(input: z.infer<typeof partialOrderSchema>): MethodResult {
   assertUnique("partial-order step", input.steps.map((step) => step.id));
   const ids = input.steps.map((step) => step.id);
@@ -711,23 +858,59 @@ function inspectPartialOrder(input: z.infer<typeof partialOrderSchema>): MethodR
   const unsupported = input.steps.flatMap((step) => step.preconditions
     .filter((condition) => !input.initialFacts.includes(condition) && !supported.has(`${step.id}:${condition}`))
     .map((condition) => ({ stepId: step.id, condition })));
-  const threats = input.causalLinks.flatMap((link) => input.steps
-    .filter((step) => step.id !== link.producer && step.id !== link.consumer && step.deleteEffects.includes(link.condition))
-    .filter((step) => !closure.get(step.id)!.has(link.producer) && !closure.get(link.consumer)!.has(step.id))
-    .map((step) => ({ threateningStepId: step.id, producerStepId: link.producer, consumerStepId: link.consumer, condition: link.condition })));
-  const feasible = !invalidLinks.length && !unsupported.length && !threats.length;
+  const supports = partialOrderSupports(input);
+  const originalThreats = partialOrderThreats(input, closure, supports);
+  const resolutionMode = input.resolutionMode ?? "diagnose";
+  const resolution = resolutionMode === "resolve" && !invalidLinks.length && !unsupported.length && originalThreats.length
+    ? resolvePartialOrderThreats(input, closure, supports)
+    : undefined;
+  const addedOrderings = resolution?.addedOrderings ?? [];
+  const unresolvedThreats = resolution?.unresolvedThreats ?? originalThreats;
+  const feasible = !invalidLinks.length && !unsupported.length && !unresolvedThreats.length;
+  const budgetExhausted = resolution?.status === "budget_exhausted";
+  const resolutionFailed = resolution?.status === "infeasible";
+  const resolvedOrderings = [...input.orderings, ...addedOrderings.map(({ before, after }) => ({ before, after }))];
   return {
     method: "partial_order",
-    status: feasible ? "completed" : "infeasible",
-    guarantee: "exact",
-    semantics: "symbolic causal-link support and unordered delete-threat detection",
-    additions: input.causalLinks.map((link) => `Protected causal link: ${link.producer} --${link.condition}--> ${link.consumer}`),
-    diagnostics: feasible ? ["All non-initial preconditions have a valid ordered causal link and no unresolved threat."] : [
+    status: feasible ? "completed" : budgetExhausted ? "budget_exhausted" : "infeasible",
+    guarantee: budgetExhausted ? "diagnostic" : "exact",
+    semantics: resolutionMode === "resolve"
+      ? "symbolic causal-link support with deterministic acyclic promotion/demotion search; the first valid resolution is not an ordering optimum"
+      : "symbolic causal-link and initial-fact support with unordered delete-threat diagnosis",
+    additions: [
+      ...input.causalLinks.map((link) => `Protected causal link: ${link.producer} --${link.condition}--> ${link.consumer}`),
+      ...addedOrderings.map((ordering) => `Resolved threat by ${ordering.strategy}: ${ordering.before} before ${ordering.after}`)
+    ],
+    diagnostics: feasible ? [
+      addedOrderings.length
+        ? `Resolved ${originalThreats.length} declared causal threat${originalThreats.length === 1 ? "" : "s"} with ${addedOrderings.length} additional acyclic ordering${addedOrderings.length === 1 ? "" : "s"}.`
+        : "All preconditions have valid support and no unresolved threat."
+    ] : [
       ...invalidLinks,
       ...unsupported.map((item) => `Unsupported precondition ${item.condition} on ${item.stepId}.`),
-      ...threats.map((item) => `Step ${item.threateningStepId} can delete ${item.condition} between ${item.producerStepId} and ${item.consumerStepId}.`)
+      ...unresolvedThreats.map((item) => item.producerStepId === null
+        ? `Step ${item.threateningStepId} can delete initially supported ${item.condition} before ${item.consumerStepId}.`
+        : `Step ${item.threateningStepId} can delete ${item.condition} between ${item.producerStepId} and ${item.consumerStepId}.`),
+      ...(budgetExhausted ? [`Threat-resolution search stopped after ${resolution!.expandedStates} distinct states${resolution!.stateLimitReached ? " at the state budget" : ""}${resolution!.orderingLimitReached ? " at the added-ordering budget" : ""}; no feasibility claim is made.`] : []),
+      ...(resolutionFailed ? ["Every acyclic promotion/demotion branch was exhausted without resolving all declared threats."] : [])
     ],
-    output: { invalidLinks, unsupportedPreconditions: unsupported, threats }
+    output: {
+      invalidLinks,
+      unsupportedPreconditions: unsupported,
+      originalThreats,
+      threats: unresolvedThreats,
+      resolutionMode,
+      resolvedOrderings,
+      addedOrderings,
+      resolutionSearch: {
+        attempted: Boolean(resolution),
+        expandedStates: resolution?.expandedStates ?? 0,
+        maxResolutionStates: input.maxResolutionStates ?? 10_000,
+        maxAddedOrderings: input.maxAddedOrderings ?? 250,
+        stateLimitReached: resolution?.stateLimitReached ?? false,
+        orderingLimitReached: resolution?.orderingLimitReached ?? false
+      }
+    }
   };
 }
 
