@@ -1649,6 +1649,30 @@ describe("API mutation integrity", () => {
       projects: [{ projectId: "server-project", selectedRouteId: "route=careful", declaredAtomicTaskCount: 10 }]
     });
 
+    const prunedRequest = structuredClone(request) as any;
+    prunedRequest.corpusId = "server-project-constraint-pruned";
+    prunedRequest.projects[0].maxRouteCombinations = 1;
+    prunedRequest.projects[0].routeSearch = { strategy: "constraint_pruned", maxExpandedNodes: 20 };
+    prunedRequest.projects[0].decisions[0].options[1].feasible = false;
+    prunedRequest.projects[0].decisions[0].options[1].blockers = ["Rush authority denied."];
+    const prunedPreview = await post("/api/projects/analyze", "project-corpus-pruned-preview", { request: prunedRequest });
+    expect(prunedPreview.status).toBe(200);
+    expect(await prunedPreview.json()).toMatchObject({
+      committed: false,
+      corpusId: "server-project-constraint-pruned",
+      projects: [{
+        status: "completed",
+        selectedRouteId: "route=careful",
+        routeSearch: {
+          strategy: "constraint_pruned",
+          guarantee: "global_over_declared_routes",
+          evaluatedRouteCount: 1,
+          prunedRouteCount: 1,
+          coverageFraction: 1
+        }
+      }]
+    });
+
     const compact = await post("/api/projects/analyze", "project-corpus-compact", { request, detail: "compact" });
     expect(compact.status).toBe(200);
     expect(await compact.json()).toMatchObject({
