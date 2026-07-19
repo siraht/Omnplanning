@@ -43,7 +43,7 @@ describe("ordered migration fixtures", () => {
           expect(upgraded.db.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual(migrations.map(({ version }) => ({ version })));
           expect(upgraded.db.prepare("PRAGMA table_info(ledger_entries)").all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "event_version" })]));
           expect(upgraded.db.prepare("PRAGMA table_info(idempotency_records)").all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "case_id" })]));
-          for (const table of ["interview_sessions", "evidence_proposals", "notification_outbox", "assistant_proposals"]) {
+          for (const table of ["interview_sessions", "evidence_proposals", "notification_outbox", "assistant_proposals", "planning_portfolios", "portfolio_case_members", "portfolio_versions", "portfolio_ledger_entries"]) {
             expect(upgraded.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)).toEqual({ name: table });
           }
           if (startingVersion >= 1) expect(upgraded.getWorld(world.case.id)).toEqual(world);
