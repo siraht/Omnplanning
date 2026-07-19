@@ -312,6 +312,9 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .task-card__contract b { font-size: .58rem; text-transform: uppercase; letter-spacing: .07em; }
 .task-card__contract span, .task-card__contract li { color: var(--ink-soft); font-size: .65rem; line-height: 1.4; }
 .task-card__contract ul { margin: 0; padding-left: 1rem; }
+.task-card__prerequisites { display: grid; gap: .35rem; margin-top: .75rem; padding: .65rem .75rem; border: 1px solid var(--rule-dark); background: var(--paper-deep); }
+.task-card__prerequisites b { font-size: .58rem; text-transform: uppercase; letter-spacing: .07em; }
+.task-card__prerequisites ul { margin: 0; padding-left: 1rem; color: var(--ink-soft); font-size: .64rem; line-height: 1.4; }
 .task-evidence-coverage { display: grid; gap: .75rem; margin-top: .75rem; }
 .task-lane h3 { font-family: var(--display); font-weight: 500; font-size: 1.35rem; margin-bottom: .5rem; }
 .task-lane p { color: var(--ink-soft); font-size: .75rem; text-transform: capitalize; }

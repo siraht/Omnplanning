@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LivingWorkspace } from "./LivingWorkspace";
 import type { PlanningWorld } from "./types";
@@ -107,5 +107,21 @@ describe("living workspace navigation", () => {
         { requirement: "Client acceptance", evidenceId: "acceptance" }
       ]
     });
+  });
+
+  it("shows unfinished graph prerequisites and disables premature starts", () => {
+    const world = worldFixture();
+    world.tasks = [
+      { id: "research", label: "Research the constraint", status: "known", execution: { status: "in_progress", updatedAt: "2026-07-18T00:00:00.000Z", rationale: "Researching.", completionEvidenceIds: [] } },
+      { id: "build", label: "Build the solution", status: "known", execution: { status: "queued", updatedAt: "2026-07-18T00:00:00.000Z", rationale: "Waiting.", completionEvidenceIds: [] } }
+    ];
+    world.graph = {
+      nodes: world.tasks.map((task) => ({ id: task.id, type: "task", label: task.label, execution: task.execution })),
+      edges: [{ fromNodeId: "research", toNodeId: "build", type: "enables" }]
+    };
+    render(<LivingWorkspace world={world} refresh={vi.fn(async () => undefined)} />);
+    const buildCard = screen.getByText("Build the solution").closest("article")!;
+    expect(within(buildCard).getByRole("note")).toHaveTextContent("Research the constraint · in progress");
+    expect(within(buildCard).getByRole("button", { name: "Start task" })).toBeDisabled();
   });
 });

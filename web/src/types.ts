@@ -319,6 +319,10 @@ export type PlanningWorld = {
     knownFacts: string[];
     unknowns: string[];
   };
+  graph?: {
+    nodes: Array<{ id: string; type: string; label: string; execution?: { status: string } }>;
+    edges: Array<{ fromNodeId: string; toNodeId: string; type: string }>;
+  };
   routes: Route[];
   tasks: Array<{
     id: string;
