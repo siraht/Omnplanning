@@ -15,8 +15,24 @@ afterEach(() => {
 describe("planning method foundry", () => {
   it("requires explicit confirmation and explains each method without mutating the case", async () => {
     const calls: Array<Record<string, unknown>> = [];
-    vi.stubGlobal("fetch", vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+    const handoff = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       calls.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      if (String(input).includes("/methods/tasks/preview")) return new Response(JSON.stringify({
+        committed: false,
+        requestId: "illustrative-method-lab:case-methods",
+        requestHash: "1234567890abcdef",
+        selectedMethod: "goal_regression",
+        sourceGuarantee: "exact",
+        proposalHash: "abcdef1234567890",
+        semantics: "method-derived task proposal; no candidate is approved project or case state",
+        taskCandidates: [
+          { candidateId: "method-goal-investigate-1", sourceMethod: "goal_regression", sourceId: "investigate", occurrence: 1, label: "Investigate", dependencyCandidateIds: [], declaredCost: 1, selectedByDefault: true, missingProjectFields: ["owner", "completion_evidence"] },
+          { candidateId: "method-goal-execute-1", sourceMethod: "goal_regression", sourceId: "execute", occurrence: 1, label: "Execute", dependencyCandidateIds: ["method-goal-investigate-1"], declaredCost: 2, selectedByDefault: true, missingProjectFields: ["owner", "completion_evidence"] }
+        ],
+        warnings: ["Method costs retain their declared units."],
+        handoffBoundary: "Complete every missing project field before analysis or approval."
+      }), { status: 200, headers: { "content-type": "application/json" } });
       return new Response(JSON.stringify({
         committed: false,
         result: {
@@ -39,7 +55,7 @@ describe("planning method foundry", () => {
       }), { status: 200, headers: { "content-type": "application/json" } });
     }));
 
-    render(<MethodWorkspace world={world} />);
+    render(<MethodWorkspace world={world} onSendToProject={handoff} />);
     const run = screen.getByRole("button", { name: "Analyze without committing" });
     expect(run).toBeDisabled();
     expect((screen.getByLabelText("Planning method request") as HTMLTextAreaElement).value).toContain(
@@ -62,5 +78,18 @@ describe("planning method foundry", () => {
       "temporal_network",
       "state_reachability"
     ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview task handoff" }));
+    expect(await screen.findByText("Investigate")).toBeInTheDocument();
+    expect(screen.getByText(/execute · 1 declared prerequisite · cost 2/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send 2 selected tasks to Project build" }));
+    expect(handoff).toHaveBeenCalledWith(expect.objectContaining({
+      proposalHash: "abcdef1234567890",
+      tasks: [
+        expect.objectContaining({ candidateId: "method-goal-investigate-1", label: "Investigate", dependencyCandidateIds: [] }),
+        expect.objectContaining({ candidateId: "method-goal-execute-1", label: "Execute", dependencyCandidateIds: ["method-goal-investigate-1"] })
+      ]
+    }));
+    expect(calls).toHaveLength(2);
   });
 });

@@ -738,6 +738,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .artifact-proposal > header, .artifact-proposal__commit, .project-revision > header, .project-revision > footer { align-items: stretch; flex-direction: column; }
   .project-revision__impacts { grid-template-columns: 1fr; }
   .project-revision__impacts > article { border-right: 0; }
+  .method-handoff__controls { grid-template-columns: 1fr; }
+  .method-handoff__proposal footer { align-items: stretch; flex-direction: column; }
   .guided-project > header, .guided-project__section-heading { align-items: flex-start; flex-direction: column; }
   .guided-project__steps { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .guided-project__steps button:nth-child(2) { border-right: 0; }
@@ -1133,6 +1135,24 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .method-card details { border-top: 1px solid var(--rule); padding-top: .8rem; }
 .method-card summary { cursor: pointer; font-size: .67rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 .method-card pre { max-height: 480px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--ink); color: var(--paper-light); padding: 1rem; font-size: .67rem; line-height: 1.5; }
+.method-handoff { border: 1px solid var(--ink); background: var(--paper-light); box-shadow: 6px 6px 0 var(--signal); }
+.method-handoff > header { padding: 1.1rem; border-bottom: 1px solid var(--ink); background: var(--signal-pale); }
+.method-handoff > header h3 { margin: .35rem 0; font: 500 1.7rem/1.1 var(--display); letter-spacing: -.03em; }
+.method-handoff > header p:last-child { margin-bottom: 0; color: var(--ink-soft); font-size: .72rem; line-height: 1.5; }
+.method-handoff__controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 1rem; align-items: end; padding: 1rem; border-bottom: 1px solid var(--rule); }
+.method-handoff__controls label { margin: 0; }
+.method-handoff__receipt { display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--rule); }
+.method-handoff__receipt span { padding: .3rem .4rem; border: 1px solid var(--rule-dark); color: var(--ink-soft); font-size: .57rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
+.method-handoff__proposal > ol { margin: 0; padding: 0; list-style: none; }
+.method-handoff__proposal > ol li { padding: .75rem 1rem; border-bottom: 1px solid var(--rule); }
+.method-handoff__proposal > ol label { display: flex; gap: .65rem; align-items: flex-start; margin: 0; text-transform: none; letter-spacing: 0; }
+.method-handoff__proposal > ol label span { display: grid; gap: .25rem; }
+.method-handoff__proposal > ol b { font-size: .75rem; }
+.method-handoff__proposal > ol small { color: var(--ink-soft); font-size: .59rem; line-height: 1.4; }
+.method-handoff__proposal > ul { margin: 0; padding: .9rem 2.2rem; color: var(--ink-soft); font-size: .63rem; line-height: 1.5; }
+.method-handoff__dependency-warning { margin: 0; padding: .75rem 1rem; border-bottom: 1px solid var(--warning); background: var(--signal-pale); color: var(--warning); font-size: .66rem; line-height: 1.45; }
+.method-handoff__proposal footer { display: flex; justify-content: space-between; gap: 1.5rem; align-items: center; padding: 1rem; border-top: 1px solid var(--ink); background: var(--paper-deep); }
+.method-handoff__proposal footer p { max-width: 700px; margin: 0; color: var(--ink-soft); font-size: .65rem; line-height: 1.45; }
 .debt-workspace > header { max-width: 980px; border-bottom: 1px solid var(--ink); padding-bottom: 1.5rem; }
 .debt-workspace > header h2 { font: 500 clamp(2rem, 4vw, 3.6rem)/1.02 var(--display); letter-spacing: -.045em; margin: .5rem 0; }
 .debt-workspace > header p:last-child { color: var(--ink-soft); line-height: 1.55; }

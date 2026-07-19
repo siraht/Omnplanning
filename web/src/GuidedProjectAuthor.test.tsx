@@ -8,6 +8,24 @@ import { AuthoredProjectCorpus, GuidedProjectAuthor } from "./GuidedProjectAutho
 afterEach(cleanup);
 
 describe("guided project authoring", () => {
+  it("preserves method proposal identifiers and ordering while leaving proof fields incomplete", async () => {
+    render(<GuidedProjectAuthor onAnalyze={async () => undefined} artifactTaskIntake={{
+      proposalHash: "method-proposal-hash",
+      sourceLabel: "Planning method request · goal regression",
+      tasks: [
+        { candidateId: "method-investigate-1", label: "Investigate", workstream: "Method · goal regression", owner: "Unassigned", defaultHours: 1, dependencyCandidateIds: [] },
+        { candidateId: "method-execute-1", label: "Execute", workstream: "Method · goal regression", owner: "Unassigned", defaultHours: 1, dependencyCandidateIds: ["method-investigate-1"] }
+      ]
+    }} />);
+
+    expect(await screen.findByRole("heading", { name: "Author the decision and execution tree" })).toBeInTheDocument();
+    expect(screen.getAllByLabelText("Task ID")[0]).toHaveValue("method-investigate-1");
+    expect(screen.getAllByLabelText("Task ID")[1]).toHaveValue("method-execute-1");
+    expect(screen.getAllByLabelText("Dependency task IDs")[1]).toHaveValue("method-investigate-1");
+    expect(screen.getAllByLabelText("One deliverable")[0]).toHaveValue("");
+    expect(screen.getByText(/readiness checks remain/)).toBeInTheDocument();
+  });
+
   it("turns tabular task intake into editable atomic work without losing task-specific evidence", () => {
     render(<GuidedProjectAuthor onAnalyze={async () => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Start structured authoring" }));

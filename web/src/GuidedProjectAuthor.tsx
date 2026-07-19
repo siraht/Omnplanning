@@ -74,7 +74,14 @@ export type AuthoredProjectCorpus = {
 export type ArtifactTaskIntake = {
   proposalHash: string;
   sourceLabel: string;
-  tasks: Array<{ label: string; workstream: string; owner: string; defaultHours: number }>;
+  tasks: Array<{
+    candidateId?: string;
+    label: string;
+    workstream: string;
+    owner: string;
+    defaultHours: number;
+    dependencyCandidateIds?: string[];
+  }>;
 };
 
 type ProjectDraft = {
@@ -669,15 +676,19 @@ export function GuidedProjectAuthor({ world, onAnalyze, artifactTaskIntake }: { 
 
   useEffect(() => {
     if (!artifactTaskIntake) return;
+    const taskIds = artifactTaskIntake.tasks.map((candidate, index) => candidate.candidateId ?? `task-${String(index + 1).padStart(2, "0")}`);
+    const selectedIds = new Set(taskIds);
     setDraft((current) => ({
       ...current,
       sourceArtifacts: [...list(current.sourceArtifacts), `${artifactTaskIntake.sourceLabel} · proposal ${artifactTaskIntake.proposalHash}`].join("\n"),
       tasks: artifactTaskIntake.tasks.map((candidate, index) => ({
         ...emptyTask(index),
+        id: taskIds[index],
         label: candidate.label,
         workstream: candidate.workstream || "Unsectioned work",
         owner: candidate.owner,
         estimatedHours: candidate.defaultHours,
+        dependencies: (candidate.dependencyCandidateIds ?? []).filter((id) => selectedIds.has(id)).join(", "),
         resourceRequirements: current.scheduleEnabled ? { [current.resources[0]?.id ?? "operator"]: 1 } : {}
       }))
     }));

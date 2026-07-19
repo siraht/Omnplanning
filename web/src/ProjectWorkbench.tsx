@@ -432,7 +432,7 @@ function RecurringProgram({ route, tasks }: { route: Route; tasks: Map<string, W
 }
 
 /** Analyze complete project corpora and optionally compile one exact approved route into the active case. */
-export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWorld; onCaseUpdated?: () => Promise<void> }) {
+export function ProjectWorkbench({ world, onCaseUpdated, taskIntake }: { world?: PlanningWorld; onCaseUpdated?: () => Promise<void>; taskIntake?: ArtifactTaskIntake }) {
   const Root = world ? "section" : "main";
   const [requestText, setRequestText] = useState("");
   const [loaded, setLoaded] = useState<ProjectCorpusInput>();
@@ -712,7 +712,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
         </div>
       </header>
 
-      <GuidedProjectAuthor world={world} onAnalyze={analyzeAuthored} artifactTaskIntake={artifactTaskIntake} />
+      <GuidedProjectAuthor world={world} onAnalyze={analyzeAuthored} artifactTaskIntake={artifactTaskIntake ?? taskIntake} />
 
       <section className="project-lab__intake" aria-labelledby="project-input-title">
         <div className="project-lab__brief">
