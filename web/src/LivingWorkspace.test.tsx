@@ -40,4 +40,28 @@ describe("living workspace navigation", () => {
     expect(screen.getByRole("heading", { name: "1 question awaiting you" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Reinterview/ })).toHaveFocus();
   });
+
+  it("maps the latest approved project critical path onto live one-time and recurring tasks", () => {
+    const world = worldFixture();
+    world.tasks = [
+      { id: "project:site:task:discover", label: "Discover requirements", status: "known" },
+      { id: "project:site:task:publish@y1o1", label: "Publish review · year 1, occurrence 1", status: "known" },
+      { id: "project:site:task:side", label: "Parallel side work", status: "known" }
+    ];
+    world.computationRuns = [
+      {
+        id: "project:site:run:old", methodUsed: "bounded_exhaustive_project_route_analysis",
+        outputs: { project: { projectId: "site", title: "Old site plan" }, analysis: { selectedRouteId: "old", selectedRoute: { criticalPathTaskIds: ["side"], criticalPathHours: 2 } } }
+      },
+      {
+        id: "project:site:run:new", methodUsed: "bounded_exhaustive_project_route_analysis",
+        outputs: { project: { projectId: "site", title: "Website launch" }, analysis: { selectedRouteId: "route-a", selectedRoute: { criticalPathTaskIds: ["discover", "publish"], criticalPathHours: 34 } } }
+      }
+    ];
+    render(<LivingWorkspace world={world} refresh={vi.fn(async () => undefined)} />);
+    expect(screen.getByLabelText("Critical source step 1 of 2")).toHaveTextContent("Website launch · 34 declared hours");
+    expect(screen.getByLabelText("Critical source step 2 of 2")).toHaveTextContent("recurring occurrence");
+    expect(screen.queryByText("Old site plan")).not.toBeInTheDocument();
+    expect(screen.getByText("Parallel side work").closest("article")).not.toHaveClass("task-card--critical");
+  });
 });

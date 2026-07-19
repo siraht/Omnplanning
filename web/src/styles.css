@@ -304,6 +304,10 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .task-card__number em { font-style: normal; border: 1px solid var(--rule); padding: .3rem .45rem; text-transform: uppercase; letter-spacing: .08em; font-size: .57rem; }
 .task-card--completed { border-color: var(--moss) !important; background: var(--moss-light) !important; }
 .task-card--cancelled { opacity: .62; }
+.task-card--critical { box-shadow: inset 4px 0 0 var(--signal); }
+.task-card__critical { display: grid; gap: .3rem; margin-top: .75rem; padding: .65rem .75rem; border: 1px solid var(--signal); background: var(--signal-pale); }
+.task-card__critical b { color: var(--signal-dark); font-size: .59rem; text-transform: uppercase; letter-spacing: .07em; }
+.task-card__critical span { color: var(--ink-soft); font-size: .65rem; line-height: 1.4; }
 .task-lane h3 { font-family: var(--display); font-weight: 500; font-size: 1.35rem; margin-bottom: .5rem; }
 .task-lane p { color: var(--ink-soft); font-size: .75rem; text-transform: capitalize; }
 .task-actions { border-top: 1px solid var(--rule); margin-top: auto; padding-top: .3rem; }
