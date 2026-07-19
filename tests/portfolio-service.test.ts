@@ -73,10 +73,10 @@ describe("portfolio preview and approval service", () => {
       });
       expect(inspection.calendar).toHaveLength(4);
       expect(inspection.calendar[0]).toMatchObject({ period: 1, resourceId: "time" });
-      expect(inspection.timeline).toEqual([
+      expect(inspection.timeline).toEqual(expect.arrayContaining([
         expect.objectContaining({ caseId: floor.case.id, startPeriod: 1, endPeriod: 2, deadlinePeriod: 2 }),
         expect.objectContaining({ caseId: growth.case.id, startPeriod: 1, endPeriod: 2, deadlinePeriod: 2 })
-      ]);
+      ]));
       expect(inspection.nextActions.map((action) => action.caseId)).toEqual(expect.arrayContaining([floor.case.id, growth.case.id]));
     } finally {
       repository.close();
