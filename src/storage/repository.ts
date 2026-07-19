@@ -859,6 +859,10 @@ export class PlanningRepository {
     return ids.map((row) => this.getPortfolio(row.id)!);
   }
 
+  currentPortfolioMemberSnapshots(input: unknown): PortfolioMemberSnapshot[] {
+    return this.snapshotPortfolioMembers(planningPortfolioRequestSchema.parse(input));
+  }
+
   approvePortfolio(
     input: unknown,
     analysis: PlanningPortfolioAnalysis,
@@ -950,6 +954,21 @@ export class PlanningRepository {
         payload, payloadHash: String(row.payload_hash), createdAt: String(row.created_at)
       };
     });
+  }
+
+  deletePortfolio(portfolioId: string): { portfolioId: string; deletedVersions: number; deletedLedgerEntries: number; deletedMembers: number; deletedPortfolios: number } {
+    if (!this.db.prepare("SELECT 1 FROM planning_portfolios WHERE id = ?").get(portfolioId)) throw new Error(`portfolio not found: ${portfolioId}`);
+    const counts = {
+      portfolioId,
+      deletedVersions: Number((this.db.prepare("SELECT COUNT(*) AS count FROM portfolio_versions WHERE portfolio_id = ?").get(portfolioId) as { count: number }).count),
+      deletedLedgerEntries: Number((this.db.prepare("SELECT COUNT(*) AS count FROM portfolio_ledger_entries WHERE portfolio_id = ?").get(portfolioId) as { count: number }).count),
+      deletedMembers: Number((this.db.prepare("SELECT COUNT(*) AS count FROM portfolio_case_members WHERE portfolio_id = ?").get(portfolioId) as { count: number }).count),
+      deletedPortfolios: 0
+    };
+    this.db.transaction(() => {
+      counts.deletedPortfolios = this.db.prepare("DELETE FROM planning_portfolios WHERE id = ?").run(portfolioId).changes;
+    })();
+    return counts;
   }
 
   deleteCase(caseId: string, now = new Date()): CaseDeletionReceipt {

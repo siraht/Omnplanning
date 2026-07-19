@@ -60,6 +60,8 @@ describe("portfolio persistence", () => {
       expect(repository.listPortfolioLedger(request.portfolioId)).toEqual([
         expect.objectContaining({ eventType: "portfolio_draft_saved", payload: expect.objectContaining({ requestHash: hashJson(request) }) })
       ]);
+      expect(repository.deletePortfolio(request.portfolioId)).toMatchObject({ deletedMembers: 2, deletedLedgerEntries: 1, deletedPortfolios: 1 });
+      expect(repository.deleteCase(first.case.id).deleted.cases).toBe(1);
     } finally {
       repository.close();
     }
