@@ -67,7 +67,7 @@ describe("guided project authoring", () => {
     fireEvent.change(screen.getByLabelText("Stop when"), { target: { value: "Two reviews show no useful effect" } });
     fireEvent.change(screen.getAllByLabelText(/^Alternative prerequisite groups/)[9], { target: { value: "task-01, task-02" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "4 · Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "5 · Review" }));
     fireEvent.change(screen.getByLabelText("cost weight"), { target: { value: "20" } });
     expect(screen.getByRole("heading", { name: "Ready to enumerate routes" })).toBeInTheDocument();
     const analyze = screen.getByRole("button", { name: /Build and analyze project/ });
@@ -109,5 +109,115 @@ describe("guided project authoring", () => {
       }
     });
     expect((corpus.projects[0].tasks as Array<Record<string, any>>)[9]).toMatchObject({ dependencyGroups: [["task-01", "task-02"]] });
+  });
+
+  it("authors a schema-valid long-horizon direction with explicit practices, supports, and review policy", async () => {
+    const onAnalyze = vi.fn(async (_corpus: AuthoredProjectCorpus) => undefined);
+    render(<GuidedProjectAuthor onAnalyze={onAnalyze} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start structured authoring" }));
+    fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Build a durable life direction" } });
+    fireEvent.change(screen.getByLabelText("Observable outcome"), { target: { value: "Evidence shows a useful and livable direction over ten years." } });
+    fireEvent.change(screen.getByLabelText("Current state"), { target: { value: "The direction and its supporting practices have not been jointly specified." } });
+    fireEvent.change(screen.getByLabelText(/^Success criteria/), { target: { value: "Protected floors remain intact\nQuarterly evidence supports continuation" } });
+    fireEvent.click(screen.getByLabelText("Model this as a one-to-twenty-year life direction"));
+
+    fireEvent.click(screen.getByRole("button", { name: "2 · Routes" }));
+    fireEvent.change(screen.getByLabelText("Decision question"), { target: { value: "Which operating posture should guide the first season?" } });
+    const optionLabels = screen.getAllByLabelText("Option label");
+    fireEvent.change(optionLabels[0], { target: { value: "Small reversible practices" } });
+    fireEvent.change(optionLabels[1], { target: { value: "Concentrated change program" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "3 · Work" }));
+    fireEvent.click(screen.getByLabelText("Schedule every route against shared capacity"));
+    fireEvent.change(screen.getByLabelText("Planning periods"), { target: { value: "520" } });
+    const labels = screen.getAllByLabelText("Task label");
+    const workstreams = screen.getAllByLabelText("Workstream");
+    const owners = screen.getAllByLabelText("Owner");
+    const deliverables = screen.getAllByLabelText("One deliverable");
+    const evidence = screen.getAllByLabelText(/^Completion evidence/);
+    for (let index = 0; index < 10; index += 1) {
+      fireEvent.change(labels[index], { target: { value: `Advance life architecture unit ${index + 1}` } });
+      fireEvent.change(workstreams[index], { target: { value: index < 3 ? "Practice" : "Conditions" } });
+      fireEvent.change(owners[index], { target: { value: "Direction owner" } });
+      fireEvent.change(deliverables[index], { target: { value: `Reviewed life artifact ${index + 1}` } });
+      fireEvent.change(evidence[index], { target: { value: `Accepted evidence record ${index + 1}` } });
+    }
+    const patterns = screen.getAllByLabelText("Execution pattern");
+    for (let index = 0; index < 3; index += 1) fireEvent.change(patterns[index], { target: { value: "recurring" } });
+    const frequencies = screen.getAllByLabelText("Occurrences per year");
+    const ends = screen.getAllByLabelText("Ends in year");
+    const states = screen.getAllByLabelText("Lifecycle state");
+    const rationales = screen.getAllByLabelText("Lifecycle rationale");
+    const reviewEvidence = screen.getAllByLabelText("Evidence reviewed for continuation");
+    const continuation = screen.getAllByLabelText("Continue when");
+    const pauses = screen.getAllByLabelText("Pause when");
+    const stops = screen.getAllByLabelText("Stop when");
+    [12, 4, 1].forEach((frequency, index) => {
+      fireEvent.change(frequencies[index], { target: { value: String(frequency) } });
+      fireEvent.change(ends[index], { target: { value: "10" } });
+      fireEvent.change(states[index], { target: { value: "active" } });
+      fireEvent.change(rationales[index], { target: { value: "Explicitly continued by the direction owner." } });
+      fireEvent.change(reviewEvidence[index], { target: { value: "Current condition evidence" } });
+      fireEvent.change(continuation[index], { target: { value: "Evidence remains useful" } });
+      fireEvent.change(pauses[index], { target: { value: "A protected floor needs capacity" } });
+      fireEvent.change(stops[index], { target: { value: "Repeated reviews show harm" } });
+    });
+    const desiredLinks = screen.getAllByLabelText("Desired-condition IDs");
+    const traitLinks = screen.getAllByLabelText("Chosen-practice IDs");
+    const supportLinks = screen.getAllByLabelText("Supporting-condition IDs");
+    fireEvent.change(desiredLinks[0], { target: { value: "condition-a" } });
+    fireEvent.change(desiredLinks[1], { target: { value: "condition-b" } });
+    fireEvent.change(desiredLinks[2], { target: { value: "condition-c" } });
+    fireEvent.change(traitLinks[0], { target: { value: "practice-a" } });
+    fireEvent.change(traitLinks[1], { target: { value: "practice-b" } });
+    fireEvent.change(traitLinks[2], { target: { value: "practice-c" } });
+    fireEvent.change(supportLinks[0], { target: { value: "support-a, support-d" } });
+    fireEvent.change(supportLinks[1], { target: { value: "support-b" } });
+    fireEvent.change(supportLinks[2], { target: { value: "support-c, support-e" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "4 · Life architecture" }));
+    fireEvent.change(screen.getByLabelText(/^Chosen values/), { target: { value: "care\nagency\ntruth" } });
+    fireEvent.change(screen.getByLabelText(/^Anti-goals/), { target: { value: "Externalize unwanted obligations" } });
+    fireEvent.change(screen.getByLabelText(/^Desired conditions/), { target: { value: [
+      "condition-a | Stable wellbeing | health | 3 | Baseline recorded | Four healthy quarterly reviews",
+      "condition-b | Trusted relationships | relationships | 5 | Relationship inventory | Mutual support evidence",
+      "condition-c | Meaningful contribution | work | 8 | Contribution log | Beneficiary evidence"
+    ].join("\n") } });
+    fireEvent.change(screen.getByLabelText(/^Protected floors/), { target: { value: "protect-health | Health floor | Recovery capacity declines | task-04\nprotect-integrity | Integrity floor | Commitments diverge from actions | task-05" } });
+    fireEvent.change(screen.getByLabelText(/^Explicitly chosen practices/), { target: { value: [
+      "practice-a | Consistent | Repetition compounds | task-01 | Chosen in annual review | Practice completed, Miss repaired | Repeated avoidance",
+      "practice-b | Discerning | Tradeoffs need judgment | task-02 | Chosen in annual review | Tradeoff reviewed, Low-value work declined | Default yes",
+      "practice-c | Adaptive | Conditions change | task-03 | Chosen in annual review | Plan revised, Invalid assumption retired | Stale plan defended"
+    ].join("\n") } });
+    fireEvent.change(screen.getByLabelText(/^Supporting conditions/), { target: { value: [
+      "support-a | Reflection time | environmental | established | | task-01 | Calendar block retained",
+      "support-b | Honest feedback | relational | established | | task-02 | Feedback received",
+      "support-c | Review system | system | established | | task-03 | Review completed",
+      "support-d | Usable environment | environmental | established | | task-01 | Environment supports practice",
+      "support-e | Decision skill | skill | established | | task-03 | Tradeoffs recorded"
+    ].join("\n") } });
+    fireEvent.change(screen.getByLabelText(/^Persistent tensions/), { target: { value: "tension-a | Growth and rest | growth | recovery | Recovery floors dominate optional growth | task-02\ntension-b | Self and others | agency | care | Consent and minimum self-care govern | task-03" } });
+    fireEvent.change(screen.getByLabelText("Monthly review task IDs"), { target: { value: "task-01" } });
+    fireEvent.change(screen.getByLabelText("Quarterly review task IDs"), { target: { value: "task-02" } });
+    fireEvent.change(screen.getByLabelText("Annual review task IDs"), { target: { value: "task-03" } });
+    fireEvent.change(screen.getByLabelText(/^Replan triggers/), { target: { value: "A protected floor fails\nA major role changes\nA route assumption is disproven" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "5 · Review" }));
+    expect(screen.getByRole("heading", { name: "Ready to enumerate routes" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Build and analyze project/ }));
+    await waitFor(() => expect(onAnalyze).toHaveBeenCalledOnce());
+    const authored = onAnalyze.mock.calls[0][0];
+    expect(projectCorpusRequestSchema.safeParse(authored)).toMatchObject({ success: true });
+    expect(authored.projects[0]).toMatchObject({
+      lifeGoalProfile: {
+        horizonYears: 10,
+        values: ["care", "agency", "truth"],
+        antiGoals: ["Externalize unwanted obligations"],
+        reviewSystem: { monthlyTaskIds: ["task-01"], quarterlyTaskIds: ["task-02"], annualTaskIds: ["task-03"] }
+      }
+    });
+    expect((authored.projects[0].lifeGoalProfile as Record<string, any>).identityTraits).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "practice-a", choiceEvidence: "Chosen in annual review" })
+    ]));
   });
 });

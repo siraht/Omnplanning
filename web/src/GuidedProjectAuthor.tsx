@@ -50,6 +50,10 @@ type TaskDraft = {
   activeDecisionId: string;
   activeOptionId: string;
   accessRequirementIds: string[];
+  lifeConditionIds: string;
+  identityTraitIds: string;
+  supportingConditionIds: string;
+  affectedPersonIds: string;
   approvalRequired: boolean;
   approvalApprover: string;
   approvalCriterion: string;
@@ -77,6 +81,21 @@ type ProjectDraft = {
   nonGoals: string;
   assumptions: string;
   sourceArtifacts: string;
+  lifeGoalEnabled: boolean;
+  horizonYears: number;
+  values: string;
+  antiGoals: string;
+  desiredConditions: string;
+  protectedConditions: string;
+  identityTraits: string;
+  supportingConditions: string;
+  affectedPeople: string;
+  lifeSeasons: string;
+  persistentTensions: string;
+  monthlyReviewTaskIds: string;
+  quarterlyReviewTaskIds: string;
+  annualReviewTaskIds: string;
+  replanTriggers: string;
   scenarios: ScenarioDraft[];
   decisions: DecisionDraft[];
   access: AccessDraft[];
@@ -125,6 +144,81 @@ function missedCycles(value: string): { values: Array<{ year: number; occurrence
     return { year: Number(year), occurrence: Number(occurrence), disposition: disposition as "completed" | "missed" | "excused", evidence: list(evidence) };
   });
   return { values, issues };
+}
+
+function structuredRows(value: string, fieldCount: number, label: string): { rows: string[][]; issues: string[] } {
+  const rows = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => line.split("|").map((item) => item.trim()));
+  const issues = rows.flatMap((row, index) => row.length === fieldCount ? [] : [`${label} row ${index + 1} needs exactly ${fieldCount} pipe-separated fields.`]);
+  return { rows, issues };
+}
+
+function keyValueRecord(value: string, label: string): { value: Record<string, number>; issues: string[] } {
+  const output: Record<string, number> = {};
+  const issues: string[] = [];
+  for (const item of list(value)) {
+    const [key = "", raw = "", ...extra] = item.split("=").map((part) => part.trim());
+    if (extra.length || !identifier(key) || !Number.isFinite(Number(raw)) || Number(raw) < 0) issues.push(`${label} entry “${item}” must use id=non-negative-number.`);
+    else output[key] = Number(raw);
+  }
+  return { value: output, issues };
+}
+
+type ParsedLifeProfile = {
+  horizonYears: number;
+  values: string[];
+  antiGoals: string[];
+  desiredConditions: Array<{ id: string; label: string; domain: string; targetYear: number; currentEvidence: string[]; desiredEvidence: string[] }>;
+  protectedConditions: Array<{ id: string; label: string; failureSignal: string; responseTaskIds: string[] }>;
+  identityTraits: Array<{ id: string; label: string; rationale: string; practiceTaskIds: string[]; choiceEvidence: string; behavioralEvidence: string[]; contradictionSignals: string[] }>;
+  supportingConditions: Array<{ id: string; label: string; kind: string; status: string; acquisitionTaskIds: string[]; maintenanceTaskIds: string[]; indicators: string[] }>;
+  affectedPeople: Array<{ id: string; nameOrRole: string; consentStatus: string; affectedAreas: string[]; obligationTaskIds: string[]; consentEvidence: string[]; reviewTrigger: string }>;
+  lifeSeasons: Array<{ id: string; label: string; startsInYear: number; endsInYear: number; conditions: string[]; resourceCapacityMultipliers: Record<string, number>; cadenceOverrides: Array<{ taskId: string; occurrencesPerYear: number }>; transitionTriggers: string[] }>;
+  persistentTensions: Array<{ id: string; label: string; between: [string, string]; resolutionRule: string; reviewTaskId: string }>;
+  reviewSystem: { monthlyTaskIds: string[]; quarterlyTaskIds: string[]; annualTaskIds: string[]; replanTriggers: string[] };
+};
+
+function parseLifeProfile(draft: ProjectDraft): { value: ParsedLifeProfile; issues: string[] } {
+  const desired = structuredRows(draft.desiredConditions, 6, "Desired condition");
+  const protectedRows = structuredRows(draft.protectedConditions, 4, "Protected condition");
+  const traits = structuredRows(draft.identityTraits, 7, "Chosen practice");
+  const supports = structuredRows(draft.supportingConditions, 7, "Supporting condition");
+  const people = structuredRows(draft.affectedPeople, 7, "Affected person");
+  const seasons = structuredRows(draft.lifeSeasons, 8, "Life season");
+  const tensions = structuredRows(draft.persistentTensions, 6, "Persistent tension");
+  const issues = [...desired.issues, ...protectedRows.issues, ...traits.issues, ...supports.issues, ...people.issues, ...seasons.issues, ...tensions.issues];
+  const desiredConditions = desired.rows.map(([id = "", label = "", domain = "", target = "", current = "", wanted = ""]) => ({ id, label, domain, targetYear: Number(target), currentEvidence: list(current), desiredEvidence: list(wanted) }));
+  const protectedConditions = protectedRows.rows.map(([id = "", label = "", failureSignal = "", responses = ""]) => ({ id, label, failureSignal, responseTaskIds: list(responses) }));
+  const identityTraits = traits.rows.map(([id = "", label = "", rationale = "", practices = "", choiceEvidence = "", evidence = "", contradictions = ""]) => ({ id, label, rationale, practiceTaskIds: list(practices), choiceEvidence, behavioralEvidence: list(evidence), contradictionSignals: list(contradictions) }));
+  const supportingConditions = supports.rows.map(([id = "", label = "", kind = "", status = "", acquisition = "", maintenance = "", indicators = ""]) => ({ id, label, kind, status, acquisitionTaskIds: list(acquisition), maintenanceTaskIds: list(maintenance), indicators: list(indicators) }));
+  const affectedPeople = people.rows.map(([id = "", nameOrRole = "", consentStatus = "", areas = "", obligations = "", evidence = "", reviewTrigger = ""]) => ({ id, nameOrRole, consentStatus, affectedAreas: list(areas), obligationTaskIds: list(obligations), consentEvidence: list(evidence), reviewTrigger }));
+  const lifeSeasons = seasons.rows.map(([id = "", label = "", starts = "", ends = "", conditions = "", capacities = "", overrides = "", triggers = ""]) => {
+    const resourceCapacityMultipliers = keyValueRecord(capacities, `Life season ${id} capacity`);
+    const cadence = keyValueRecord(overrides, `Life season ${id} cadence`);
+    issues.push(...resourceCapacityMultipliers.issues, ...cadence.issues);
+    return { id, label, startsInYear: Number(starts), endsInYear: Number(ends), conditions: list(conditions), resourceCapacityMultipliers: resourceCapacityMultipliers.value, cadenceOverrides: Object.entries(cadence.value).map(([taskId, occurrencesPerYear]) => ({ taskId, occurrencesPerYear })), transitionTriggers: list(triggers) };
+  });
+  const persistentTensions = tensions.rows.map(([id = "", label = "", left = "", right = "", resolutionRule = "", reviewTaskId = ""]) => ({ id, label, between: [left, right] as [string, string], resolutionRule, reviewTaskId }));
+  return {
+    value: {
+      horizonYears: draft.horizonYears,
+      values: list(draft.values),
+      antiGoals: list(draft.antiGoals),
+      desiredConditions,
+      protectedConditions,
+      identityTraits,
+      supportingConditions,
+      affectedPeople,
+      lifeSeasons,
+      persistentTensions,
+      reviewSystem: {
+        monthlyTaskIds: list(draft.monthlyReviewTaskIds),
+        quarterlyTaskIds: list(draft.quarterlyReviewTaskIds),
+        annualTaskIds: list(draft.annualReviewTaskIds),
+        replanTriggers: list(draft.replanTriggers)
+      }
+    },
+    issues
+  };
 }
 
 function capacityCalendar(value: string): { values: Record<string, number>; issues: string[] } {
@@ -179,6 +273,10 @@ function emptyTask(index: number): TaskDraft {
     activeDecisionId: "",
     activeOptionId: "",
     accessRequirementIds: [],
+    lifeConditionIds: "",
+    identityTraitIds: "",
+    supportingConditionIds: "",
+    affectedPersonIds: "",
     approvalRequired: false,
     approvalApprover: "",
     approvalCriterion: "",
@@ -240,6 +338,21 @@ function initialDraft(world?: PlanningWorld): ProjectDraft {
     nonGoals: "",
     assumptions: world?.currentReality?.unknowns?.join("\n") ?? "",
     sourceArtifacts: "",
+    lifeGoalEnabled: false,
+    horizonYears: 10,
+    values: "",
+    antiGoals: "",
+    desiredConditions: "",
+    protectedConditions: "",
+    identityTraits: "",
+    supportingConditions: "",
+    affectedPeople: "",
+    lifeSeasons: "",
+    persistentTensions: "",
+    monthlyReviewTaskIds: "",
+    quarterlyReviewTaskIds: "",
+    annualReviewTaskIds: "",
+    replanTriggers: "",
     scenarios: [{ id: "base", label: "Expected operating conditions", weight: 1 }],
     decisions: [{
       id: "approach",
@@ -350,8 +463,38 @@ function readiness(draft: ProjectDraft): string[] {
     if (cycles.issues.length || cycles.values.some((cycle) => cycle.occurrence > task.occurrencesPerYear || cycle.year < task.startsInYear || (task.endsInYear.trim() && cycle.year > Number(task.endsInYear)))) issues.push(`Fix the observed cycle evidence for recurring task ${task.id}.`);
     const rollingValues = [task.rollingPeriods, task.rollingMaxOccurrences, task.rollingMaxHours];
     if (rollingValues.some((value) => value.trim()) && (!task.rollingPeriods.trim() || !task.rollingMaxOccurrences.trim() || !Number.isInteger(Number(task.rollingPeriods)) || Number(task.rollingPeriods) < 1 || !Number.isInteger(Number(task.rollingMaxOccurrences)) || Number(task.rollingMaxOccurrences) < 1 || (task.rollingMaxHours.trim() && (!Number.isFinite(Number(task.rollingMaxHours)) || Number(task.rollingMaxHours) <= 0)))) issues.push(`Recurring task ${task.id} has an incomplete rolling capacity limit.`);
-    const endYear = task.endsInYear.trim() ? Number(task.endsInYear) : task.startsInYear;
+    const endYear = task.endsInYear.trim() ? Number(task.endsInYear) : draft.lifeGoalEnabled ? draft.horizonYears : task.startsInYear;
     if (draft.scheduleEnabled && endYear * draft.periodsPerYear > draft.periods) issues.push(`The schedule horizon does not contain every occurrence year for recurring task ${task.id}.`);
+  }
+  const taskLifeLinks = draft.tasks.flatMap((task) => [...list(task.lifeConditionIds), ...list(task.identityTraitIds), ...list(task.supportingConditionIds), ...list(task.affectedPersonIds)]);
+  if (!draft.lifeGoalEnabled && taskLifeLinks.length) issues.push("Enable the long-horizon life architecture or remove its task links.");
+  if (draft.lifeGoalEnabled) {
+    const parsed = parseLifeProfile(draft);
+    const profile = parsed.value;
+    issues.push(...parsed.issues);
+    if (!Number.isInteger(profile.horizonYears) || profile.horizonYears < 1 || profile.horizonYears > 20) issues.push("The life-goal horizon must be one to twenty years.");
+    if (profile.values.length < 3) issues.push("Choose at least three values for the life direction.");
+    if (profile.antiGoals.length < 1) issues.push("Name at least one anti-goal that this direction must avoid.");
+    if (profile.desiredConditions.length < 3 || profile.protectedConditions.length < 2 || profile.identityTraits.length < 3 || profile.supportingConditions.length < 5 || profile.persistentTensions.length < 2) issues.push("A life architecture needs at least three desired conditions, two protected floors, three chosen practices, five supports, and two persistent tensions.");
+    const collections = [profile.desiredConditions, profile.protectedConditions, profile.identityTraits, profile.supportingConditions, profile.affectedPeople, profile.lifeSeasons, profile.persistentTensions];
+    if (collections.some((items) => items.some((item) => !identifier(item.id)) || new Set(items.map((item) => item.id)).size !== items.length)) issues.push("Every life-architecture record needs a unique valid ID within its section.");
+    if (profile.desiredConditions.some((condition) => !condition.label || !condition.domain || !Number.isInteger(condition.targetYear) || condition.targetYear < 1 || condition.targetYear > profile.horizonYears || !condition.currentEvidence.length || !condition.desiredEvidence.length)) issues.push("Every desired condition needs a label, domain, target year, current evidence, and desired evidence.");
+    if (profile.protectedConditions.some((condition) => !condition.label || !condition.failureSignal || !condition.responseTaskIds.length || condition.responseTaskIds.some((id) => taskById.get(id)?.kind !== "atomic"))) issues.push("Every protected floor needs a failure signal and one or more atomic response tasks.");
+    if (profile.identityTraits.some((trait) => !trait.label || !trait.rationale || !trait.choiceEvidence || trait.behavioralEvidence.length < 2 || !trait.contradictionSignals.length || !trait.practiceTaskIds.length || trait.practiceTaskIds.some((id) => taskById.get(id)?.executionPattern !== "recurring"))) issues.push("Every chosen character practice needs explicit choice evidence, two behavioral signals, contradiction signals, and recurring practice tasks.");
+    const supportKinds = ["environmental", "relational", "financial", "health", "skill", "system", "external"];
+    const supportStates = ["established", "developing", "absent", "unknown"];
+    if (profile.supportingConditions.some((support) => !support.label || !supportKinds.includes(support.kind) || !supportStates.includes(support.status) || !support.indicators.length || !support.maintenanceTaskIds.length || [...support.acquisitionTaskIds, ...support.maintenanceTaskIds].some((id) => taskById.get(id)?.kind !== "atomic") || (["absent", "unknown"].includes(support.status) && !support.acquisitionTaskIds.length))) issues.push("Every support needs a valid kind/status, indicators, maintenance work, and acquisition work when absent or unknown.");
+    const consentStates = ["not_required", "not_requested", "requested", "granted", "declined", "withdrawn"];
+    if (profile.affectedPeople.some((person) => !person.nameOrRole || !consentStates.includes(person.consentStatus) || !person.affectedAreas.length || !person.reviewTrigger || (person.consentStatus === "granted" && !person.consentEvidence.length) || person.obligationTaskIds.some((id) => taskById.get(id)?.kind !== "atomic"))) issues.push("Affected-person records need a valid consent state, affected area, review trigger, evidence for granted consent, and atomic obligations.");
+    if (profile.lifeSeasons.some((season) => !season.label || !Number.isInteger(season.startsInYear) || !Number.isInteger(season.endsInYear) || season.startsInYear < 1 || season.endsInYear < season.startsInYear || season.endsInYear > profile.horizonYears || !season.conditions.length || !season.transitionTriggers.length || Object.keys(season.resourceCapacityMultipliers).some((id) => !resourceIds.has(id)) || season.cadenceOverrides.some((override) => taskById.get(override.taskId)?.executionPattern !== "recurring"))) issues.push("Every life season needs valid years, conditions, transition triggers, and declared resource/task overrides.");
+    if (profile.persistentTensions.some((tension) => !tension.label || tension.between.some((side) => !side) || !tension.resolutionRule || taskById.get(tension.reviewTaskId)?.executionPattern !== "recurring")) issues.push("Every persistent tension needs two sides, a resolution rule, and a recurring review task.");
+    const desiredIds = new Set(profile.desiredConditions.map((item) => item.id));
+    const traitIds = new Set(profile.identityTraits.map((item) => item.id));
+    const supportIds = new Set(profile.supportingConditions.map((item) => item.id));
+    const personIds = new Set(profile.affectedPeople.map((item) => item.id));
+    if (draft.tasks.some((task) => list(task.lifeConditionIds).some((id) => !desiredIds.has(id)) || list(task.identityTraitIds).some((id) => !traitIds.has(id)) || list(task.supportingConditionIds).some((id) => !supportIds.has(id)) || list(task.affectedPersonIds).some((id) => !personIds.has(id)))) issues.push("Every task life-architecture link must reference a declared condition, practice, support, or affected person.");
+    const reviewGroups = [[profile.reviewSystem.monthlyTaskIds, 12], [profile.reviewSystem.quarterlyTaskIds, 4], [profile.reviewSystem.annualTaskIds, 1]] as const;
+    if (reviewGroups.some(([ids, minimum]) => !ids.length || ids.some((id) => taskById.get(id)?.executionPattern !== "recurring" || (taskById.get(id)?.occurrencesPerYear ?? 0) < minimum)) || profile.reviewSystem.replanTriggers.length < 3) issues.push("Life review tasks must be recurring at monthly, quarterly, and annual minimum frequencies, with at least three replan triggers.");
   }
   if (Object.values(draft.weights).some((weight) => !Number.isFinite(weight) || weight < 0) || Object.values(draft.weights).every((weight) => weight === 0)) issues.push("Decision weights must be non-negative and at least one must be positive.");
   if ([draft.costScale, draft.timeScaleHours, draft.recurringTimeScaleHours].some((value) => value.trim() && (!Number.isFinite(Number(value)) || Number(value) <= 0))) issues.push("Decision scales must be positive numbers or remain blank for an explicit generated baseline.");
@@ -368,6 +511,7 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
   if (draft.maxAnnualRecurringHours.trim()) limits.maxAnnualRecurringHours = Number(draft.maxAnnualRecurringHours);
   if (draft.maxRouteRisk.trim()) limits.maxRouteRisk = Number(draft.maxRouteRisk);
   const hasRecurringWork = draft.tasks.some((task) => task.kind === "atomic" && task.executionPattern === "recurring");
+  const lifeGoalProfile = draft.lifeGoalEnabled ? parseLifeProfile(draft).value : undefined;
   return {
     contractVersion: "1.0",
     corpusId: draft.corpusId,
@@ -393,6 +537,7 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
           capacityByPeriod: capacityCalendar(resource.capacityByPeriod).values
         }))
       } } : {}),
+      ...(lifeGoalProfile ? { lifeGoalProfile } : {}),
       scenarios: draft.scenarios.map((scenario) => ({ ...scenario, label: scenario.label.trim() })),
       decisions: draft.decisions.map((decision) => ({
         id: decision.id,
@@ -429,9 +574,10 @@ function compile(draft: ProjectDraft): AuthoredProjectCorpus {
         dependencyGroups: alternativeGroups(task.dependencyGroups),
         activeWhen: task.activeDecisionId ? [{ decisionId: task.activeDecisionId, optionId: task.activeOptionId }] : [],
         accessRequirementIds: task.accessRequirementIds,
-        lifeConditionIds: [],
-        identityTraitIds: [],
-        supportingConditionIds: [],
+        lifeConditionIds: list(task.lifeConditionIds),
+        identityTraitIds: list(task.identityTraitIds),
+        supportingConditionIds: list(task.supportingConditionIds),
+        affectedPersonIds: list(task.affectedPersonIds),
         completionEvidence: task.kind === "atomic" ? list(task.completionEvidence) : [],
         ...(task.kind === "atomic" ? {
           estimatedHours: task.estimatedHours,
@@ -497,7 +643,7 @@ function Lines({ id, label, value, onChange, hint }: { id: string; label: string
 export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorld; onAnalyze: (corpus: AuthoredProjectCorpus) => Promise<void> }) {
   const [draft, setDraft] = useState(() => initialDraft(world));
   const [open, setOpen] = useState(false);
-  const [section, setSection] = useState<"outcome" | "routes" | "work" | "limits">("outcome");
+  const [section, setSection] = useState<"outcome" | "routes" | "work" | "life" | "limits">("outcome");
   const [busy, setBusy] = useState(false);
   const [taskRows, setTaskRows] = useState("");
   const issues = useMemo(() => readiness(draft), [draft]);
@@ -592,7 +738,7 @@ export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorl
     <section className="guided-project" aria-labelledby="guided-project-title">
       <header><div><p className="eyebrow">Guided project model</p><h2 id="guided-project-title">Author the decision and execution tree</h2><p>{issues.length ? `${issues.length} readiness check${issues.length === 1 ? "" : "s"} remain.` : "The project is structurally ready for route analysis."}</p></div><button className="text-button" onClick={() => setOpen(false)}>Collapse authoring</button></header>
       <nav className="guided-project__steps" aria-label="Project authoring sections">
-        {([['outcome', '1 · Outcome'], ['routes', '2 · Routes'], ['work', '3 · Work'], ['limits', '4 · Review']] as const).map(([id, label]) => <button key={id} aria-current={section === id ? "step" : undefined} onClick={() => setSection(id)}>{label}</button>)}
+        {([['outcome', '1 · Outcome'], ['routes', '2 · Routes'], ['work', '3 · Work'], ['life', '4 · Life architecture'], ['limits', '5 · Review']] as const).map(([id, label]) => <button key={id} aria-current={section === id ? "step" : undefined} onClick={() => setSection(id)}>{label}</button>)}
       </nav>
 
       {section === "outcome" && <div className="guided-project__panel guided-project__outcome">
@@ -605,6 +751,7 @@ export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorl
         <Lines id="guided-non-goals" label="Explicit non-goals" value={draft.nonGoals} onChange={(value) => update("nonGoals", value)} hint="One boundary per line." />
         <Lines id="guided-assumptions" label="Assumptions and unknowns" value={draft.assumptions} onChange={(value) => update("assumptions", value)} hint="These remain declared inputs, not facts." />
         <Lines id="guided-sources" label="Source artifacts or elicitation statements" value={draft.sourceArtifacts} onChange={(value) => update("sourceArtifacts", value)} hint="Use human-readable references; the browser never reads server paths." />
+        <label className="check-row guided-life-toggle"><input type="checkbox" checked={draft.lifeGoalEnabled} onChange={(event) => update("lifeGoalEnabled", event.target.checked)} />Model this as a one-to-twenty-year life direction</label>
       </div>}
 
       {section === "routes" && <div className="guided-project__panel">
@@ -696,6 +843,7 @@ export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorl
             {task.kind === "atomic" && <><label>Execution pattern<select value={task.executionPattern} onChange={(event) => updateTask(index, { ...task, executionPattern: event.target.value as TaskDraft["executionPattern"] })}><option value="one_time">One time</option><option value="milestone">Milestone</option><option value="recurring">Recurring practice</option></select></label><label>Focused hours<input type="number" min="0.1" step="0.1" value={task.estimatedHours} onChange={(event) => updateTask(index, { ...task, estimatedHours: Number(event.target.value) })} /></label><label>Task expense<input type="number" min="0" step="0.01" value={task.taskExpense} onChange={(event) => updateTask(index, { ...task, taskExpense: Number(event.target.value) })} /></label><label>One deliverable<input value={task.deliverable} onChange={(event) => updateTask(index, { ...task, deliverable: event.target.value })} /></label><Lines id={`guided-evidence-${index}`} label="Completion evidence" value={task.completionEvidence} onChange={(value) => updateTask(index, { ...task, completionEvidence: value })} hint="One proof item per line." /><label>Dependency task IDs<input aria-label="Dependency task IDs" value={task.dependencies} onChange={(event) => updateTask(index, { ...task, dependencies: event.target.value })} placeholder="task-01, task-02" /><small>Every listed task must complete.</small></label><Lines id={`guided-alternative-dependencies-${index}`} label="Alternative prerequisite groups" value={task.dependencyGroups} onChange={(value) => updateTask(index, { ...task, dependencyGroups: value })} hint="One group per line with two or more comma-separated atomic IDs. Exactly one must be active." /></>}
             <label>Active for decision<select value={task.activeDecisionId} onChange={(event) => updateTask(index, { ...task, activeDecisionId: event.target.value, activeOptionId: "" })}><option value="">Every route</option>{draft.decisions.map((decision) => <option key={decision.id} value={decision.id}>{decision.question || decision.id}</option>)}</select></label>
             {task.activeDecisionId && <label>Active for option<select value={task.activeOptionId} onChange={(event) => updateTask(index, { ...task, activeOptionId: event.target.value })}><option value="">Choose an option</option>{draft.decisions.find((decision) => decision.id === task.activeDecisionId)?.options.map((option) => <option key={option.id} value={option.id}>{option.label || option.id}</option>)}</select></label>}
+            {draft.lifeGoalEnabled && <><label>Desired-condition IDs<input value={task.lifeConditionIds} onChange={(event) => updateTask(index, { ...task, lifeConditionIds: event.target.value })} /></label><label>Chosen-practice IDs<input value={task.identityTraitIds} onChange={(event) => updateTask(index, { ...task, identityTraitIds: event.target.value })} /></label><label>Supporting-condition IDs<input value={task.supportingConditionIds} onChange={(event) => updateTask(index, { ...task, supportingConditionIds: event.target.value })} /></label><label>Affected-person IDs<input value={task.affectedPersonIds} onChange={(event) => updateTask(index, { ...task, affectedPersonIds: event.target.value })} /></label></>}
           </div>
           {task.kind === "atomic" && task.executionPattern === "recurring" && <fieldset className="guided-recurring-task"><legend>Recurring lifecycle and continuation</legend><div>
             <label>Occurrences per year<input type="number" min="1" max="366" value={task.occurrencesPerYear} onChange={(event) => updateTask(index, { ...task, occurrencesPerYear: Number(event.target.value) })} /></label>
@@ -725,6 +873,32 @@ export function GuidedProjectAuthor({ world, onAnalyze }: { world?: PlanningWorl
           {draft.access.length > 0 && <fieldset><legend>Required access</legend>{draft.access.map((item) => <label className="check-row" key={item.id}><input type="checkbox" checked={task.accessRequirementIds.includes(item.id)} onChange={(event) => updateTask(index, { ...task, accessRequirementIds: event.target.checked ? [...task.accessRequirementIds, item.id] : task.accessRequirementIds.filter((id) => id !== item.id) })} />{item.label || item.id}</label>)}</fieldset>}
           {task.kind === "atomic" && <><label className="check-row"><input type="checkbox" checked={task.approvalRequired} onChange={(event) => updateTask(index, { ...task, approvalRequired: event.target.checked })} />Requires external approval</label>{task.approvalRequired && <div className="guided-tasks__approval"><label>Approver<input value={task.approvalApprover} onChange={(event) => updateTask(index, { ...task, approvalApprover: event.target.value })} /></label><label>Approval criterion<input value={task.approvalCriterion} onChange={(event) => updateTask(index, { ...task, approvalCriterion: event.target.value })} /></label><Lines id={`guided-approval-evidence-${index}`} label="Evidence required for approval" value={task.approvalEvidence} onChange={(value) => updateTask(index, { ...task, approvalEvidence: value })} /></div>}</>}
         </article>)}</div>
+      </div>}
+
+      {section === "life" && <div className="guided-project__panel guided-life-authoring">
+        <div className="guided-project__section-heading"><div><h3>Long-horizon life architecture</h3><p>These are explicit conditions, chosen practices, consent records, and review policies. The system never infers a personality or assigns another person an obligation.</p></div><label className="check-row"><input type="checkbox" checked={draft.lifeGoalEnabled} onChange={(event) => update("lifeGoalEnabled", event.target.checked)} />Enable life architecture</label></div>
+        {draft.lifeGoalEnabled ? <>
+          <div className="guided-life-authoring__foundation">
+            <label>Horizon years<input type="number" min="1" max="20" value={draft.horizonYears} onChange={(event) => update("horizonYears", Number(event.target.value))} /></label>
+            <Lines id="guided-life-values" label="Chosen values" value={draft.values} onChange={(value) => update("values", value)} hint="At least three, one per line." />
+            <Lines id="guided-life-anti-goals" label="Anti-goals" value={draft.antiGoals} onChange={(value) => update("antiGoals", value)} hint="Conditions, pressures, or identities this direction must avoid." />
+          </div>
+          <div className="guided-life-authoring__tables">
+            <Lines id="guided-desired-conditions" label="Desired conditions" value={draft.desiredConditions} onChange={(value) => update("desiredConditions", value)} hint="At least 3. id | label | domain | target year | current evidence | desired evidence" />
+            <Lines id="guided-protected-conditions" label="Protected floors" value={draft.protectedConditions} onChange={(value) => update("protectedConditions", value)} hint="At least 2. id | label | failure signal | response task IDs" />
+            <Lines id="guided-identity-traits" label="Explicitly chosen practices and traits" value={draft.identityTraits} onChange={(value) => update("identityTraits", value)} hint="At least 3. id | label | rationale | recurring task IDs | choice evidence | two behavioral signals | contradiction signals" />
+            <Lines id="guided-supporting-conditions" label="Supporting conditions" value={draft.supportingConditions} onChange={(value) => update("supportingConditions", value)} hint="At least 5. id | label | kind | status | acquisition task IDs | maintenance task IDs | indicators" />
+            <Lines id="guided-affected-people" label="Affected people and consent" value={draft.affectedPeople} onChange={(value) => update("affectedPeople", value)} hint="Optional. id | name or role | consent state | affected areas | obligation task IDs | consent evidence | review trigger" />
+            <Lines id="guided-life-seasons" label="Changing life seasons" value={draft.lifeSeasons} onChange={(value) => update("lifeSeasons", value)} hint="Optional. id | label | start year | end year | conditions | resource=multiplier | recurring-task=annual-count | transition triggers" />
+            <Lines id="guided-persistent-tensions" label="Persistent tensions" value={draft.persistentTensions} onChange={(value) => update("persistentTensions", value)} hint="At least 2. id | label | first side | second side | resolution rule | recurring review task ID" />
+          </div>
+          <fieldset className="guided-life-authoring__review"><legend>Review and replan system</legend>
+            <label>Monthly review task IDs<input value={draft.monthlyReviewTaskIds} onChange={(event) => update("monthlyReviewTaskIds", event.target.value)} /></label>
+            <label>Quarterly review task IDs<input value={draft.quarterlyReviewTaskIds} onChange={(event) => update("quarterlyReviewTaskIds", event.target.value)} /></label>
+            <label>Annual review task IDs<input value={draft.annualReviewTaskIds} onChange={(event) => update("annualReviewTaskIds", event.target.value)} /></label>
+            <Lines id="guided-replan-triggers" label="Replan triggers" value={draft.replanTriggers} onChange={(value) => update("replanTriggers", value)} hint="At least three observable changes that invalidate the current direction." />
+          </fieldset>
+        </> : <p className="empty-state">Enable life architecture when the outcome spans changing conditions, identity practices, relationships, or recurring commitments over one to twenty years.</p>}
       </div>}
 
       {section === "limits" && <div className="guided-project__panel guided-project__review">
