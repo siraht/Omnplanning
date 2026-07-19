@@ -43,9 +43,12 @@ Imports and workspace restores use a stronger two-step contract: the first call 
 omnplan-v2 schema project-corpus
 omnplan-v2 project-analyze --input examples/project-dogfood-corpus.json
 omnplan-v2 project-analyze --compact --input examples/life-goal-dogfood-corpus.json
+omnplan-v2 project-artifact-preview --input artifact-preview-request.json
 ```
 
 `project-analyze` validates one to 100 hierarchical projects and emits one non-mutating analysis receipt. Atomic leaves require an owner, declared hours, one deliverable, and completion evidence; route-specific leaves use explicit decision conditions; alternative dependency groups join mutually exclusive branches; access and approval gates retain their external authority. The analyzer enumerates every declared route up to the request budget, applies hard cost/time/risk caps, computes active-task critical paths, and ranks feasible routes with the declared max-utility, maximin, or minimax-regret rule. If the complete tree exceeds the budget, it returns `budget_exhausted` instead of a partial result disguised as exhaustive.
+
+`project-artifact-preview` accepts a JSON request naming a bounded Markdown or plain-text artifact and returns a read-only, content-addressed extraction proposal. Every task candidate retains its source line, checklist completion state, section, and possible authority-gate hints; completed checklist rows are not selected by default. The command does not invent project dependencies, deliverables, evidence, route decisions, calibrated estimates, or case state.
 
 An optional life-goal profile adds a one-to-twenty-year horizon, values, desired and protected conditions, declared behavioral traits and contradiction signals, supporting conditions with acquisition/maintenance work, persistent tensions, review cadences, and replan triggers. Recurring leaves declare occurrences per year plus start/end years; their hours mean hours per occurrence. The result preserves legacy one-pass `totalTaskHours` and separately reports `lifecycleTaskHours`, `peakAnnualRecurringHours`, `peakRecurringYear`, and route-level life-goal coverage. These quantities describe the declared model and never predict adherence.
 
