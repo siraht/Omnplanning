@@ -319,6 +319,12 @@ describe("planning method engine", () => {
       }
     });
     expect(promoted.results[0].semantics).toContain("not an ordering optimum");
+    const resolvedOrderings = promoted.results[0].output.resolvedOrderings as Array<{ before: string; after: string }>;
+    const roundTrip = analyzePlanningMethods(request("partial_order", {
+      partialOrder: { ...base, resolutionMode: "diagnose", orderings: resolvedOrderings }
+    }));
+    expect(roundTrip.results[0]).toMatchObject({ status: "completed", output: { threats: [], resolvedOrderings } });
+    expect(analyzePlanningMethods(request("partial_order", { partialOrder: base }))).toEqual(promoted);
 
     const forcedDemotion = analyzePlanningMethods(request("partial_order", {
       partialOrder: { ...base, orderings: [...base.orderings, { before: "disrupt", after: "consume" }] }
@@ -380,6 +386,38 @@ describe("planning method engine", () => {
       output: { resolutionSearch: { stateLimitReached: true, expandedStates: 1 } }
     });
     expect(bounded.results[0].diagnostics.at(-1)).toContain("no feasibility claim");
+  });
+
+  it("rejects contradictory, duplicate, and over-limit partial-order resolution contracts before search", () => {
+    const step = (id: string) => ({ id, label: id, preconditions: [], addEffects: [], deleteEffects: [] });
+    const contradictory = planningMethodRequestSchema.safeParse(request("partial_order", {
+      partialOrder: {
+        initialFacts: [],
+        steps: [{ ...step("same"), addEffects: ["fact"], deleteEffects: ["fact"] }],
+        orderings: [], causalLinks: []
+      }
+    }));
+    expect(contradictory.success).toBe(false);
+    if (!contradictory.success) expect(contradictory.error.issues.some((issue) => issue.message.includes("cannot add and delete"))).toBe(true);
+
+    const duplicate = planningMethodRequestSchema.safeParse(request("partial_order", {
+      partialOrder: {
+        initialFacts: [], steps: [step("a"), step("b")],
+        orderings: [{ before: "a", after: "b" }, { before: "a", after: "b" }],
+        causalLinks: []
+      }
+    }));
+    expect(duplicate.success).toBe(false);
+    if (!duplicate.success) expect(duplicate.error.issues.some((issue) => issue.message.includes("must be unique"))).toBe(true);
+
+    const overLimit = planningMethodRequestSchema.safeParse(request("partial_order", {
+      partialOrder: {
+        initialFacts: [], steps: Array.from({ length: 251 }, (_, index) => step(`step-${index}`)),
+        orderings: [], causalLinks: [], resolutionMode: "resolve"
+      }
+    }));
+    expect(overLimit.success).toBe(false);
+    if (!overLimit.success) expect(overLimit.error.issues.some((issue) => issue.message.includes("at most 250"))).toBe(true);
   });
 
   it("propagates exact simple-temporal-network bounds and rejects negative cycles", () => {
