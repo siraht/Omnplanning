@@ -842,11 +842,13 @@ export class PlanningRepository {
        FROM planning_portfolios WHERE id = ?`
     ).get(portfolioId) as Record<string, string | null> | undefined;
     if (!row) return undefined;
+    const rawRequest = JSON.parse(String(row.request_json)) as unknown;
+    if (hashJson(rawRequest) !== row.request_hash) throw new LedgerIntegrityError(`Portfolio request hash mismatch: ${portfolioId}`);
     return {
       id: String(row.id),
       status: row.status as "draft" | "approved",
       currentVersionId: row.current_version_id,
-      request: planningPortfolioRequestSchema.parse(JSON.parse(String(row.request_json))),
+      request: planningPortfolioRequestSchema.parse(rawRequest),
       requestHash: String(row.request_hash),
       memberSnapshots: this.listPortfolioMemberSnapshots(portfolioId),
       createdAt: String(row.created_at),
@@ -919,15 +921,23 @@ export class PlanningRepository {
        FROM portfolio_versions WHERE portfolio_id = ? AND id = ?`
     ).get(portfolioId, versionId) as Record<string, string | null> | undefined;
     if (!row) return undefined;
+    const rawRequest = JSON.parse(String(row.request_json)) as unknown;
+    const analysis = JSON.parse(String(row.analysis_json)) as PlanningPortfolioAnalysis;
+    const memberSnapshots = JSON.parse(String(row.member_snapshots_json)) as PortfolioMemberSnapshot[];
+    if (hashJson(rawRequest) !== row.request_hash) throw new LedgerIntegrityError(`Portfolio version request hash mismatch: ${versionId}`);
+    if (hashJson(analysis) !== row.analysis_hash) throw new LedgerIntegrityError(`Portfolio version analysis hash mismatch: ${versionId}`);
+    if (analysis.requestHash !== row.request_hash) throw new LedgerIntegrityError(`Portfolio version analysis references a different request: ${versionId}`);
+    const expectedPreviewHash = hashJson({ requestHash: row.request_hash, analysisHash: row.analysis_hash, memberSnapshots });
+    if (expectedPreviewHash !== row.preview_hash) throw new LedgerIntegrityError(`Portfolio version preview hash mismatch: ${versionId}`);
     return {
       id: String(row.id),
       portfolioId: String(row.portfolio_id),
       parentVersionId: row.parent_version_id,
-      request: planningPortfolioRequestSchema.parse(JSON.parse(String(row.request_json))),
+      request: planningPortfolioRequestSchema.parse(rawRequest),
       requestHash: String(row.request_hash),
-      analysis: JSON.parse(String(row.analysis_json)) as PlanningPortfolioAnalysis,
+      analysis,
       analysisHash: String(row.analysis_hash),
-      memberSnapshots: JSON.parse(String(row.member_snapshots_json)) as PortfolioMemberSnapshot[],
+      memberSnapshots,
       previewHash: String(row.preview_hash),
       changeSummary: String(row.change_summary),
       actorSource: JSON.parse(String(row.actor_source_json)) as Record<string, unknown>,
@@ -946,6 +956,7 @@ export class PlanningRepository {
        FROM portfolio_ledger_entries WHERE portfolio_id = ? ORDER BY sequence ASC`
     ).all(portfolioId) as Array<Record<string, string | number>>;
     return rows.map((row) => {
+      if (Number(row.event_version) !== CURRENT_EVENT_VERSION) throw new LedgerIntegrityError(`Unsupported portfolio ledger event version ${row.event_version} at sequence ${row.sequence}`);
       const payload = JSON.parse(String(row.payload_json)) as Record<string, unknown>;
       if (hashJson(payload) !== row.payload_hash) throw new LedgerIntegrityError(`Portfolio ledger payload hash mismatch at sequence ${row.sequence}`);
       return {

@@ -122,6 +122,30 @@ describe("portfolio persistence", () => {
       repository.savePortfolioDraft(request, actor);
       repository.db.prepare("UPDATE portfolio_ledger_entries SET payload_json = '{}' WHERE portfolio_id = ?").run(request.portfolioId);
       expect(() => repository.listPortfolioLedger(request.portfolioId)).toThrow(/payload hash mismatch/);
+      repository.db.prepare("UPDATE portfolio_ledger_entries SET payload_json = ?, payload_hash = ?, event_version = 99 WHERE portfolio_id = ?")
+        .run(JSON.stringify({ repaired: true }), hashJson({ repaired: true }), request.portfolioId);
+      expect(() => repository.listPortfolioLedger(request.portfolioId)).toThrow(/Unsupported portfolio ledger event version/);
+    } finally {
+      repository.close();
+    }
+  });
+
+  it("detects tampering in immutable portfolio request, analysis, and preview bindings", () => {
+    const { repository, first, second } = seededRepository();
+    try {
+      const request = requestFor([first.case.id, second.case.id]);
+      const draft = repository.savePortfolioDraft(request, actor);
+      const analysis = analyzePlanningPortfolio(request);
+      const previewHash = hashJson({ requestHash: analysis.requestHash, analysisHash: hashJson(analysis), memberSnapshots: draft.memberSnapshots });
+      const version = repository.approvePortfolio(request, analysis, draft.memberSnapshots, previewHash, "Approve exact portfolio.", actor);
+
+      repository.db.prepare("UPDATE portfolio_versions SET analysis_json = '{}' WHERE id = ?").run(version.id);
+      expect(() => repository.getPortfolioVersion(request.portfolioId, version.id)).toThrow(/analysis hash mismatch/);
+      repository.db.prepare("UPDATE portfolio_versions SET analysis_json = ?, preview_hash = 'tampered' WHERE id = ?").run(JSON.stringify(analysis), version.id);
+      expect(() => repository.getPortfolioVersion(request.portfolioId, version.id)).toThrow(/preview hash mismatch/);
+
+      repository.db.prepare("UPDATE planning_portfolios SET request_json = '{}' WHERE id = ?").run(request.portfolioId);
+      expect(() => repository.getPortfolio(request.portfolioId)).toThrow(/request hash mismatch/);
     } finally {
       repository.close();
     }
