@@ -329,6 +329,14 @@ export type PlanningWorld = {
       updatedAt: string;
       rationale: string;
       completionEvidenceIds: string[];
+      completionEvidenceClaims?: Array<{ requirement: string; evidenceId: string }>;
+    };
+    completionContract?: {
+      deliverable: string;
+      requiredEvidence: string[];
+      projectId: string;
+      sourceTaskId: string;
+      approvedPreviewHash: string;
     };
   }>;
   evidence: Array<{ id: string; observation: string; reviewStatus: string }>;

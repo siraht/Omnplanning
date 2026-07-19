@@ -16,6 +16,7 @@ function errorMessage(error: unknown): string {
 function TaskBoard({ world, refresh }: { world: PlanningWorld; refresh: () => Promise<void> }) {
   const [rationales, setRationales] = useState<Record<string, string>>({});
   const [evidenceIds, setEvidenceIds] = useState<Record<string, string>>({});
+  const [evidenceClaims, setEvidenceClaims] = useState<Record<string, Record<string, string>>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
@@ -26,7 +27,12 @@ function TaskBoard({ world, refresh }: { world: PlanningWorld; refresh: () => Pr
       return;
     }
     if (status === "cancelled" && !window.confirm("Cancel this task as a new plan version?")) return;
+    const task = world.tasks.find((candidate) => candidate.id === taskId);
+    const claims = task?.completionContract?.requiredEvidence.map((requirement) => ({ requirement, evidenceId: evidenceClaims[taskId]?.[requirement] ?? "" })) ?? [];
     const evidenceId = evidenceIds[taskId];
+    const completionEvidenceIds = task?.completionContract
+      ? [...new Set(claims.map((claim) => claim.evidenceId).filter(Boolean))]
+      : evidenceId ? [evidenceId] : [];
     setBusy(taskId);
     setError("");
     try {
@@ -34,9 +40,11 @@ function TaskBoard({ world, refresh }: { world: PlanningWorld; refresh: () => Pr
         caseId: world.case.id,
         status,
         rationale,
-        completionEvidenceIds: status === "completed" && evidenceId ? [evidenceId] : []
+        completionEvidenceIds: status === "completed" ? completionEvidenceIds : [],
+        completionEvidenceClaims: status === "completed" && task?.completionContract ? claims : []
       });
       setRationales({ ...rationales, [taskId]: "" });
+      setEvidenceClaims({ ...evidenceClaims, [taskId]: {} });
       await refresh();
     } catch (caught) {
       setError(errorMessage(caught));
@@ -55,7 +63,10 @@ function TaskBoard({ world, refresh }: { world: PlanningWorld; refresh: () => Pr
         const status = task.execution?.status ?? "queued";
         const terminal = status === "completed" || status === "cancelled";
         const criticalPath = criticalPaths.get(task.id);
-        return <article key={task.id} className={`task-card task-card--${status}${criticalPath ? " task-card--critical" : ""}`}><div className="task-card__number"><span>{String(index + 1).padStart(2, "0")}</span><em>{status.replace("_", " ")}</em></div><div><h3>{task.label}</h3>{criticalPath && <div className="task-card__critical" aria-label={`Critical source step ${criticalPath.sourcePosition} of ${criticalPath.sourceTaskCount}`}><b>Longest work chain · source step {criticalPath.sourcePosition}/{criticalPath.sourceTaskCount}</b><span>{criticalPath.projectTitle} · {criticalPath.criticalPathHours} declared hours{criticalPath.recurringOccurrence ? " · recurring occurrence" : ""}</span></div>}{task.execution && <p>{task.execution.rationale}</p>}</div>{!terminal && <div className="task-actions"><label htmlFor={`task-rationale-${task.id}`}>Transition rationale</label><input id={`task-rationale-${task.id}`} value={rationales[task.id] ?? ""} onChange={(event) => setRationales({ ...rationales, [task.id]: event.target.value })} placeholder="What changed, and why?" />{status === "in_progress" && <><label htmlFor={`task-evidence-${task.id}`}>Completion evidence</label><select id={`task-evidence-${task.id}`} value={evidenceIds[task.id] ?? ""} onChange={(event) => setEvidenceIds({ ...evidenceIds, [task.id]: event.target.value })}><option value="">Select accepted evidence</option>{acceptedEvidence.map((item) => <option key={item.id} value={item.id}>{item.observation}</option>)}</select></>}<div className="button-row">{status === "queued" && <button className="button button--primary" onClick={() => transition(task.id, "in_progress")} disabled={busy === task.id}>Start task</button>}{status === "blocked" && <button className="button button--primary" onClick={() => transition(task.id, "in_progress")} disabled={busy === task.id}>Resume task</button>}{status === "in_progress" && <><button className="button button--quiet" onClick={() => transition(task.id, "blocked")} disabled={busy === task.id}>Mark blocked</button><button className="button button--primary" onClick={() => transition(task.id, "completed")} disabled={busy === task.id || !evidenceIds[task.id]}>Complete with evidence</button></>}<button className="text-button" onClick={() => transition(task.id, "cancelled")} disabled={busy === task.id}>Cancel</button></div></div>}</article>;
+        const completionReady = task.completionContract
+          ? task.completionContract.requiredEvidence.every((requirement) => evidenceClaims[task.id]?.[requirement])
+          : Boolean(evidenceIds[task.id]);
+        return <article key={task.id} className={`task-card task-card--${status}${criticalPath ? " task-card--critical" : ""}`}><div className="task-card__number"><span>{String(index + 1).padStart(2, "0")}</span><em>{status.replace("_", " ")}</em></div><div><h3>{task.label}</h3>{criticalPath && <div className="task-card__critical" aria-label={`Critical source step ${criticalPath.sourcePosition} of ${criticalPath.sourceTaskCount}`}><b>Longest work chain · source step {criticalPath.sourcePosition}/{criticalPath.sourceTaskCount}</b><span>{criticalPath.projectTitle} · {criticalPath.criticalPathHours} declared hours{criticalPath.recurringOccurrence ? " · recurring occurrence" : ""}</span></div>}{task.completionContract && <div className="task-card__contract"><b>Completion contract</b><span>Deliverable · {task.completionContract.deliverable}</span><ul>{task.completionContract.requiredEvidence.map((requirement) => <li key={requirement}>{requirement}</li>)}</ul></div>}{task.execution && <p>{task.execution.rationale}</p>}</div>{!terminal && <div className="task-actions"><label htmlFor={`task-rationale-${task.id}`}>Transition rationale</label><input id={`task-rationale-${task.id}`} value={rationales[task.id] ?? ""} onChange={(event) => setRationales({ ...rationales, [task.id]: event.target.value })} placeholder="What changed, and why?" />{status === "in_progress" && (task.completionContract ? <div className="task-evidence-coverage">{task.completionContract.requiredEvidence.map((requirement, requirementIndex) => <label key={requirement} htmlFor={`task-evidence-${task.id}-${requirementIndex}`}>Evidence for {requirement}<select id={`task-evidence-${task.id}-${requirementIndex}`} value={evidenceClaims[task.id]?.[requirement] ?? ""} onChange={(event) => setEvidenceClaims({ ...evidenceClaims, [task.id]: { ...evidenceClaims[task.id], [requirement]: event.target.value } })}><option value="">Select accepted evidence</option>{acceptedEvidence.map((item) => <option key={item.id} value={item.id}>{item.observation}</option>)}</select></label>)}</div> : <><label htmlFor={`task-evidence-${task.id}`}>Completion evidence</label><select id={`task-evidence-${task.id}`} value={evidenceIds[task.id] ?? ""} onChange={(event) => setEvidenceIds({ ...evidenceIds, [task.id]: event.target.value })}><option value="">Select accepted evidence</option>{acceptedEvidence.map((item) => <option key={item.id} value={item.id}>{item.observation}</option>)}</select></>)}<div className="button-row">{status === "queued" && <button className="button button--primary" onClick={() => transition(task.id, "in_progress")} disabled={busy === task.id}>Start task</button>}{status === "blocked" && <button className="button button--primary" onClick={() => transition(task.id, "in_progress")} disabled={busy === task.id}>Resume task</button>}{status === "in_progress" && <><button className="button button--quiet" onClick={() => transition(task.id, "blocked")} disabled={busy === task.id}>Mark blocked</button><button className="button button--primary" onClick={() => transition(task.id, "completed")} disabled={busy === task.id || !completionReady}>Complete with evidence</button></>}<button className="text-button" onClick={() => transition(task.id, "cancelled")} disabled={busy === task.id}>Cancel</button></div></div>}</article>;
       })}</div>}
       <p className="semantic-note">Every transition records a rationale and creates a restorable plan version. Completion additionally requires an accepted evidence record. Longest-work-chain overlays sum declared focused hours through source dependencies; they are not elapsed-time forecasts, observed progress, or schedule guarantees.</p>
     </section>

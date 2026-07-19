@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LivingWorkspace } from "./LivingWorkspace";
 import type { PlanningWorld } from "./types";
@@ -21,7 +21,10 @@ function worldFixture(): PlanningWorld {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("living workspace navigation", () => {
   it("keeps tasks, guide, dependencies, monitoring, and reinterview in one keyboard-native tab set", () => {
@@ -63,5 +66,46 @@ describe("living workspace navigation", () => {
     expect(screen.getByLabelText("Critical source step 2 of 2")).toHaveTextContent("recurring occurrence");
     expect(screen.queryByText("Old site plan")).not.toBeInTheDocument();
     expect(screen.getByText("Parallel side work").closest("article")).not.toHaveClass("task-card--critical");
+  });
+
+  it("requires accepted evidence coverage for every project completion requirement", async () => {
+    const world = worldFixture();
+    world.tasks = [{
+      id: "project:site:task:publish", label: "Publish the site", status: "known",
+      completionContract: {
+        deliverable: "Accepted production site", requiredEvidence: ["Accessibility report", "Client acceptance"],
+        projectId: "site", sourceTaskId: "publish", approvedPreviewHash: "preview-hash"
+      },
+      execution: { status: "in_progress", updatedAt: "2026-07-18T00:00:00.000Z", rationale: "Deployment started.", completionEvidenceIds: [] }
+    }];
+    world.evidence = [
+      { id: "a11y", observation: "Accessibility audit has no critical findings.", reviewStatus: "no_change" },
+      { id: "acceptance", observation: "Client signed production acceptance.", reviewStatus: "applied" }
+    ];
+    let submitted: any;
+    vi.stubGlobal("fetch", vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      submitted = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ committed: true }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const refresh = vi.fn(async () => undefined);
+    render(<LivingWorkspace world={world} refresh={refresh} />);
+    expect(screen.getByText("Deliverable · Accepted production site")).toBeInTheDocument();
+    const complete = screen.getByRole("button", { name: "Complete with evidence" });
+    expect(complete).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Evidence for Accessibility report"), { target: { value: "a11y" } });
+    expect(complete).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Evidence for Client acceptance"), { target: { value: "acceptance" } });
+    fireEvent.change(screen.getByLabelText("Transition rationale"), { target: { value: "Every declared proof item was reviewed." } });
+    expect(complete).toBeEnabled();
+    fireEvent.click(complete);
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(submitted).toMatchObject({
+      status: "completed",
+      completionEvidenceIds: ["a11y", "acceptance"],
+      completionEvidenceClaims: [
+        { requirement: "Accessibility report", evidenceId: "a11y" },
+        { requirement: "Client acceptance", evidenceId: "acceptance" }
+      ]
+    });
   });
 });

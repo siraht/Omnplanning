@@ -308,6 +308,11 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .task-card__critical { display: grid; gap: .3rem; margin-top: .75rem; padding: .65rem .75rem; border: 1px solid var(--signal); background: var(--signal-pale); }
 .task-card__critical b { color: var(--signal-dark); font-size: .59rem; text-transform: uppercase; letter-spacing: .07em; }
 .task-card__critical span { color: var(--ink-soft); font-size: .65rem; line-height: 1.4; }
+.task-card__contract { display: grid; gap: .35rem; margin-top: .75rem; padding-top: .7rem; border-top: 1px solid var(--rule); }
+.task-card__contract b { font-size: .58rem; text-transform: uppercase; letter-spacing: .07em; }
+.task-card__contract span, .task-card__contract li { color: var(--ink-soft); font-size: .65rem; line-height: 1.4; }
+.task-card__contract ul { margin: 0; padding-left: 1rem; }
+.task-evidence-coverage { display: grid; gap: .75rem; margin-top: .75rem; }
 .task-lane h3 { font-family: var(--display); font-weight: 500; font-size: 1.35rem; margin-bottom: .5rem; }
 .task-lane p { color: var(--ink-soft); font-size: .75rem; text-transform: capitalize; }
 .task-actions { border-top: 1px solid var(--rule); margin-top: auto; padding-top: .3rem; }
