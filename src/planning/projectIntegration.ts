@@ -330,6 +330,41 @@ export function applyProjectIntegration(
       ...consentBlocks.map((personId) => `consent ${personId} is unresolved`),
       ...(task.approvalGate ? [`approval from ${task.approvalGate.approver} is pending`] : [])
     ];
+    const proposedActivationGates: NonNullable<PlanningWorld["tasks"][number]["activationGates"]> = [
+      ...accessBlocks.map((requirementId) => {
+        const requirement = project.accessRequirements.find((candidate) => candidate.id === requirementId)!;
+        return {
+          id: `access:${requirementId}`,
+          kind: "access" as const,
+          owner: requirement.owner,
+          criterion: requirement.label,
+          requiredEvidence: [`Evidence that ${requirement.owner} granted ${requirement.label}`],
+          status: "pending" as const
+        };
+      }),
+      ...consentBlocks.map((personId) => {
+        const person = project.lifeGoalProfile!.affectedPeople.find((candidate) => candidate.id === personId)!;
+        return {
+          id: `consent:${personId}`,
+          kind: "consent" as const,
+          owner: person.nameOrRole,
+          criterion: person.reviewTrigger,
+          requiredEvidence: [`Evidence of current consent from ${person.nameOrRole} for ${person.affectedAreas.join(", ")}`],
+          status: "pending" as const
+        };
+      }),
+      ...(task.approvalGate ? [{
+        id: `approval:${unit.sourceId}`,
+        kind: "approval" as const,
+        owner: task.approvalGate.approver,
+        criterion: task.approvalGate.criterion,
+        requiredEvidence: task.approvalGate.evidenceRequired,
+        status: "pending" as const
+      }] : [])
+    ];
+    const activationGates = proposedActivationGates.map((gate) => prior?.payloadRef === payloadRef
+      ? prior.activationGates?.find((candidate) => candidate.id === gate.id && candidate.status === "satisfied") ?? gate
+      : gate);
     const execution = prior?.payloadRef === payloadRef && prior.execution
       ? prior.execution
       : {
@@ -348,6 +383,7 @@ export function applyProjectIntegration(
       label: unit.label,
       status: "known" as const,
       payloadRef,
+      activationGates,
       completionContract: {
         deliverable: task.deliverable!,
         requiredEvidence: task.completionEvidence,

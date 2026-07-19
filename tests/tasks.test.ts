@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { transitionTask } from "../src/execution/tasks.js";
+import { resolveTaskActivationGate, transitionTask } from "../src/execution/tasks.js";
 import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
 
 describe("task execution transitions", () => {
@@ -146,5 +146,40 @@ describe("task execution transitions", () => {
       graph: { ...withDependency.graph, nodes: withDependency.graph.nodes.map((task) => task.id === predecessor.id ? { ...task, execution: { ...task.execution!, status: "completed" as const, completionEvidenceIds: ["prior-proof"] } } : task) }
     };
     expect(transitionTask(completedPredecessor, dependent.id, { status: "in_progress", rationale: "Prerequisite is complete." }).tasks.find((task) => task.id === dependent.id)?.execution?.status).toBe("in_progress");
+  });
+
+  it("resolves external activation gates only from exact accepted-evidence coverage", () => {
+    const base = buildSampleWorld();
+    const taskId = base.tasks[0].id;
+    const evidence = {
+      schemaVersion: 1 as const, id: "approval-proof", createdAt: "2026-07-18T00:00:00.000Z",
+      provenance: ["accepted approval"], sourceType: "file_upload" as const, sourceRecordId: "approval-source",
+      observation: "The client signed the launch approval.", timestamp: "2026-07-18T00:00:00.000Z",
+      affectedVariables: ["launch approval"], affectedRoutes: [base.routes[0].id], descriptiveStrength: "strong" as const,
+      direction: "positive" as const, reliability: "high" as const, freshness: "fresh" as const,
+      dependencyLinks: [], duplicateEvidenceLinks: [], reviewStatus: "applied" as const
+    };
+    const activationGates = [{
+      id: "approval:launch", kind: "approval" as const, owner: "client", criterion: "Launch accepted",
+      requiredEvidence: ["Signed launch approval"], status: "pending" as const
+    }];
+    const blocked = {
+      ...base, evidence: [evidence],
+      tasks: base.tasks.map((task) => task.id === taskId ? { ...task, activationGates, execution: { ...task.execution!, status: "blocked" as const, rationale: "Client approval is pending." } } : task),
+      graph: { ...base.graph, nodes: base.graph.nodes.map((task) => task.id === taskId ? { ...task, activationGates, execution: { ...task.execution!, status: "blocked" as const, rationale: "Client approval is pending." } } : task) }
+    };
+    expect(() => transitionTask(blocked, taskId, { status: "in_progress", rationale: "Bypass approval." })).toThrow(/activation gates are unresolved/);
+    expect(() => resolveTaskActivationGate(blocked, taskId, "approval:launch", {
+      rationale: "Wrong requirement.", evidenceClaims: [{ requirement: "Email", evidenceId: evidence.id }]
+    })).toThrow(/missing: Signed launch approval/);
+    const resolved = resolveTaskActivationGate(blocked, taskId, "approval:launch", {
+      rationale: "The signed approval was reviewed and accepted.",
+      evidenceClaims: [{ requirement: "Signed launch approval", evidenceId: evidence.id }]
+    }, new Date("2026-07-18T01:00:00.000Z"));
+    expect(resolved.tasks[0]).toMatchObject({
+      activationGates: [{ status: "satisfied", evidenceClaims: [{ requirement: "Signed launch approval", evidenceId: evidence.id }] }],
+      execution: { status: "queued" }
+    });
+    expect(transitionTask(resolved, taskId, { status: "in_progress", rationale: "Approval and prerequisites are clear." }).tasks[0].execution?.status).toBe("in_progress");
   });
 });

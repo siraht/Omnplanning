@@ -79,6 +79,9 @@ describe("approved project integration", () => {
       status: "blocked",
       rationale: expect.stringContaining("approval from")
     });
+    expect(projectTasks.find((task) => task.id.endsWith("obtain-final-acceptance"))?.activationGates).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "approval", owner: expect.any(String), status: "pending", requiredEvidence: expect.any(Array) })
+    ]));
     expect(projectDecisions).toHaveLength(2);
     expect(projectDecisions.every((decision) => decision.approvalState === "approved")).toBe(true);
     expect(integrated.graph.edges.filter((edge) => edge.id.startsWith(prefix))).toHaveLength(preview.effects.dependencyEdges);

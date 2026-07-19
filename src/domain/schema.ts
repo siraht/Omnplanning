@@ -156,6 +156,26 @@ export const taskCompletionContractSchema = z.object({
   sourceTaskId: nonEmpty,
   approvedPreviewHash: nonEmpty
 });
+export const taskActivationGateSchema = z.object({
+  id: nonEmpty,
+  kind: z.enum(["access", "approval", "consent"]),
+  owner: nonEmpty,
+  criterion: nonEmpty,
+  requiredEvidence: z.array(nonEmpty).min(1).max(20),
+  status: z.enum(["pending", "satisfied"]),
+  evidenceClaims: z.array(z.object({ requirement: nonEmpty, evidenceId: nonEmpty })).optional(),
+  resolvedAt: isoDate.optional(),
+  rationale: nonEmpty.optional()
+}).superRefine((gate, context) => {
+  if (new Set(gate.requiredEvidence).size !== gate.requiredEvidence.length) context.addIssue({ code: "custom", path: ["requiredEvidence"], message: "activation-gate evidence requirements must be unique" });
+  if (gate.status === "satisfied") {
+    const claims = gate.evidenceClaims ?? [];
+    const claimRequirements = claims.map((claim) => claim.requirement);
+    if (!gate.resolvedAt || !gate.rationale || new Set(claimRequirements).size !== claimRequirements.length || gate.requiredEvidence.some((requirement) => !claimRequirements.includes(requirement)) || claimRequirements.some((requirement) => !gate.requiredEvidence.includes(requirement))) {
+      context.addIssue({ code: "custom", message: "satisfied activation gates require exact evidence coverage, resolution time, and rationale" });
+    }
+  }
+});
 export const graphNodeTypeSchema = z.enum([
   "outcome",
   "state",
@@ -200,6 +220,7 @@ export const planGraphNodeSchema = z.object({
   status: z.enum(["known", "unknown", "assumed", "stale", "review_needed"]),
   payloadRef: nonEmpty.optional(),
   completionContract: taskCompletionContractSchema.optional(),
+  activationGates: z.array(taskActivationGateSchema).optional(),
   execution: taskExecutionSchema.optional()
 }).superRefine((node, context) => {
   if (node.execution && node.type !== "task") {
@@ -207,6 +228,15 @@ export const planGraphNodeSchema = z.object({
   }
   if (node.completionContract && node.type !== "task") {
     context.addIssue({ code: "custom", path: ["completionContract"], message: "only task nodes may carry a completion contract" });
+  }
+  if (node.activationGates?.length && node.type !== "task") {
+    context.addIssue({ code: "custom", path: ["activationGates"], message: "only task nodes may carry activation gates" });
+  }
+  if (node.activationGates && new Set(node.activationGates.map((gate) => gate.id)).size !== node.activationGates.length) {
+    context.addIssue({ code: "custom", path: ["activationGates"], message: "task activation gate ids must be unique" });
+  }
+  if (node.execution?.status === "in_progress" && node.activationGates?.some((gate) => gate.status === "pending")) {
+    context.addIssue({ code: "custom", path: ["execution", "status"], message: "tasks cannot be in progress while an activation gate is pending" });
   }
   if (node.execution?.status === "completed" && node.execution.completionEvidenceIds.length === 0) {
     context.addIssue({

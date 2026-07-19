@@ -8,6 +8,11 @@ export const taskTransitionSchema = z.object({
   completionEvidenceClaims: z.array(z.object({ requirement: z.string().trim().min(1), evidenceId: z.string().min(1) })).default([])
 });
 
+export const taskGateResolutionSchema = z.object({
+  rationale: z.string().trim().min(1).max(5_000),
+  evidenceClaims: z.array(z.object({ requirement: z.string().trim().min(1), evidenceId: z.string().min(1) })).min(1).max(20)
+});
+
 export type TaskTransition = z.infer<typeof taskTransitionSchema>;
 
 const allowedTransitions: Record<TaskTransition["status"], TaskTransition["status"][]> = {
@@ -42,6 +47,8 @@ export function transitionTask(world: PlanningWorld, taskId: string, rawTransiti
   if (transition.status === "in_progress") {
     const blockers = taskPrerequisiteBlockers(world, taskId);
     if (blockers.length) throw new Error(`task prerequisites are incomplete: ${blockers.map((blocker) => `${blocker.label} (${blocker.status})`).join(", ")}`);
+    const pendingGates = task.activationGates?.filter((gate) => gate.status === "pending") ?? [];
+    if (pendingGates.length) throw new Error(`task activation gates are unresolved: ${pendingGates.map((gate) => `${gate.kind} from ${gate.owner}`).join(", ")}`);
   }
   const acceptedEvidenceIds = new Set(
     world.evidence.filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change").map((item) => item.id)
@@ -89,4 +96,43 @@ export function transitionTask(world: PlanningWorld, taskId: string, rawTransiti
     tasks: world.tasks.map(updateNode),
     graph: { ...world.graph, nodes: world.graph.nodes.map(updateNode) }
   };
+}
+
+/** Resolves one externally owned task gate from exact, accepted evidence coverage and requeues the task only after every gate is satisfied. */
+export function resolveTaskActivationGate(world: PlanningWorld, taskId: string, gateId: string, rawResolution: unknown, now = new Date()): PlanningWorld {
+  const resolution = taskGateResolutionSchema.parse(rawResolution);
+  const task = world.tasks.find((item) => item.id === taskId);
+  if (!task) throw new Error(`task not found: ${taskId}`);
+  const gate = task.activationGates?.find((candidate) => candidate.id === gateId);
+  if (!gate) throw new Error(`task activation gate not found: ${gateId}`);
+  if (gate.status === "satisfied") throw new Error(`task activation gate is already satisfied: ${gateId}`);
+  const acceptedEvidenceIds = new Set(world.evidence.filter((item) => item.reviewStatus === "applied" || item.reviewStatus === "no_change").map((item) => item.id));
+  const unknownEvidence = resolution.evidenceClaims.filter((claim) => !acceptedEvidenceIds.has(claim.evidenceId)).map((claim) => claim.evidenceId);
+  if (unknownEvidence.length) throw new Error(`activation-gate evidence is not accepted: ${[...new Set(unknownEvidence)].join(", ")}`);
+  const claimRequirements = resolution.evidenceClaims.map((claim) => claim.requirement);
+  const missing = gate.requiredEvidence.filter((requirement) => !claimRequirements.includes(requirement));
+  const extra = claimRequirements.filter((requirement) => !gate.requiredEvidence.includes(requirement));
+  if (missing.length || extra.length || new Set(claimRequirements).size !== claimRequirements.length) {
+    throw new Error(`activation-gate evidence must map every declared requirement exactly; missing: ${missing.join(", ") || "none"}; extra: ${extra.join(", ") || "none"}`);
+  }
+  const resolvedAt = now.toISOString();
+  const update = (node: PlanningWorld["tasks"][number]) => {
+    if (node.id !== taskId) return node;
+    const activationGates = node.activationGates!.map((candidate) => candidate.id === gateId ? {
+      ...candidate,
+      status: "satisfied" as const,
+      evidenceClaims: resolution.evidenceClaims,
+      resolvedAt,
+      rationale: resolution.rationale
+    } : candidate);
+    const allSatisfied = activationGates.every((candidate) => candidate.status === "satisfied");
+    const execution = allSatisfied && node.execution?.status === "blocked" ? {
+      ...node.execution,
+      status: "queued" as const,
+      updatedAt: resolvedAt,
+      rationale: "Every declared activation gate is supported by accepted evidence; the task is queued behind its graph prerequisites."
+    } : node.execution;
+    return { ...node, activationGates, execution };
+  };
+  return { ...world, tasks: world.tasks.map(update), graph: { ...world.graph, nodes: world.graph.nodes.map(update) } };
 }

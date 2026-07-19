@@ -1704,12 +1704,33 @@ describe("API mutation integrity", () => {
       previewHash: preview.previewHash
     });
     expect(approval.status).toBe(200);
-    const approved = await approval.json() as { committed: boolean; world: { tasks: Array<{ id: string }>; decisions: Array<{ id: string }>; computationRuns: Array<{ methodUsed: string }> } };
+    const approved = await approval.json() as { committed: boolean; world: { tasks: Array<{ id: string; activationGates?: Array<{ id: string; requiredEvidence: string[]; status: string }> }>; decisions: Array<{ id: string }>; computationRuns: Array<{ methodUsed: string }> } };
     expect(approved.committed).toBe(true);
     expect(approved.world.tasks.filter((task) => task.id.startsWith(`project:${projectId}:task:`))).toHaveLength(19);
     expect(approved.world.decisions.filter((decision) => decision.id.startsWith(`project:${projectId}:decision:`))).toHaveLength(2);
     expect(approved.world.computationRuns.at(-1)?.methodUsed).toBe("bounded_exhaustive_project_route_analysis");
     expect(repository.listVersions(caseId).at(-1)?.changeSummary).toContain(projectId);
+
+    const gatedTask = approved.world.tasks.find((task) => task.activationGates?.some((gate) => gate.status === "pending"))!;
+    const gate = gatedTask.activationGates![0];
+    const evidenceResponse = await post("/api/evidence", "project-gate-evidence", {
+      caseId,
+      evidence: {
+        sourceType: "file_upload", sourceRecordId: "project-gate-proof", observation: "The external authority supplied the required approval record.",
+        observedAt: new Date().toISOString(), provenance: ["reviewed approval artifact"], affectedVariables: ["project gate"], affectedRoutes: [],
+        descriptiveStrength: "strong", direction: "positive", reliability: "high", freshness: "fresh", dependencyLinks: [], duplicateEvidenceLinks: []
+      }
+    });
+    const evidenceProposal = await evidenceResponse.json() as { proposal: { id: string } };
+    expect((await post(`/api/evidence/${evidenceProposal.proposal.id}/review`, "project-gate-evidence-review", { decision: "accept_no_change", rationale: "The artifact is authentic and satisfies the declared gate requirement." })).status).toBe(200);
+    const evidenceId = repository.getWorld(caseId)!.evidence.at(-1)!.id;
+    const gateResolution = await post(`/api/tasks/${encodeURIComponent(gatedTask.id)}/gates/${encodeURIComponent(gate.id)}/resolve`, "project-gate-resolve", {
+      caseId,
+      rationale: "Every gate requirement is mapped to the reviewed approval artifact.",
+      evidenceClaims: gate.requiredEvidence.map((requirement) => ({ requirement, evidenceId }))
+    });
+    expect(gateResolution.status).toBe(200);
+    expect(await gateResolution.json()).toMatchObject({ task: { id: gatedTask.id, activationGates: [expect.objectContaining({ id: gate.id, status: "satisfied" })] } });
 
     const stale = await post(`/api/cases/${caseId}/projects/approve`, "project-integration-stale", {
       request,

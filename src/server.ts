@@ -45,7 +45,7 @@ import { previewEvidenceIngestion } from "./evidence/ingestion.js";
 import { solveExecutionPlan } from "./planning/solver.js";
 import { applyRoutePlanningResult, planRoutes } from "./planning/routePlanner.js";
 import { buildOperatingGuide, OperatingGuideUnavailableError } from "./planning/operatingGuide.js";
-import { transitionTask } from "./execution/tasks.js";
+import { resolveTaskActivationGate, transitionTask } from "./execution/tasks.js";
 import { recordApprovedDecision } from "./decisions/journal.js";
 import { OmndictionClient, OmndictionUnavailableError, type OmndictionGateway } from "./omndiction/client.js";
 import {
@@ -1461,6 +1461,35 @@ export function createApp(dependencies: AppDependencies = {}): Express {
               message: error instanceof Error ? error.message : "invalid task transition"
             }
           }
+        };
+      }
+    });
+  });
+  app.post("/api/tasks/:taskId/gates/:gateId/resolve", (request, response) => {
+    void executeMutation(request, response, "POST:/api/tasks/:taskId/gates/:gateId/resolve", (actorSource) => {
+      const caseId = String(request.body.caseId ?? "");
+      const world = repository.getWorld(caseId);
+      if (!world) return { status: 404, body: { error: { code: "case_not_found", message: "case not found" } } };
+      try {
+        const proposed = resolveTaskActivationGate(world, request.params.taskId, request.params.gateId, request.body);
+        const committed = repository.commitWorld(
+          proposed,
+          actorSource,
+          "manual_edit",
+          `Resolved activation gate ${request.params.gateId} for task ${request.params.taskId}: ${String(request.body.rationale)}`
+        );
+        return {
+          status: 200,
+          body: {
+            caseId,
+            task: committed.tasks.find((task) => task.id === request.params.taskId),
+            versionId: committed.planVersions.at(-1)?.id
+          }
+        };
+      } catch (error) {
+        return {
+          status: 422,
+          body: { error: { code: "invalid_task_gate_resolution", message: error instanceof Error ? error.message : "invalid task gate resolution" } }
         };
       }
     });
