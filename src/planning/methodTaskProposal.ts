@@ -65,6 +65,16 @@ type CandidateSeed = {
 
 const outputIds = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
+/** Read only structurally valid direct orderings from a completed method result. */
+function outputOrderings(value: unknown): Array<{ before: string; after: string }> {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is { before: string; after: string } => Boolean(
+    item && typeof item === "object"
+    && typeof (item as { before?: unknown }).before === "string"
+    && typeof (item as { after?: unknown }).after === "string"
+  ));
+}
+
 function sequentialSeeds(
   ids: string[],
   labelFor: (id: string) => string,
@@ -115,10 +125,12 @@ function proposalSeeds(request: PlanningMethodRequest, selectedMethod: z.infer<t
   if (selectedMethod === "partial_order") {
     const steps = request.partialOrder!.steps;
     const indexes = new Map(steps.map((step, index) => [step.id, index]));
+    const resolvedOrderings = outputOrderings(output.resolvedOrderings);
+    const effectiveOrderings = resolvedOrderings.length ? resolvedOrderings : request.partialOrder!.orderings;
     return steps.map((step) => ({
       sourceId: step.id,
       label: step.label,
-      dependencyIndexes: request.partialOrder!.orderings.filter((ordering) => ordering.after === step.id).map((ordering) => indexes.get(ordering.before)!)
+      dependencyIndexes: [...new Set(effectiveOrderings.filter((ordering) => ordering.after === step.id).map((ordering) => indexes.get(ordering.before)!))]
     }));
   }
   const transitions = new Map(request.stateReachability!.transitions.map((transition) => [transition.id, transition]));
@@ -162,6 +174,7 @@ export function previewMethodTaskProposal(input: unknown): MethodTaskProposal {
     };
   });
   const proposalHash = hashJson({ requestHash: analysis.requestHash, selectedMethod: parsed.selectedMethod, sourceGuarantee: result.guarantee, taskCandidates });
+  const addedResolutionOrderings = parsed.selectedMethod === "partial_order" ? outputOrderings(result.output.addedOrderings) : [];
   return {
     contractVersion: "1.0",
     committed: false,
@@ -175,6 +188,7 @@ export function previewMethodTaskProposal(input: unknown): MethodTaskProposal {
     warnings: [
       "Method costs and durations retain their declared units and are not converted into focused hours.",
       "Dependency candidates preserve only ordering declared by the selected method; they do not invent route alternatives, risks, evidence, authority, resources, or approval.",
+      ...(addedResolutionOrderings.length ? [`The partial-order resolver added ${addedResolutionOrderings.length} acyclic threat-resolution constraint${addedResolutionOrderings.length === 1 ? "" : "s"}; each is preserved as a proposed dependency and still requires human review.`] : []),
       ...(result.guarantee === "bounded_approximation" ? ["The selected method contains an approximation; inspect its diagnostics before using the proposal."] : [])
     ],
     handoffBoundary: "A person must select candidates and complete atomicity, ownership, effort, deliverables, evidence, gates, risks, alternatives, and route decision inputs before project analysis or case approval."

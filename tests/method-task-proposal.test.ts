@@ -40,6 +40,31 @@ describe("method output task proposals", () => {
     ]);
   });
 
+  it("preserves automatically resolved partial-order constraints as proposed dependencies", () => {
+    const request = example();
+    request.methods = ["partial_order"];
+    request.partialOrder = {
+      initialFacts: [],
+      steps: [
+        { id: "produce", label: "Produce", preconditions: [], addEffects: ["token"], deleteEffects: [] },
+        { id: "consume", label: "Consume", preconditions: ["token"], addEffects: ["done"], deleteEffects: [] },
+        { id: "disrupt", label: "Disrupt", preconditions: [], addEffects: [], deleteEffects: ["token"] }
+      ],
+      orderings: [{ before: "produce", after: "consume" }],
+      causalLinks: [{ producer: "produce", consumer: "consume", condition: "token" }],
+      resolutionMode: "resolve"
+    };
+
+    const proposal = previewMethodTaskProposal({ request, selectedMethod: "partial_order" });
+
+    expect(proposal.taskCandidates).toEqual([
+      expect.objectContaining({ sourceId: "produce", dependencyCandidateIds: [] }),
+      expect.objectContaining({ sourceId: "consume", dependencyCandidateIds: [expect.stringContaining("produce")] }),
+      expect.objectContaining({ sourceId: "disrupt", dependencyCandidateIds: [expect.stringContaining("consume")] })
+    ]);
+    expect(proposal.warnings).toContain("The partial-order resolver added 1 acyclic threat-resolution constraint; each is preserved as a proposed dependency and still requires human review.");
+  });
+
   it("rejects methods that are absent, infeasible, or non-actionable", () => {
     const request = example();
     request.methods = ["temporal_network"];
