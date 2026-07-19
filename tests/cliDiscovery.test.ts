@@ -14,6 +14,7 @@ describe("CLI discovery", () => {
     expect(document.commands.map((command) => command.name)).toContain("project-analyze");
     expect(document.commands.map((command) => command.name)).toContain("project-revision-preview");
     expect(document.commands.map((command) => command.name)).toContain("method-task-preview");
+    expect(document.commands.map((command) => command.name)).toContain("debt-approve");
     expect(document.commands.map((command) => command.name)).toContain("portfolio-analyze");
     expect(document.contracts.map((contract) => contract.name)).toContain("planning-portfolio");
     expect(document.contracts.map((contract) => contract.name)).toEqual(contractNames());
@@ -25,6 +26,10 @@ describe("CLI discovery", () => {
   it("emits live JSON Schemas and rejects unknown contracts pedagogically", () => {
     expect(contractJsonSchema("debt-payoff")).toMatchObject({
       $id: "https://omnplanning.local/contracts/debt-payoff.schema.json",
+      type: "object"
+    });
+    expect(contractJsonSchema("debt-payoff-approval")).toMatchObject({
+      $id: "https://omnplanning.local/contracts/debt-payoff-approval.schema.json",
       type: "object"
     });
     expect(contractJsonSchema("project-corpus")).toMatchObject({

@@ -53,6 +53,34 @@ describe("CLI process contract", () => {
     expect(existsSync(database)).toBe(true);
   });
 
+  it("previews and commits an exact debt strategy into an existing case", () => {
+    const database = join(directory, "debt-approval.db");
+    const created = run(["new", "--goal", "Pay off debt safely", "--template", "debt_payoff", "--db", database]);
+    expect(created.status).toBe(0);
+    const caseId = JSON.parse(created.stdout).caseId as string;
+    const rationale = "Current records support the lowest modeled interest route while preserving the buffer.";
+    const preview = run([
+      "debt-approval-preview", "--case", caseId, "--input", resolve("examples/debt-payoff.json"),
+      "--strategy", "avalanche", "--rationale", rationale, "--db", database
+    ]);
+    expect(preview.status).toBe(0);
+    expect(preview.stderr).toBe("");
+    const previewReceipt = JSON.parse(preview.stdout);
+    expect(previewReceipt).toMatchObject({ committed: false, selectedStrategy: "avalanche", effects: { executableTasks: 8 } });
+    const approval = run([
+      "debt-approve", "--case", caseId, "--input", resolve("examples/debt-payoff.json"),
+      "--strategy", "avalanche", "--rationale", rationale, "--approve-hash", previewReceipt.previewHash, "--db", database
+    ]);
+    expect(approval.status).toBe(0);
+    expect(approval.stderr).toBe("");
+    expect(JSON.parse(approval.stdout)).toMatchObject({ committed: true, operation: "debt-approve", caseId, selectedStrategy: "avalanche" });
+    const shown = run(["show", "--case", caseId, "--full", "--db", database]);
+    expect(JSON.parse(shown.stdout).world).toMatchObject({
+      routes: expect.arrayContaining([expect.objectContaining({ id: "domain:debt-payoff:route:avalanche" })]),
+      tasks: expect.arrayContaining([expect.objectContaining({ id: "domain:debt-payoff:task:debt.verify" })])
+    });
+  });
+
   it("analyzes the complete twenty-project dogfood corpus as machine-readable JSON", () => {
     const result = run(["project-analyze", "--input", resolve("examples/project-dogfood-corpus.json")]);
     expect(result.status).toBe(0);

@@ -18,6 +18,7 @@ import { buildOperatingGuide } from "./planning/operatingGuide.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 import { runKernelPreview } from "./computation/kernels.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
+import { applyDebtPayoffIntegration, previewDebtPayoffIntegration } from "./domainPacks/debtPayoffIntegration.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { previewMethodTaskProposal } from "./planning/methodTaskProposal.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
@@ -468,6 +469,63 @@ program
           }
         }));
     process.stdout.write(JSON.stringify({ committed: false, result: { ...result, projections } }, null, 2) + "\n");
+  });
+
+program
+  .command("debt-approval-preview")
+  .description("Preview the exact case effects of one feasible debt strategy without mutating the case.")
+  .requiredOption("--case <id>", "case id")
+  .requiredOption("--input <path>", "debt payoff request JSON path")
+  .requiredOption("--strategy <name>", "avalanche | snowball | buffer_then_avalanche")
+  .requiredOption("--rationale <text>", "human approval rationale")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { case: string; input: string; strategy: string; rationale: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const world = repo.getWorld(options.case);
+      if (!world) throw new Error(`case not found: ${options.case}`);
+      const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+      process.stdout.write(JSON.stringify(previewDebtPayoffIntegration(world, {
+        contractVersion: "1.0",
+        request,
+        selectedStrategy: options.strategy,
+        rationale: options.rationale
+      }), null, 2) + "\n");
+    } finally {
+      repo.close();
+    }
+  });
+
+program
+  .command("debt-approve")
+  .description("Commit one exact debt strategy preview into versioned case execution.")
+  .requiredOption("--case <id>", "case id")
+  .requiredOption("--input <path>", "debt payoff request JSON path")
+  .requiredOption("--strategy <name>", "avalanche | snowball | buffer_then_avalanche")
+  .requiredOption("--rationale <text>", "human approval rationale")
+  .requiredOption("--approve-hash <sha256>", "exact hash returned by debt-approval-preview")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { case: string; input: string; strategy: string; rationale: string; approveHash: string; db: string }) => {
+    const repo = new PlanningRepository(options.db);
+    try {
+      const world = repo.getWorld(options.case);
+      if (!world) throw new Error(`case not found: ${options.case}`);
+      const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+      const approval = { contractVersion: "1.0", request, selectedStrategy: options.strategy, rationale: options.rationale };
+      const actorSource = { actorId: "cli-user", actorType: "user" as const, source: "omnplan-v2 debt-approve" };
+      const proposed = applyDebtPayoffIntegration(world, approval, options.approveHash, actorSource);
+      const committed = repo.commitWorld(proposed, actorSource, "computation", `Approved exact debt-payoff strategy ${options.strategy}.`);
+      process.stdout.write(JSON.stringify({
+        committed: true,
+        operation: "debt-approve",
+        caseId: committed.case.id,
+        selectedStrategy: options.strategy,
+        approvedPreviewHash: options.approveHash,
+        versionId: committed.planVersions.at(-1)?.id
+      }, null, 2) + "\n");
+    } finally {
+      repo.close();
+    }
   });
 
 program

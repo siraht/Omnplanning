@@ -4,6 +4,7 @@ import { z, type ZodType } from "zod";
 import { kernelRequestSchema } from "./computation/kernels.js";
 import { planningWorldSchema } from "./domain/schema.js";
 import { debtPayoffInputSchema } from "./domainPacks/debtPayoff.js";
+import { debtPayoffApprovalRequestSchema } from "./domainPacks/debtPayoffIntegration.js";
 import { planningMethodRequestSchema } from "./planning/methodEngine.js";
 import { methodTaskProposalRequestSchema } from "./planning/methodTaskProposal.js";
 import { projectCorpusRequestSchema } from "./planning/projectDecomposition.js";
@@ -18,6 +19,7 @@ const contractSchemas = {
   "analysis-request": kernelRequestSchema,
   "case-archive": caseArchiveSchema,
   "debt-payoff": debtPayoffInputSchema,
+  "debt-payoff-approval": debtPayoffApprovalRequestSchema,
   "planning-methods": planningMethodRequestSchema,
   "method-task-proposal": methodTaskProposalRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
@@ -95,6 +97,8 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       { name: "restore", kind: "write", mutates: true, output: "json" },
       { name: "analysis-preview", kind: "compute", mutates: false, output: "json" },
       { name: "debt-plan", kind: "compute", mutates: false, output: "json" },
+      { name: "debt-approval-preview", kind: "compute", mutates: false, output: "json" },
+      { name: "debt-approve", kind: "write", mutates: true, exactApprovalHash: true, output: "json" },
       { name: "methods-analyze", kind: "compute", mutates: false, output: "json" },
       { name: "method-task-preview", kind: "compute", mutates: false, output: "json" },
       { name: "portfolio-analyze", kind: "compute", mutates: false, output: "json" },
@@ -146,7 +150,7 @@ CLI contract: ${CLI_CONTRACT_VERSION}
 1. Inspect with \`list\`, then \`triage\` or \`status --case <id>\`.
 2. Preview creation with \`new --goal ... --template ... --dry-run\`.
 3. Execute the same command without \`--dry-run\`, capture \`caseId\`, and inspect it with \`show --case <id>\`.
-4. Use \`analysis-preview\`, \`debt-plan\`, \`methods-analyze\`, \`method-task-preview\`, \`portfolio-analyze\`, \`project-analyze\`, or \`project-revision-preview\` for non-mutating typed computation.
+4. Use \`analysis-preview\`, \`debt-plan\`, \`debt-approval-preview\`, \`methods-analyze\`, \`method-task-preview\`, \`portfolio-analyze\`, \`project-analyze\`, or \`project-revision-preview\` for non-mutating typed computation.
 5. Export a dossier or operating guide only after assumptions, evidence gaps, and approvals are visible.
 6. Back up before destructive or restorative work. Imports and workspace restores preview by default and require their exact validated hash.
 
@@ -160,6 +164,7 @@ Set \`SOURCE_DATE_EPOCH=<unix-seconds>\` when a generated preview must be byte-r
 
 \`omnplan-v2 new --goal "Pay off my debt in one year" --template debt_payoff --dry-run\`  
 \`omnplan-v2 debt-plan --input examples/debt-payoff.json\`  
+\`omnplan-v2 debt-approval-preview --case <id> --input examples/debt-payoff.json --strategy avalanche --rationale "Current records support the lowest modeled interest route."\`
 \`omnplan-v2 methods-analyze --input examples/planning-methods.json\`  
 \`omnplan-v2 method-task-preview --input examples/planning-methods.json --method goal_regression\`
 \`omnplan-v2 portfolio-analyze --compact --input examples/portfolio-workflows.json\`  
@@ -173,7 +178,7 @@ Treat every forecast and optimized plan as conditional. Preserve provenance, dis
 }
 
 const completionCommands = [
-  "analysis-preview", "backup", "capabilities", "completion", "debt-plan", "delete-case", "doctor", "export",
+  "analysis-preview", "backup", "capabilities", "completion", "debt-approval-preview", "debt-approve", "debt-plan", "delete-case", "doctor", "export",
   "import-case", "init-sample", "list", "method-task-preview", "methods-analyze", "new", "portfolio-analyze", "project-analyze", "project-revision-preview", "restore", "restore-backup", "robot-docs",
   "schema", "show", "smoke", "status", "triage", "validate-sample"
 ];
