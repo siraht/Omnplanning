@@ -15,6 +15,7 @@ import {
 import {
   IdempotencyConflictError,
   PlanningRepository,
+  PortfolioMembershipConflictError,
   type StoredIdempotentResponse
 } from "./storage/repository.js";
 import { seedWorldFromTemplate, templateCatalog, type TemplateId } from "./templates/templates.js";
@@ -80,6 +81,12 @@ import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
 import { applyProjectIntegration, previewProjectIntegration } from "./planning/projectIntegration.js";
 import { applyOutcomeContractRevision, previewOutcomeContractRevision } from "./planning/outcomeRevision.js";
+import {
+  approvePlanningPortfolio,
+  inspectPlanningPortfolio,
+  previewPlanningPortfolio,
+  restorePortfolioVersionToDraft
+} from "./planning/portfolioService.js";
 
 type ActorSource = {
   actorId: string;
@@ -425,7 +432,8 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       try {
         return { status: 200, body: repository.deleteCase(request.params.id) };
       } catch (error) {
-        return { status: 404, body: { error: { code: "case_not_found", message: error instanceof Error ? error.message : "case not found" } } };
+        const membershipConflict = error instanceof PortfolioMembershipConflictError;
+        return { status: membershipConflict ? 409 : 404, body: { error: { code: membershipConflict ? error.code : "case_not_found", message: error instanceof Error ? error.message : "case not found" } } };
       }
     }, { persistResponse: false });
   });
@@ -2298,6 +2306,118 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         };
       }
     });
+  });
+
+  app.get("/api/portfolios", (_request, response) => {
+    response.json({ portfolios: repository.listPortfolios().map((portfolio) => {
+      try {
+        const inspection = inspectPlanningPortfolio(repository, portfolio.id);
+        return {
+          id: portfolio.id,
+          name: portfolio.request.name,
+          outcome: portfolio.request.outcome,
+          status: inspection.status,
+          memberCount: portfolio.request.cases.length,
+          currentVersionId: portfolio.currentVersionId,
+          updatedAt: portfolio.updatedAt,
+          changedCaseCount: inspection.changedCases.length
+        };
+      } catch (error) {
+        return { id: portfolio.id, name: portfolio.request.name, status: "invalid", error: validationErrorMessage(error, "portfolio inspection failed") };
+      }
+    }) });
+  });
+
+  app.post("/api/portfolios/drafts", (request, response) => {
+    void executeMutation(request, response, "POST:/api/portfolios/drafts", (actorSource) => {
+      try {
+        const preview = previewPlanningPortfolio(repository, request.body.request);
+        const portfolio = repository.savePortfolioDraft(preview.request, actorSource);
+        return { status: portfolio.currentVersionId ? 200 : 201, body: { committed: true, portfolio, preview } };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "portfolio_draft_invalid", message: validationErrorMessage(error, "portfolio draft invalid") } } };
+      }
+    });
+  });
+
+  app.post("/api/portfolios/preview", (request, response) => {
+    void executeMutation(request, response, "POST:/api/portfolios/preview", () => {
+      try {
+        return { status: 200, body: previewPlanningPortfolio(repository, request.body.request) };
+      } catch (error) {
+        return { status: 422, body: { error: { code: "portfolio_preview_invalid", message: validationErrorMessage(error, "portfolio preview invalid") } } };
+      }
+    });
+  });
+
+  app.post("/api/portfolios/:id/approve", (request, response) => {
+    void executeMutation(request, response, "POST:/api/portfolios/:id/approve", (actorSource) => {
+      if (request.body.request?.portfolioId !== request.params.id) return { status: 422, body: { error: { code: "portfolio_id_mismatch", message: "request portfolioId must exactly match the URL" } } };
+      try {
+        const version = approvePlanningPortfolio(
+          repository,
+          request.body.request,
+          String(request.body.previewHash ?? ""),
+          String(request.body.changeSummary ?? ""),
+          actorSource
+        );
+        return { status: 200, body: { committed: true, portfolioId: request.params.id, version, inspection: inspectPlanningPortfolio(repository, request.params.id) } };
+      } catch (error) {
+        const message = validationErrorMessage(error, "portfolio approval failed");
+        const notFound = /not found/.test(message);
+        return { status: notFound ? 404 : 409, body: { error: { code: notFound ? "portfolio_not_found" : "portfolio_approval_conflict", message } } };
+      }
+    });
+  });
+
+  app.get("/api/portfolios/:id", (request, response) => {
+    try {
+      response.json(inspectPlanningPortfolio(repository, request.params.id));
+    } catch (error) {
+      response.status(404).json({ error: { code: "portfolio_not_found", message: validationErrorMessage(error, "portfolio not found") } });
+    }
+  });
+
+  app.get("/api/portfolios/:id/versions", (request, response) => {
+    if (!repository.getPortfolio(request.params.id)) response.status(404).json({ error: { code: "portfolio_not_found", message: "portfolio not found" } });
+    else response.json({ versions: repository.listPortfolioVersions(request.params.id) });
+  });
+
+  app.get("/api/portfolios/:id/versions/:versionId", (request, response) => {
+    const version = repository.getPortfolioVersion(request.params.id, request.params.versionId);
+    if (!version) response.status(404).json({ error: { code: "portfolio_version_not_found", message: "portfolio version not found" } });
+    else response.json(version);
+  });
+
+  app.post("/api/portfolios/:id/versions/:versionId/restore", (request, response) => {
+    void executeMutation(request, response, "POST:/api/portfolios/:id/versions/:versionId/restore", (actorSource) => {
+      try {
+        const version = repository.getPortfolioVersion(request.params.id, request.params.versionId);
+        if (!version) return { status: 404, body: { error: { code: "portfolio_version_not_found", message: "portfolio version not found" } } };
+        previewPlanningPortfolio(repository, version.request);
+        return { status: 200, body: { committed: true, restoredAs: "draft", portfolio: restorePortfolioVersionToDraft(repository, request.params.id, request.params.versionId, actorSource) } };
+      } catch (error) {
+        return { status: 409, body: { error: { code: "portfolio_version_restore_conflict", message: validationErrorMessage(error, "portfolio version restore failed") } } };
+      }
+    });
+  });
+
+  app.get("/api/portfolios/:id/ledger", (request, response) => {
+    if (!repository.getPortfolio(request.params.id)) response.status(404).json({ error: { code: "portfolio_not_found", message: "portfolio not found" } });
+    else response.json({ entries: repository.listPortfolioLedger(request.params.id) });
+  });
+
+  app.delete("/api/portfolios/:id", (request, response) => {
+    void executeMutation(request, response, "DELETE:/api/portfolios/:id", () => {
+      if (request.body.confirmPortfolioId !== request.params.id || request.body.confirmation !== "DELETE") {
+        return { status: 422, body: { error: { code: "delete_confirmation_required", message: "confirmPortfolioId must exactly match the portfolio ID and confirmation must be DELETE" } } };
+      }
+      try {
+        return { status: 200, body: repository.deletePortfolio(request.params.id) };
+      } catch (error) {
+        return { status: 404, body: { error: { code: "portfolio_not_found", message: validationErrorMessage(error, "portfolio not found") } } };
+      }
+    }, { persistResponse: false });
   });
 
   app.get("/api/cases/:id/notifications", (request, response) => {

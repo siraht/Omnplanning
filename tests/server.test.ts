@@ -1689,6 +1689,74 @@ describe("API mutation integrity", () => {
     });
   });
 
+  it("creates, previews, approves, monitors, restores, and deletes a real cross-case portfolio", async () => {
+    const firstResponse = await post("/api/cases", "portfolio-case-first", { goal: "Protect financial runway", template: "business_launch" });
+    const secondResponse = await post("/api/cases", "portfolio-case-second", { goal: "Build a durable acquisition skill", template: "skill_acquisition" });
+    const first = await firstResponse.json() as { caseId: string; world: ReturnType<PlanningRepository["getWorld"]> & object };
+    const second = await secondResponse.json() as { caseId: string; world: ReturnType<PlanningRepository["getWorld"]> & object };
+    const request = {
+      portfolioId: "portfolio-api-test",
+      name: "Runway and capability",
+      outcome: "Advance both cases inside protected focus capacity.",
+      periods: 2,
+      periodLabel: "week",
+      resources: [{ id: "time", label: "Focus time", unit: "hours", kind: "renewable", capacity: 10, protectedReserve: 2 }],
+      scenarios: [{ id: "base", label: "Declared operating conditions", weight: 1 }],
+      cases: [
+        {
+          caseId: first.caseId, label: "Runway", category: "floor", required: true,
+          routes: [{ id: first.world.routes[0].id, label: first.world.routes[0].pathNarrative, scenarioUtility: { base: 80 }, resourceDemandByPeriod: { time: { "1": 2, "2": 2 } } }]
+        },
+        {
+          caseId: second.caseId, label: "Capability", category: "growth", required: false,
+          routes: [{ id: second.world.routes[0].id, label: second.world.routes[0].pathNarrative, scenarioUtility: { base: 70 }, resourceDemandByPeriod: { time: { "1": 3, "2": 3 } } }]
+        }
+      ],
+      diversityFloors: { floor: 1 },
+      decisionRule: { mode: "max_weighted_utility", minimumSelectedCases: 1, maximumSelectedCases: 2 }
+    };
+
+    const previewResponse = await post("/api/portfolios/preview", "portfolio-preview", { request });
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as { committed: boolean; previewHash: string; analysis: { selected: { selections: Record<string, string> } } };
+    expect(preview).toMatchObject({ committed: false, analysis: { status: "completed" } });
+    expect(repository.listPortfolios()).toEqual([]);
+
+    const draftResponse = await post("/api/portfolios/drafts", "portfolio-draft", { request });
+    expect(draftResponse.status).toBe(201);
+    expect(await draftResponse.json()).toMatchObject({ committed: true, portfolio: { status: "draft" } });
+
+    const approvalResponse = await post(`/api/portfolios/${request.portfolioId}/approve`, "portfolio-approve", {
+      request,
+      previewHash: preview.previewHash,
+      changeSummary: "Approve the initial two-case focus set."
+    });
+    expect(approvalResponse.status).toBe(200);
+    const approval = await approvalResponse.json() as { version: { id: string }; inspection: { status: string; calendar: unknown[]; nextActions: unknown[] } };
+    expect(approval.inspection).toMatchObject({ status: "approved", calendar: expect.any(Array), nextActions: expect.any(Array) });
+    expect(approval.inspection.calendar).toHaveLength(4);
+
+    const listed = await fetch(`${baseUrl}/api/portfolios`);
+    expect(await listed.json()).toMatchObject({ portfolios: [{ id: request.portfolioId, status: "approved", memberCount: 2 }] });
+    const blockedDelete = await mutate("DELETE", `/api/cases/${first.caseId}`, "portfolio-member-delete", { confirmCaseId: first.caseId, confirmation: "DELETE" });
+    expect(blockedDelete.status).toBe(409);
+    expect(await blockedDelete.json()).toMatchObject({ error: { code: "portfolio_membership_conflict" } });
+
+    repository.commitWorld({
+      ...first.world,
+      currentReality: { ...first.world.currentReality, baselineState: `${first.world.currentReality.baselineState} Capacity changed.` }
+    }, { actorId: "test-user", actorType: "user", source: "api-test" }, "approved_replan", "Update current capacity.");
+    const stale = await fetch(`${baseUrl}/api/portfolios/${request.portfolioId}`);
+    expect(await stale.json()).toMatchObject({ status: "stale", changedCases: [{ caseId: first.caseId }] });
+
+    const restore = await post(`/api/portfolios/${request.portfolioId}/versions/${approval.version.id}/restore`, "portfolio-restore", {});
+    expect(restore.status).toBe(200);
+    expect(await restore.json()).toMatchObject({ restoredAs: "draft", portfolio: { status: "draft" } });
+    const deletion = await mutate("DELETE", `/api/portfolios/${request.portfolioId}`, "portfolio-delete", { confirmPortfolioId: request.portfolioId, confirmation: "DELETE" });
+    expect(deletion.status).toBe(200);
+    expect(await deletion.json()).toMatchObject({ deletedPortfolios: 1, deletedMembers: 2, deletedVersions: 1 });
+  });
+
   it("previews the debt payoff pack without mutating the case", async () => {
     const created = await post("/api/cases", "debt-pack-case", { goal: "Pay off my debt in a year" });
     const { caseId } = await created.json() as { caseId: string };
