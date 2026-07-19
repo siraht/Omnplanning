@@ -116,6 +116,18 @@ type ProjectAnalysis = {
   feasibleRouteCount: number;
   selectedRouteId: string | null;
   selectedRoute: Route | null;
+  sensitivity?: {
+    semantics: string;
+    recommendationStatus: "stable" | "preference_sensitive" | "constraint_sensitive" | "preference_and_constraint_sensitive";
+    runnerUp: { routeId: string; criterion: string; selectedValue: number; alternateValue: number; margin: number } | null;
+    paretoRouteIds: string[];
+    selectedDominatesRouteIds: string[];
+    routeIdsDominatingSelected: string[];
+    preferenceReversals: Array<{ kind: "decision_weight" | "scenario_weight"; inputId: string; alternateRouteId: string; currentValue: number; tieValue: number; direction: "increase" | "decrease"; relativeChange: number }>;
+    hardConstraintMargins: Array<{ constraint: string; cap: number; selectedValue: number; slack: number; slackFraction: number }>;
+    nearFeasibleAlternatives: Array<{ routeId: string; constraint: string; cap: number; routeValue: number; relaxationRequired: number; relaxationFraction: number }>;
+    diagnostics: string[];
+  } | null;
   routes?: Route[];
   workBreakdown?: WorkItem[];
   omittedDetail?: { routes: number; workBreakdownTasks: number; hint: string };
@@ -681,6 +693,36 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                         <div><dt>Max regret</dt><dd>{selected.selectedRoute.maximumRegret}</dd></div>
                       </dl>
                     </section>
+
+                    {selected.sensitivity && (
+                      <section className="project-sensitivity" aria-labelledby="project-sensitivity-title">
+                        <header>
+                          <div><p className="eyebrow">One-way sensitivity</p><h3 id="project-sensitivity-title">What would change the route?</h3></div>
+                          <strong>{displayId(selected.sensitivity.recommendationStatus)}</strong>
+                        </header>
+                        <div className="project-sensitivity__summary">
+                          <div><span>Decision margin</span><b>{selected.sensitivity.runnerUp ? `${selected.sensitivity.runnerUp.margin} vs ${displayId(selected.sensitivity.runnerUp.routeId)}` : "Only feasible route"}</b></div>
+                          <div><span>Pareto routes</span><b>{selected.sensitivity.paretoRouteIds.length}</b></div>
+                          <div><span>Routes dominated by selection</span><b>{selected.sensitivity.selectedDominatesRouteIds.length}</b></div>
+                        </div>
+                        <div className="project-sensitivity__detail">
+                          <article>
+                            <h4>Closest preference reversals</h4>
+                            {selected.sensitivity.preferenceReversals.length ? <ol>{selected.sensitivity.preferenceReversals.slice(0, 5).map((reversal) => (
+                              <li key={`${reversal.kind}:${reversal.inputId}:${reversal.alternateRouteId}`}><b>{displayId(reversal.inputId)}</b><span>{reversal.direction} from {reversal.currentValue} to {reversal.tieValue} → {displayId(reversal.alternateRouteId)}</span></li>
+                            ))}</ol> : <p>No exact one-weight reversal is published for this decision rule.</p>}
+                          </article>
+                          <article>
+                            <h4>Hard-cap margins</h4>
+                            {selected.sensitivity.hardConstraintMargins.length ? <ul>{selected.sensitivity.hardConstraintMargins.map((margin) => (
+                              <li key={margin.constraint}><b>{displayId(margin.constraint)}</b><span>{margin.slack} remaining · cap {margin.cap}</span></li>
+                            ))}</ul> : <p>No optional hard cap was declared.</p>}
+                            {selected.sensitivity.nearFeasibleAlternatives.slice(0, 3).map((alternate) => <p key={`${alternate.routeId}:${alternate.constraint}`}>Relax {displayId(alternate.constraint)} by {alternate.relaxationRequired} to admit {displayId(alternate.routeId)}.</p>)}
+                          </article>
+                        </div>
+                        <small>{selected.sensitivity.semantics}</small>
+                      </section>
+                    )}
 
                     {world && (
                       <section className="project-case-approval" aria-labelledby="project-case-approval-title">

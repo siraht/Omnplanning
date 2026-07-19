@@ -36,6 +36,18 @@ const analysis = {
     routeCombinationCount: 2,
     feasibleRouteCount: 1,
     selectedRouteId: "content=phased",
+    sensitivity: {
+      semantics: "one-way declared-input sensitivity; not a probability or robustness proof",
+      recommendationStatus: "preference_sensitive",
+      runnerUp: { routeId: "content=complete", criterion: "expected_utility", selectedValue: 84, alternateValue: 80, margin: 4 },
+      paretoRouteIds: ["content=phased", "content=complete"],
+      selectedDominatesRouteIds: [],
+      routeIdsDominatingSelected: [],
+      preferenceReversals: [{ kind: "decision_weight", inputId: "cost", alternateRouteId: "content=complete", currentValue: 10, tieValue: 14, direction: "increase", relativeChange: 0.4 }],
+      hardConstraintMargins: [{ constraint: "total_cost", cap: 1000, selectedValue: 500, slack: 500, slackFraction: 0.5 }],
+      nearFeasibleAlternatives: [{ routeId: "content=complete", constraint: "total_cost", cap: 1000, routeValue: 1050, relaxationRequired: 50, relaxationFraction: 0.05 }],
+      diagnostics: []
+    },
     selectedRoute: {
       routeId: "content=phased",
       selections: { content: "phased" },
@@ -88,6 +100,10 @@ describe("project route atlas", () => {
     expect(screen.getByText("Prototype accepted")).toBeInTheDocument();
     expect(screen.getAllByText("Approve the responsive prototype")).toHaveLength(2);
     expect(screen.getByText(/Cost exceeds cap/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What would change the route?" })).toBeInTheDocument();
+    expect(screen.getByText("preference sensitive")).toBeInTheDocument();
+    expect(screen.getByText(/increase from 10 to 14/)).toBeInTheDocument();
+    expect(screen.getByText(/Relax total cost by 50/)).toBeInTheDocument();
     await waitFor(() => expect(requests).toEqual([
       "/api/projects/examples/twenty-projects",
       "/api/projects/analyze",
