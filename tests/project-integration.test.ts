@@ -7,12 +7,17 @@ import {
   applyProjectIntegration,
   previewProjectIntegration
 } from "../src/planning/projectIntegration.js";
+import { transitionMonitoringCheck } from "../src/monitoring/workflow.js";
 
 const actor = { actorId: "planner", actorType: "user" as const, source: "project integration test" };
 const projectId = "third-space-deck-mobility";
 
 function corpus(): unknown {
   return JSON.parse(readFileSync(resolve("examples/project-dogfood-corpus.json"), "utf8"));
+}
+
+function lifeCorpus(): any {
+  return JSON.parse(readFileSync(resolve("examples/life-goal-dogfood-corpus.json"), "utf8"));
 }
 
 describe("approved project integration", () => {
@@ -104,5 +109,65 @@ describe("approved project integration", () => {
     const editedPreview = previewProjectIntegration(reapplied, request, projectId);
     const edited = applyProjectIntegration(reapplied, request, projectId, editedPreview.previewHash, actor);
     expect(edited.tasks.find((task) => task.id === retainedId)?.execution?.status).toBe("queued");
+  });
+
+  it("compiles life protections and replan triggers into ordinary evidence-backed monitoring", () => {
+    const world = buildSampleWorld();
+    const request = lifeCorpus();
+    const lifeProjectId = "enduring-partnership-and-family-life";
+    const preview = previewProjectIntegration(world, request, lifeProjectId);
+    expect(preview.effects.monitoringChecks).toBeGreaterThanOrEqual(5);
+
+    const integrated = applyProjectIntegration(world, request, lifeProjectId, preview.previewHash, actor, { now: new Date("2026-07-18T17:00:00.000Z") });
+    const prefix = `project:${lifeProjectId}:monitor:`;
+    const checks = integrated.monitoring.checks.filter((check) => check.id.startsWith(prefix));
+    expect(checks).toHaveLength(preview.effects.monitoringChecks);
+    expect(checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "stop_loss", status: "watching", label: expect.stringContaining("Protected floor") }),
+      expect.objectContaining({ kind: "tripwire", status: "watching", label: "Life-direction replan trigger" })
+    ]));
+    expect(checks.flatMap((check) => check.taskIds).every((taskId) => integrated.tasks.some((task) => task.id === taskId))).toBe(true);
+
+    const triggered = transitionMonitoringCheck(integrated, checks.find((check) => check.kind === "tripwire")!.id, "triggered", "Observed evidence invalidated the current direction.", [], actor, new Date("2026-07-19T17:00:00.000Z"));
+    expect(triggered.monitoring.checks.find((check) => check.id === checks.find((item) => item.kind === "tripwire")!.id)).toMatchObject({ status: "triggered", statusReason: "Observed evidence invalidated the current direction." });
+    expect(validatePlanningWorld(triggered)).toMatchObject({ ok: true, errors: [] });
+  });
+
+  it("compiles prospective recurring occurrences as distinct executable case work", () => {
+    const world = buildSampleWorld();
+    const request = corpus() as any;
+    const project = request.projects.find((candidate: any) => candidate.projectId === projectId);
+    project.executionModel = {
+      periods: 130,
+      periodsPerYear: 52,
+      periodLabel: "week",
+      schedulingDirection: "forward",
+      resources: [{ id: "operator", label: "Operator capacity", capacityPerPeriod: 4, capacityByPeriod: {} }]
+    };
+    for (const task of project.tasks.filter((candidate: any) => candidate.kind === "atomic")) task.schedule = {
+      resourceRequirements: { operator: 1 }, durationPeriods: 1, earliestPeriod: 1, procurementLeadPeriods: 0
+    };
+    const practice = project.tasks.find((task: any) => task.id === "measure-deck");
+    practice.executionPattern = "recurring";
+    practice.cadence = {
+      occurrencesPerYear: 4,
+      startsInYear: 1,
+      endsInYear: 2,
+      reviewEvidence: ["Quarterly mobility evidence"],
+      lifecycle: { status: "piloting", asOfYear: 1, rationale: "Test the measurement practice for two years." },
+      seasonalWindows: [],
+      missedCycles: [],
+      continuationRule: { reviewEveryOccurrences: 4, continueWhen: ["Measurements prevent rework"], pauseWhen: ["Operator capacity is constrained"], stopWhen: ["Two reviews show no useful effect"] }
+    };
+
+    const preview = previewProjectIntegration(world, request, projectId);
+    expect(preview.analysis.selectedRoute?.occurrenceSchedule).toMatchObject({ status: "feasible", plannedOccurrences: 8 });
+    expect(preview.effects.executableTasks).toBe(26);
+    const integrated = applyProjectIntegration(world, request, projectId, preview.previewHash, actor);
+    const occurrenceTasks = integrated.tasks.filter((task) => task.id.includes("task:measure-deck@y"));
+    expect(occurrenceTasks).toHaveLength(8);
+    expect(integrated.tasks.some((task) => task.id === `project:${projectId}:task:measure-deck`)).toBe(false);
+    expect(occurrenceTasks[0].label).toContain("year 1, occurrence 1");
+    expect(validatePlanningWorld(integrated)).toMatchObject({ ok: true, errors: [] });
   });
 });

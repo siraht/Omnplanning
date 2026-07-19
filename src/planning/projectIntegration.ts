@@ -24,6 +24,7 @@ export type ProjectIntegrationPreview = {
     blockedTasks: number;
     decisionRecords: number;
     dependencyEdges: number;
+    monitoringChecks: number;
     replacesPriorProjectLayer: boolean;
   };
 };
@@ -58,28 +59,98 @@ function projectAnalysis(project: DecomposedProject): DecomposedProjectAnalysis 
   return analysis;
 }
 
-function integrationEffects(world: PlanningWorld, project: DecomposedProject, analysis: DecomposedProjectAnalysis) {
-  const selectedRoute = analysis.selectedRoute!;
-  const activeIds = new Set(selectedRoute.activeAtomicTaskIds);
+type IntegrationUnit = {
+  sourceId: string;
+  unitId: string;
+  label: string;
+  task: DecomposedProject["tasks"][number];
+  occurrence?: NonNullable<NonNullable<DecomposedProjectAnalysis["selectedRoute"]>["occurrenceSchedule"]>["occurrences"][number];
+};
+
+function integrationUnits(project: DecomposedProject, analysis: DecomposedProjectAnalysis): IntegrationUnit[] {
+  const activeIds = new Set(analysis.selectedRoute!.activeAtomicTaskIds);
   const activeTasks = project.tasks.filter((task) => task.kind === "atomic" && activeIds.has(task.id));
-  const blockedTasks = activeTasks.filter((task) => {
-    const accessBlocked = task.accessRequirementIds.some((requirementId) => {
+  const occurrences = analysis.selectedRoute!.occurrenceSchedule?.occurrences.filter((occurrence) => occurrence.disposition === "planned") ?? [];
+  return activeTasks.flatMap((task) => {
+    const taskOccurrences = occurrences.filter((occurrence) => occurrence.taskId === task.id);
+    if (task.executionPattern !== "recurring" || !analysis.selectedRoute!.occurrenceSchedule) return [{ sourceId: task.id, unitId: task.id, label: task.label, task }];
+    return taskOccurrences.map((occurrence) => ({
+      sourceId: task.id,
+      unitId: occurrence.id,
+      label: `${task.label} · year ${occurrence.year}, occurrence ${occurrence.occurrence}`,
+      task,
+      occurrence
+    }));
+  });
+}
+
+function integrationDependencyPairs(project: DecomposedProject, analysis: DecomposedProjectAnalysis, units: IntegrationUnit[]): Array<[IntegrationUnit, IntegrationUnit]> {
+  const activeIds = new Set(analysis.selectedRoute!.activeAtomicTaskIds);
+  const unitsBySource = new Map<string, IntegrationUnit[]>();
+  for (const unit of units) unitsBySource.set(unit.sourceId, [...(unitsBySource.get(unit.sourceId) ?? []), unit]);
+  for (const sourceUnits of unitsBySource.values()) sourceUnits.sort((left, right) => (left.occurrence?.deadlinePeriod ?? Number.MAX_SAFE_INTEGER) - (right.occurrence?.deadlinePeriod ?? Number.MAX_SAFE_INTEGER) || left.unitId.localeCompare(right.unitId));
+  const sourceDependencies = (task: DecomposedProject["tasks"][number]) => [
+    ...task.dependencies,
+    ...task.dependencyGroups.flat().filter((dependency) => activeIds.has(dependency))
+  ].filter((dependency, index, values) => values.indexOf(dependency) === index);
+  const pairs: Array<[IntegrationUnit, IntegrationUnit]> = [];
+  for (const unit of units) {
+    const sameSource = unitsBySource.get(unit.sourceId) ?? [];
+    const sameIndex = sameSource.findIndex((candidate) => candidate.unitId === unit.unitId);
+    if (unit.occurrence && sameIndex > 0) pairs.push([sameSource[sameIndex - 1], unit]);
+    for (const dependency of sourceDependencies(unit.task)) {
+      const candidates = unitsBySource.get(dependency) ?? [];
+      const eligible = unit.occurrence ? candidates.filter((candidate) => !candidate.occurrence || candidate.occurrence.deadlinePeriod <= unit.occurrence!.deadlinePeriod) : candidates;
+      const selected = eligible.at(-1);
+      if (selected) pairs.push([selected, unit]);
+    }
+  }
+  const unique = new Map(pairs.map(([from, to]) => [`${from.unitId}\0${to.unitId}`, [from, to] as [IntegrationUnit, IntegrationUnit]]));
+  return [...unique.values()];
+}
+
+type ProjectMonitoringDefinition = {
+  kind: "tripwire" | "stop_loss";
+  label: string;
+  condition: string;
+  unitIds: string[];
+};
+
+function projectMonitoringDefinitions(project: DecomposedProject, units: IntegrationUnit[]): ProjectMonitoringDefinition[] {
+  const profile = project.lifeGoalProfile;
+  if (!profile) return [];
+  const unitIds = (sourceIds: string[]) => units.filter((unit) => sourceIds.includes(unit.sourceId)).map((unit) => unit.unitId);
+  const definitions: ProjectMonitoringDefinition[] = [];
+  for (const condition of profile.protectedConditions) definitions.push({ kind: "stop_loss", label: `Protected floor · ${condition.label}`, condition: condition.failureSignal, unitIds: unitIds(condition.responseTaskIds) });
+  for (const trigger of profile.reviewSystem.replanTriggers) definitions.push({ kind: "tripwire", label: "Life-direction replan trigger", condition: trigger, unitIds: units.map((unit) => unit.unitId) });
+  for (const person of profile.affectedPeople) definitions.push({ kind: "tripwire", label: `Consent review · ${person.nameOrRole}`, condition: person.reviewTrigger, unitIds: unitIds(person.obligationTaskIds) });
+  for (const season of profile.lifeSeasons) for (const trigger of season.transitionTriggers) definitions.push({ kind: "tripwire", label: `Season transition · ${season.label}`, condition: trigger, unitIds: units.map((unit) => unit.unitId) });
+  for (const task of project.tasks.filter((candidate) => candidate.executionPattern === "recurring" && candidate.cadence?.continuationRule)) {
+    for (const condition of task.cadence!.continuationRule!.pauseWhen) definitions.push({ kind: "tripwire", label: `Pause review · ${task.label}`, condition, unitIds: unitIds([task.id]) });
+    for (const condition of task.cadence!.continuationRule!.stopWhen) definitions.push({ kind: "stop_loss", label: `Stop review · ${task.label}`, condition, unitIds: unitIds([task.id]) });
+  }
+  const unique = new Map(definitions.map((definition) => [`${definition.kind}\0${definition.condition}`, definition]));
+  return [...unique.values()].sort((left, right) => left.kind.localeCompare(right.kind) || left.condition.localeCompare(right.condition));
+}
+
+function integrationEffects(world: PlanningWorld, project: DecomposedProject, analysis: DecomposedProjectAnalysis) {
+  const units = integrationUnits(project, analysis);
+  const blockedTasks = units.filter((unit) => {
+    const accessBlocked = unit.task.accessRequirementIds.some((requirementId) => {
       const requirement = project.accessRequirements.find((candidate) => candidate.id === requirementId);
       return requirement?.status !== "available";
     });
-    return Boolean(task.approvalGate) || accessBlocked;
+    const consentBlocked = unit.task.affectedPersonIds.some((personId) => !["granted", "not_required"].includes(project.lifeGoalProfile?.affectedPeople.find((person) => person.id === personId)?.consentStatus ?? "not_requested"));
+    return Boolean(unit.task.approvalGate) || accessBlocked || consentBlocked;
   });
-  const dependencyEdges = activeTasks.reduce((count, task) => {
-    const direct = task.dependencies.filter((dependency) => activeIds.has(dependency)).length;
-    const alternatives = task.dependencyGroups.flat().filter((dependency) => activeIds.has(dependency)).length;
-    const conditions = task.activeWhen.length;
-    return count + direct + alternatives + conditions;
-  }, 0);
+  const dependencyEdges = integrationDependencyPairs(project, analysis, units).length + units.reduce((count, unit) => count + unit.task.activeWhen.length, 0);
+  const monitoringChecks = projectMonitoringDefinitions(project, units).length;
   return {
-    executableTasks: activeTasks.length,
+    executableTasks: units.length,
     blockedTasks: blockedTasks.length,
     decisionRecords: project.decisions.length,
     dependencyEdges,
+    monitoringChecks,
     replacesPriorProjectLayer: world.graph.nodes.some((node) => node.id.startsWith(prefix(project.projectId)))
   };
 }
@@ -136,7 +207,6 @@ export function applyProjectIntegration(
   const project = selectedProject(request, projectId);
   const analysis = preview.analysis;
   const selectedRoute = analysis.selectedRoute!;
-  const activeIds = new Set(selectedRoute.activeAtomicTaskIds);
   const projectPrefix = prefix(projectId);
   const timestamp = (options.now ?? new Date()).toISOString();
   const priorNodes = new Map(
@@ -144,17 +214,20 @@ export function applyProjectIntegration(
       .filter((node) => node.id.startsWith(`${projectPrefix}task:`))
       .map((node) => [node.id, node])
   );
-  const activeTasks = project.tasks.filter((task) => task.kind === "atomic" && activeIds.has(task.id));
-  const compiledTasks: PlanningWorld["tasks"] = activeTasks.map((task) => {
-    const id = taskId(projectId, task.id);
-    const payloadRef = `${projectPrefix}source-task:${task.id}:${hashJson(task).slice(0, 16)}`;
+  const units = integrationUnits(project, analysis);
+  const compiledTasks: PlanningWorld["tasks"] = units.map((unit) => {
+    const task = unit.task;
+    const id = taskId(projectId, unit.unitId);
+    const payloadRef = `${projectPrefix}source-task:${unit.sourceId}:${hashJson({ task, occurrence: unit.occurrence }).slice(0, 16)}`;
     const prior = priorNodes.get(id);
     const accessBlocks = task.accessRequirementIds.filter((requirementId) => {
       const requirement = project.accessRequirements.find((candidate) => candidate.id === requirementId);
       return requirement?.status !== "available";
     });
+    const consentBlocks = task.affectedPersonIds.filter((personId) => !["granted", "not_required"].includes(project.lifeGoalProfile?.affectedPeople.find((person) => person.id === personId)?.consentStatus ?? "not_requested"));
     const blockers = [
       ...accessBlocks.map((requirementId) => `access ${requirementId} is not granted`),
+      ...consentBlocks.map((personId) => `consent ${personId} is unresolved`),
       ...(task.approvalGate ? [`approval from ${task.approvalGate.approver} is pending`] : [])
     ];
     const execution = prior?.payloadRef === payloadRef && prior.execution
@@ -171,7 +244,7 @@ export function applyProjectIntegration(
       id,
       layer: "operational" as const,
       type: "task" as const,
-      label: task.label,
+      label: unit.label,
       status: "known" as const,
       payloadRef,
       execution
@@ -215,23 +288,19 @@ export function applyProjectIntegration(
     payloadRef: decision.id
   }));
   const dependencyEdges: PlanningWorld["graph"]["edges"] = [];
-  for (const task of activeTasks) {
-    const dependencies = [...task.dependencies, ...task.dependencyGroups.flat()]
-      .filter((dependency, index, values) => activeIds.has(dependency) && values.indexOf(dependency) === index);
-    for (const dependency of dependencies) {
+  for (const [dependency, dependent] of integrationDependencyPairs(project, analysis, units)) dependencyEdges.push({
+    id: `${projectPrefix}edge:${dependency.unitId}:enables:${dependent.unitId}`,
+    fromNodeId: taskId(projectId, dependency.unitId),
+    toNodeId: taskId(projectId, dependent.unitId),
+    type: "enables",
+    mechanismAssumptions: [dependency.sourceId === dependent.sourceId ? "Occurrence order copied from the exact recurring schedule." : "Dependency copied from the exact approved project decomposition."]
+  });
+  for (const unit of units) {
+    for (const condition of unit.task.activeWhen) {
       dependencyEdges.push({
-        id: `${projectPrefix}edge:${dependency}:enables:${task.id}`,
-        fromNodeId: taskId(projectId, dependency),
-        toNodeId: taskId(projectId, task.id),
-        type: "enables",
-        mechanismAssumptions: ["Dependency copied from the exact approved project decomposition."]
-      });
-    }
-    for (const condition of task.activeWhen) {
-      dependencyEdges.push({
-        id: `${projectPrefix}edge:${condition.decisionId}:selects:${task.id}`,
+        id: `${projectPrefix}edge:${condition.decisionId}:selects:${unit.unitId}`,
         fromNodeId: decisionId(projectId, condition.decisionId),
-        toNodeId: taskId(projectId, task.id),
+        toNodeId: taskId(projectId, unit.unitId),
         type: "selects",
         strength: "strong",
         confidence: "high",
@@ -239,6 +308,24 @@ export function applyProjectIntegration(
       });
     }
   }
+  const monitoringDefinitions = projectMonitoringDefinitions(project, units);
+  const priorProjectChecks = world.monitoring.checks.filter((check) => check.id.startsWith(`${projectPrefix}monitor:`));
+  const priorTripwires = new Set(priorProjectChecks.filter((check) => check.kind === "tripwire").map((check) => check.condition));
+  const priorStopLosses = new Set(priorProjectChecks.filter((check) => check.kind === "stop_loss").map((check) => check.condition));
+  const compiledMonitoringChecks: PlanningWorld["monitoring"]["checks"] = monitoringDefinitions.map((definition) => ({
+    id: `${projectPrefix}monitor:${hashJson({ kind: definition.kind, condition: definition.condition }).slice(0, 20)}`,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    createdAt: timestamp,
+    actorSource,
+    provenance: [`project-analysis:${projectId}`, `approved-preview:${preview.previewHash}`],
+    kind: definition.kind,
+    label: definition.label,
+    condition: definition.condition,
+    status: "watching",
+    routeIds: [],
+    taskIds: definition.unitIds.map((unitId) => taskId(projectId, unitId)),
+    evidenceIds: []
+  }));
   const runId = `${projectPrefix}run:${preview.requestHash.slice(0, 24)}`;
   const computationRun: PlanningWorld["computationRuns"][number] = {
     id: runId,
@@ -265,7 +352,8 @@ export function applyProjectIntegration(
     uncertaintyStatus: "unknown",
     warnings: [
       "Project scores and scenario weights are declared decision quantities, not calibrated probabilities.",
-      "Blocked access and approval gates require external evidence before execution may advance."
+      "Blocked access, consent, and approval gates require external evidence before execution may advance.",
+      "Recurring occurrence records are declared capacity demands; completion and adherence require observed evidence."
     ],
     disagreementWithOtherMethods: [],
     computationalBudget: {
@@ -294,6 +382,24 @@ export function applyProjectIntegration(
       ...world.decisions.filter((decision) => !decision.id.startsWith(`${projectPrefix}decision:`)),
       ...compiledDecisions
     ],
+    monitoring: {
+      ...world.monitoring,
+      updatedAt: timestamp,
+      actorSource,
+      provenance: [...world.monitoring.provenance, `approved project monitoring:${projectId}`],
+      tripwires: [
+        ...world.monitoring.tripwires.filter((condition) => !priorTripwires.has(condition)),
+        ...monitoringDefinitions.filter((definition) => definition.kind === "tripwire").map((definition) => definition.condition)
+      ].filter((condition, index, values) => values.indexOf(condition) === index),
+      stopLosses: [
+        ...world.monitoring.stopLosses.filter((condition) => !priorStopLosses.has(condition)),
+        ...monitoringDefinitions.filter((definition) => definition.kind === "stop_loss").map((definition) => definition.condition)
+      ].filter((condition, index, values) => values.indexOf(condition) === index),
+      checks: [
+        ...world.monitoring.checks.filter((check) => !check.id.startsWith(`${projectPrefix}monitor:`)),
+        ...compiledMonitoringChecks
+      ]
+    },
     computationRuns: [
       ...world.computationRuns.filter((run) => run.id !== runId),
       computationRun

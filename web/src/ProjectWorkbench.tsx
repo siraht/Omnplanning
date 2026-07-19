@@ -153,6 +153,7 @@ type IntegrationPreview = {
     blockedTasks: number;
     decisionRecords: number;
     dependencyEdges: number;
+    monitoringChecks: number;
     replacesPriorProjectLayer: boolean;
   };
 };
@@ -687,6 +688,7 @@ export function ProjectWorkbench({ world, onCaseUpdated }: { world?: PlanningWor
                               <div><dt>Initially blocked</dt><dd>{integrationPreview.effects.blockedTasks}</dd></div>
                               <div><dt>Approved choices</dt><dd>{integrationPreview.effects.decisionRecords}</dd></div>
                               <div><dt>Dependency edges</dt><dd>{integrationPreview.effects.dependencyEdges}</dd></div>
+                              <div><dt>Monitoring checks</dt><dd>{integrationPreview.effects.monitoringChecks ?? 0}</dd></div>
                             </dl>
                             <p>{integrationPreview.effects.replacesPriorProjectLayer ? "This replaces the prior generated layer for this project; unchanged task sources retain their execution state." : "This adds a new generated project layer without changing unrelated case work."}</p>
                             <small>Exact preview · {integrationPreview.previewHash.slice(0, 16)} · base version {integrationPreview.baseVersionId.slice(0, 12)}</small>
