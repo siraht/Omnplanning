@@ -20,6 +20,7 @@ import { runKernelPreview } from "./computation/kernels.js";
 import { planDebtPayoff } from "./domainPacks/debtPayoff.js";
 import { analyzePlanningMethods } from "./planning/methodEngine.js";
 import { analyzeProjectCorpus, compactProjectCorpusAnalysis } from "./planning/projectDecomposition.js";
+import { analyzePlanningPortfolio } from "./planning/portfolio.js";
 import {
   capabilityDocument,
   completionScript,
@@ -330,7 +331,7 @@ program
 
 program
   .command("backup")
-  .description("Write a verified portable backup of every local case.")
+  .description("Write a verified portable backup of every local case and portfolio.")
   .requiredOption("--output <path>", "workspace backup JSON path")
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
   .action((options: { output: string; db: string }) => {
@@ -339,7 +340,7 @@ program
       const backup = repo.exportWorkspaceBackup();
       writeFileSync(options.output, JSON.stringify(backup, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
       chmodSync(options.output, 0o600);
-      process.stdout.write(JSON.stringify({ output: options.output, backupHash: backup.backupHash, caseCount: backup.cases.length }) + "\n");
+      process.stdout.write(JSON.stringify({ output: options.output, backupHash: backup.backupHash, caseCount: backup.cases.length, portfolioCount: backup.portfolios?.length ?? 0 }) + "\n");
     } finally {
       repo.close();
     }
@@ -359,7 +360,13 @@ program
       if (!options.approveHash) {
         process.stdout.write(JSON.stringify({
           committed: false,
-          preview: { backupHash: backup.backupHash, caseCount: backup.cases.length, cases: backup.cases.map((item) => ({ caseId: item.caseId, goal: item.world.case.userGoal })) }
+          preview: {
+            backupHash: backup.backupHash,
+            caseCount: backup.cases.length,
+            cases: backup.cases.map((item) => ({ caseId: item.caseId, goal: item.world.case.userGoal })),
+            portfolioCount: backup.portfolios?.length ?? 0,
+            portfolios: (backup.portfolios ?? []).map((item) => ({ portfolioId: item.portfolioId, name: item.request.name, versionCount: item.versions.length }))
+          }
         }, null, 2) + "\n");
         return;
       }
@@ -384,6 +391,50 @@ program
     } finally {
       repo.close();
     }
+  });
+
+program
+  .command("portfolio-analyze")
+  .description("Enumerate and rank one portfolio request or an array of portfolio requests without mutating cases.")
+  .requiredOption("--input <path>", "portfolio request or request-array JSON path")
+  .option("--compact", "emit the recommendation and five leading feasible comparisons instead of every enumerated set")
+  .action((options: { input: string; compact?: boolean }) => {
+    const input = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+    const requests = Array.isArray(input) ? input : [input];
+    const results = requests.map((request) => analyzePlanningPortfolio(request));
+    const output = options.compact ? results.map((result) => ({
+      contractVersion: result.contractVersion,
+      portfolioId: result.portfolioId,
+      requestHash: result.requestHash,
+      status: result.status,
+      semantics: result.semantics,
+      diagnostics: result.diagnostics,
+      combinationCountExact: result.combinationCountExact,
+      feasibleCount: result.feasibleCount,
+      selected: result.selected ? {
+        selectionId: result.selected.selectionId,
+        selections: result.selected.selections,
+        expectedUtility: result.selected.expectedUtility,
+        worstStateUtility: result.selected.worstStateUtility,
+        maximumRegret: result.selected.maximumRegret,
+        peakResourceUtilization: result.selected.peakResourceUtilization,
+        minimumResourceSlack: result.selected.minimumResourceSlack,
+        consumableUse: result.selected.consumableUse
+      } : null,
+      leadingFeasibleComparisons: result.selections.filter((selection) => selection.feasible).slice(0, 5).map((selection) => ({
+        selectionId: selection.selectionId,
+        selections: selection.selections,
+        expectedUtility: selection.expectedUtility,
+        worstStateUtility: selection.worstStateUtility,
+        maximumRegret: selection.maximumRegret,
+        peakResourceUtilization: selection.peakResourceUtilization,
+        paretoEfficient: selection.paretoEfficient
+      })),
+      paretoSelectionIds: result.paretoSelectionIds,
+      opportunityCosts: result.opportunityCosts,
+      reversalConditions: result.reversalConditions
+    })) : results;
+    process.stdout.write(JSON.stringify({ committed: false, workflowCount: results.length, compact: Boolean(options.compact), results: output }, null, 2) + "\n");
   });
 
 program

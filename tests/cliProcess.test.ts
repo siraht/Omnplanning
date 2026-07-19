@@ -100,4 +100,23 @@ describe("CLI process contract", () => {
     expect(receipt.projects[0].routes).toBeUndefined();
     expect(receipt.projects[0].workBreakdown).toBeUndefined();
   });
+
+  it("compares three governed portfolio workflows with bounded output", () => {
+    const result = run(["portfolio-analyze", "--compact", "--input", resolve("examples/portfolio-workflows.json")]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    const receipt = JSON.parse(result.stdout);
+    expect(Buffer.byteLength(result.stdout)).toBeLessThan(100_000);
+    expect(receipt).toMatchObject({
+      committed: false,
+      compact: true,
+      workflowCount: 3,
+      results: [
+        expect.objectContaining({ portfolioId: "debt-and-business-program", status: "completed", selected: expect.objectContaining({ selections: expect.any(Object) }) }),
+        expect.objectContaining({ portfolioId: "career-and-skill-program", status: "completed", selected: expect.objectContaining({ selections: expect.any(Object) }) }),
+        expect.objectContaining({ portfolioId: "creative-output-program", status: "completed", selected: expect.objectContaining({ selections: expect.any(Object) }) })
+      ]
+    });
+    expect(receipt.results.every((item: Record<string, unknown>) => !("selections" in item))).toBe(true);
+  });
 });

@@ -12,6 +12,8 @@ describe("CLI discovery", () => {
     };
     expect(document.commands.map((command) => command.name)).toContain("triage");
     expect(document.commands.map((command) => command.name)).toContain("project-analyze");
+    expect(document.commands.map((command) => command.name)).toContain("portfolio-analyze");
+    expect(document.contracts.map((contract) => contract.name)).toContain("planning-portfolio");
     expect(document.contracts.map((contract) => contract.name)).toEqual(contractNames());
     expect(document.exitCodes).toHaveLength(3);
     expect(document.environment.map((entry) => entry.name)).toContain("SOURCE_DATE_EPOCH");
@@ -27,12 +29,17 @@ describe("CLI discovery", () => {
       $id: "https://omnplanning.local/contracts/project-corpus.schema.json",
       type: "object"
     });
+    expect(contractJsonSchema("planning-portfolio")).toMatchObject({
+      $id: "https://omnplanning.local/contracts/planning-portfolio.schema.json",
+      type: "object"
+    });
     expect(() => contractJsonSchema("imaginary")).toThrow(/choose one of/);
   });
 
   it("generates paste-ready guidance and completions for supported shells", () => {
     expect(robotGuide("0.1.0")).toContain("Safe operating loop");
     expect(robotGuide("0.1.0")).toContain("life-goal-dogfood-corpus.json");
+    expect(robotGuide("0.1.0")).toContain("portfolio-workflows.json");
     expect(completionScript("bash")).toContain("complete -F");
     expect(completionScript("zsh")).toContain("#compdef");
     expect(completionScript("fish")).toContain("complete -c omnplan-v2");
