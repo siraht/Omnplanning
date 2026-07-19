@@ -43,6 +43,27 @@ export type PortfolioNextAction = {
   rationale?: string;
 };
 
+export type PortfolioTimelineItem = {
+  caseId: string;
+  caseLabel: string;
+  routeId: string;
+  routeLabel: string;
+  startPeriod: number;
+  endPeriod: number;
+  deadlinePeriod: number | null;
+  startsAfter: Array<{ caseId: string; routeId: string }>;
+};
+
+export type PortfolioVersionSummary = {
+  id: string;
+  parentVersionId: string | null;
+  createdAt: string;
+  changeSummary: string;
+  requestHash: string;
+  analysisHash: string;
+  selections: Record<string, string | null>;
+};
+
 export type PlanningPortfolioInspection = {
   contractVersion: "1.0";
   status: "draft" | "approved" | "stale";
@@ -51,8 +72,12 @@ export type PlanningPortfolioInspection = {
   currentMemberSnapshots: PortfolioMemberSnapshot[];
   changedCases: Array<{ caseId: string; approvedVersionId: string | null; currentVersionId: string | null }>;
   focusSet: Record<string, string | null>;
+  governance: PlanningPortfolioRequest["program"] | null;
+  goals: PlanningPortfolioRequest["goals"];
   calendar: PortfolioCalendarItem[];
+  timeline: PortfolioTimelineItem[];
   nextActions: PortfolioNextAction[];
+  versionHistory: PortfolioVersionSummary[];
 };
 
 function memberSnapshotChanges(approved: PortfolioMemberSnapshot[], current: PortfolioMemberSnapshot[]) {
@@ -141,6 +166,21 @@ export function inspectPlanningPortfolio(repository: PlanningRepository, portfol
       demand
     })));
   }).sort((left, right) => left.period - right.period || left.resourceId.localeCompare(right.resourceId) || left.caseId.localeCompare(right.caseId));
+  const timeline = stored.request.cases.flatMap((member): PortfolioTimelineItem[] => {
+    const routeId = focusSet[member.caseId];
+    const route = routeId ? member.routes.find((candidate) => candidate.id === routeId) : undefined;
+    if (!route?.schedule) return [];
+    return [{
+      caseId: member.caseId,
+      caseLabel: member.label,
+      routeId: route.id,
+      routeLabel: route.label,
+      startPeriod: route.schedule.startPeriod,
+      endPeriod: route.schedule.endPeriod,
+      deadlinePeriod: route.schedule.deadlinePeriod ?? null,
+      startsAfter: route.schedule.startsAfter
+    }];
+  }).sort((left, right) => left.startPeriod - right.startPeriod || left.endPeriod - right.endPeriod || left.caseId.localeCompare(right.caseId));
   const nextActions = stored.request.cases.flatMap((member): PortfolioNextAction[] => {
     if (!focusSet[member.caseId]) return [];
     const world = worlds.get(member.caseId)!;
@@ -156,7 +196,30 @@ export function inspectPlanningPortfolio(repository: PlanningRepository, portfol
     const rank = (status: string) => status === "blocked" ? 0 : status === "in_progress" ? 1 : status === "queued" ? 2 : 3;
     return rank(left.executionStatus) - rank(right.executionStatus) || left.caseId.localeCompare(right.caseId) || left.taskId.localeCompare(right.taskId);
   });
-  return { contractVersion: "1.0", status, stored, approvedVersion, currentMemberSnapshots, changedCases, focusSet, calendar, nextActions };
+  const versionHistory = repository.listPortfolioVersions(portfolioId).map((version) => ({
+    id: version.id,
+    parentVersionId: version.parentVersionId,
+    createdAt: version.createdAt,
+    changeSummary: version.changeSummary,
+    requestHash: version.requestHash,
+    analysisHash: version.analysisHash,
+    selections: version.analysis.selected?.selections ?? {}
+  })).reverse();
+  return {
+    contractVersion: "1.0",
+    status,
+    stored,
+    approvedVersion,
+    currentMemberSnapshots,
+    changedCases,
+    focusSet,
+    governance: stored.request.program ?? null,
+    goals: stored.request.goals,
+    calendar,
+    timeline,
+    nextActions,
+    versionHistory
+  };
 }
 
 /** Copy an immutable historical portfolio request into the editable draft without re-approving it. */
