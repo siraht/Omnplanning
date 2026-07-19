@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
 import { validatePlanningWorld } from "../src/domain/validation.js";
 import { applyDebtPayoffIntegration, previewDebtPayoffIntegration } from "../src/domainPacks/debtPayoffIntegration.js";
+import type { PlanningWorld } from "../src/domain/schema.js";
+import { taskPrerequisiteBlockers, transitionTask } from "../src/execution/tasks.js";
 
 const actor = { actorId: "debt-owner", actorType: "user" as const, source: "debt integration test" };
 const approval = {
@@ -25,6 +27,65 @@ const approval = {
   selectedStrategy: "avalanche" as const,
   rationale: "Choose the lowest modeled interest while preserving the confirmed buffer."
 };
+
+function addAcceptedEvidence(world: PlanningWorld, id: string, observation: string): PlanningWorld {
+  return {
+    ...world,
+    evidence: [...world.evidence, {
+      schemaVersion: 1,
+      id,
+      createdAt: "2026-07-18T23:00:00.000Z",
+      provenance: ["debt execution acceptance"],
+      sourceType: "file_upload",
+      sourceRecordId: `source:${id}`,
+      observation,
+      timestamp: "2026-07-18T23:00:00.000Z",
+      affectedVariables: ["debt plan completion"],
+      affectedRoutes: [],
+      descriptiveStrength: "strong",
+      direction: "neutral",
+      reliability: "high",
+      freshness: "fresh",
+      dependencyLinks: [],
+      duplicateEvidenceLinks: [],
+      reviewStatus: "no_change"
+    }]
+  };
+}
+
+function completeDebtLayer(initial: PlanningWorld, pass: string): PlanningWorld {
+  let world = initial;
+  const taskIds = world.tasks.filter((task) => task.id.startsWith("domain:debt-payoff:task:")).map((task) => task.id).sort();
+  let evidenceOrdinal = 0;
+  for (let iteration = 0; iteration < taskIds.length + 2; iteration += 1) {
+    let progressed = false;
+    for (const taskId of taskIds) {
+      let task = world.tasks.find((candidate) => candidate.id === taskId)!;
+      if (task.execution?.status === "completed" || taskPrerequisiteBlockers(world, taskId).length) continue;
+      if (task.execution?.status === "queued") {
+        world = transitionTask(world, taskId, { status: "in_progress", rationale: `All prerequisites cleared for ${pass}.` });
+        progressed = true;
+      }
+      task = world.tasks.find((candidate) => candidate.id === taskId)!;
+      if (task.execution?.status !== "in_progress") continue;
+      const claims = task.completionContract!.requiredEvidence.map((requirement) => {
+        const evidenceId = `${pass}:completion:${evidenceOrdinal++}`;
+        world = addAcceptedEvidence(world, evidenceId, requirement);
+        return { requirement, evidenceId };
+      });
+      world = transitionTask(world, taskId, {
+        status: "completed",
+        rationale: `Mapped every debt-pack completion requirement during ${pass}.`,
+        completionEvidenceIds: claims.map((claim) => claim.evidenceId),
+        completionEvidenceClaims: claims
+      });
+      progressed = true;
+    }
+    if (taskIds.every((taskId) => world.tasks.find((task) => task.id === taskId)?.execution?.status === "completed")) return world;
+    if (!progressed) throw new Error(`debt execution acceptance stalled during ${pass}`);
+  }
+  throw new Error(`debt execution acceptance exceeded its deterministic pass budget during ${pass}`);
+}
 
 describe("debt payoff case integration", () => {
   it("compiles a feasible exact strategy into an unquantified route and evidence-gated work", () => {
@@ -106,5 +167,31 @@ describe("debt payoff case integration", () => {
     expect(changedPreview.effects.revalidationTaskIds).toContain("domain:debt-payoff:task:debt.verify");
     const changed = applyDebtPayoffIntegration(stable, changedApproval, changedPreview.previewHash, actor);
     expect(changed.tasks.find((task) => task.id.endsWith("task:debt.verify"))?.execution?.status).toBe("queued");
+  });
+
+  it("completes every pack action, replans changed statements, and recompletes with fresh proof", () => {
+    const base = buildSampleWorld();
+    const initialPreview = previewDebtPayoffIntegration(base, approval);
+    const integrated = applyDebtPayoffIntegration(base, approval, initialPreview.previewHash, actor);
+    const completed = completeDebtLayer(integrated, "initial-debt-pass");
+    expect(completed.tasks.filter((task) => task.id.startsWith("domain:debt-payoff:task:")).every((task) => task.execution?.status === "completed")).toBe(true);
+    expect(validatePlanningWorld(completed)).toMatchObject({ ok: true, errors: [] });
+
+    const revisedApproval = {
+      ...approval,
+      request: {
+        ...approval.request,
+        accounts: approval.request.accounts.map((account) => account.id === "card-a" ? { ...account, balance: 2800 } : account)
+      },
+      rationale: "Reapprove avalanche after reconciling the lower current statement balance."
+    };
+    const revisionPreview = previewDebtPayoffIntegration(completed, revisedApproval);
+    expect(revisionPreview.effects.revalidationTaskIds).toHaveLength(8);
+    const revised = applyDebtPayoffIntegration(completed, revisedApproval, revisionPreview.previewHash, actor);
+    expect(revised.tasks.filter((task) => task.id.startsWith("domain:debt-payoff:task:")).every((task) => task.execution?.status === "queued")).toBe(true);
+    const recompleted = completeDebtLayer(revised, "revised-debt-pass");
+    expect(recompleted.tasks.filter((task) => task.id.startsWith("domain:debt-payoff:task:")).every((task) => task.execution?.status === "completed")).toBe(true);
+    expect(recompleted.evidence.some((evidence) => evidence.id.startsWith("revised-debt-pass:"))).toBe(true);
+    expect(validatePlanningWorld(recompleted)).toMatchObject({ ok: true, errors: [] });
   });
 });
