@@ -135,7 +135,7 @@ export type OperatingGuide = {
   periodLabel: string;
   decision: {
     rule: string;
-    recommendationStatus: "stable" | "preference_sensitive" | "no_feasible_route";
+    recommendationStatus: "stable" | "preference_sensitive" | "no_feasible_route" | "schedule_budget_exhausted";
     recommendedRouteId?: string;
     sensitivityWinners: string[];
   };
@@ -506,9 +506,16 @@ export type RoutePlanningResult = {
   };
   plans: Array<{
     routeId: string;
-    feasibility: "feasible" | "infeasible";
+    feasibility: "feasible" | "infeasible" | "budget_exhausted";
     schedule: {
+      status: "feasible" | "infeasible" | "budget_exhausted";
       schedulingDirection: "forward" | "backward";
+      search: {
+        algorithm: "bounded_start_time_backtracking";
+        guarantee: "feasible_witness" | "exhaustive_infeasibility" | "no_feasibility_claim";
+        expandedStates: number;
+        maxExpandedStates: number;
+      };
       scheduledTasks: Array<{ taskId: string; startPeriod: number; endPeriod: number; durationPeriods: number }>;
       unscheduledTasks: Array<{ taskId: string; reason: string }>;
       diagnostics: string[];
@@ -537,7 +544,7 @@ export type RoutePlanningResult = {
   comparison: {
     decisionRule: string;
     recommendedRouteId?: string;
-    recommendationStatus: "stable" | "preference_sensitive" | "no_feasible_route";
+    recommendationStatus: "stable" | "preference_sensitive" | "no_feasible_route" | "schedule_budget_exhausted";
     feasibleRouteIds: string[];
     sensitivityWinners: string[];
     reversalConditions: Array<{ weights: Record<string, number>; winner: string }>;
@@ -548,6 +555,7 @@ export type RoutePlanningResult = {
 export type RoutePlanningRequestSnapshot = {
   periods: number;
   periodLabel: string;
+  maxScheduleSearchStates?: number;
   resources: Array<{
     id: string;
     label: string;

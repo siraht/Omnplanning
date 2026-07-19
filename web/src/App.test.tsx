@@ -261,6 +261,7 @@ describe("Omnplanning browser workspace", () => {
     } as unknown as PlanningWorld;
     const calls: Array<Record<string, unknown>> = [];
     let latestResult: Record<string, unknown> | undefined;
+    let budgetMode = false;
     vi.stubGlobal("fetch", vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       calls.push(body);
@@ -277,22 +278,24 @@ describe("Omnplanning browser workspace", () => {
         preferenceContract: { confirmed: true, terms: [], riskAversion: 0.2 },
         plans: requestedRoutes.map((route, index) => ({
           routeId: route.routeId,
-          feasibility: "feasible",
+          feasibility: budgetMode ? "budget_exhausted" : "feasible",
           schedule: {
+            status: budgetMode ? "budget_exhausted" : "feasible",
             schedulingDirection: "backward",
-            scheduledTasks: [{ taskId: route.workItems[0].id, startPeriod: index + 1, endPeriod: index + 1, durationPeriods: 1 }],
+            search: { algorithm: "bounded_start_time_backtracking", guarantee: budgetMode ? "no_feasibility_claim" : "feasible_witness", expandedStates: budgetMode ? 1 : 4, maxExpandedStates: budgetMode ? 1 : 100_000 },
+            scheduledTasks: budgetMode ? [] : [{ taskId: route.workItems[0].id, startPeriod: index + 1, endPeriod: index + 1, durationPeriods: 1 }],
             unscheduledTasks: [], diagnostics: []
           },
           nodes: route.workItems,
-          hardConstraintFailures: [], softConstraintResults: [], robustness: "moderate",
+          hardConstraintFailures: budgetMode ? ["Schedule feasibility is unresolved; this is not an infeasibility claim."] : [], softConstraintResults: [], robustness: "moderate",
           measures: Object.fromEntries(["net_utility", "regret", "robust_utility"].map((kind) => [kind, {
             kind, value: kind === "regret" ? 5 : 60 - index * 10, unit: "utility_points",
             direction: kind === "regret" ? "minimize" : "maximize", semantics: `${kind}; not a probability`
           }]))
         })),
         comparison: {
-          decisionRule: "max_net_utility", recommendedRouteId: "route-a", recommendationStatus: "stable",
-          feasibleRouteIds: ["route-a", "route-b"], sensitivityWinners: ["route-a"], reversalConditions: []
+          decisionRule: "max_net_utility", recommendedRouteId: budgetMode ? undefined : "route-a", recommendationStatus: budgetMode ? "schedule_budget_exhausted" : "stable",
+          feasibleRouteIds: budgetMode ? [] : ["route-a", "route-b"], sensitivityWinners: budgetMode ? [] : ["route-a"], reversalConditions: []
         },
         diagnostics: []
       };
@@ -315,6 +318,7 @@ describe("Omnplanning browser workspace", () => {
     fireEvent.click(screen.getByLabelText(/I reviewed these planning assumptions/i));
     fireEvent.click(screen.getByRole("button", { name: /preview route plan/i }));
     expect(await screen.findByText(/constraint-first route comparison/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/schedule search · feasible witness/i)).toHaveLength(2);
     expect(screen.getByRole("button", { name: /approve route plan/i })).toBeInTheDocument();
     expect(calls[0]).toMatchObject({ approve: false, routePlanning: { preferences: { confirmed: true } } });
 
@@ -342,6 +346,14 @@ describe("Omnplanning browser workspace", () => {
     expect(screen.getByLabelText("Decision rule")).toHaveValue("minimax_regret");
     expect(screen.getByLabelText("Outcome-value weight")).toHaveValue(70);
     expect(screen.getByText(/Loaded the assumptions from the last approved route plan/i)).toBeInTheDocument();
+
+    cleanup();
+    budgetMode = true;
+    render(<RoutePlanner world={world} refresh={refresh} />);
+    fireEvent.click(screen.getByLabelText(/I reviewed these planning assumptions/i));
+    fireEvent.click(screen.getByRole("button", { name: /preview route plan/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not prove feasibility or infeasibility/i);
+    expect(screen.queryByRole("button", { name: /approve route plan/i })).not.toBeInTheDocument();
   });
 
   it("supports evidence intake, typed update review, exact replanning, and bounded file preview", async () => {

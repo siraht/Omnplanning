@@ -279,6 +279,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .plan-comparison { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
 .plan-card { border: 1px solid var(--ink); padding: 1.4rem; background: var(--paper-light); }
 .plan-card--infeasible { border-color: var(--signal-dark); background: #f6e4dd; }
+.plan-card--budget_exhausted { border-color: #a76b00; background: #fff1ca; }
+.planner-verdict > .inline-error { margin-top: 1rem; border-left-color: #f5a18b; background: #4c251d; color: #fff3ec; }
 .plan-card > header { display: flex; flex-direction: column; gap: .4rem; padding-bottom: .8rem; border-bottom: 1px solid var(--rule); }
 .plan-card > header span { text-transform: uppercase; letter-spacing: .09em; font-size: .58rem; color: var(--signal-dark); font-weight: 800; }
 .plan-card > header b { font-family: var(--display); font-size: 1.2rem; font-weight: 600; }
