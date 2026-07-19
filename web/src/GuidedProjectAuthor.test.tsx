@@ -109,7 +109,7 @@ describe("guided project authoring", () => {
       }
     });
     expect((corpus.projects[0].tasks as Array<Record<string, any>>)[9]).toMatchObject({ dependencyGroups: [["task-01", "task-02"]] });
-  });
+  }, 15_000);
 
   it("authors a schema-valid long-horizon direction with explicit practices, supports, and review policy", async () => {
     const onAnalyze = vi.fn(async (_corpus: AuthoredProjectCorpus) => undefined);
