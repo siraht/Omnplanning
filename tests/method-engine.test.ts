@@ -100,6 +100,40 @@ describe("planning method engine", () => {
     expect(result.results[0].additions).toEqual([]);
   });
 
+  it("backtracks from a failing higher-priority HTN method without leaking its facts or tasks", () => {
+    const result = analyzePlanningMethods(request("htn_decomposition", {
+      htn: {
+        initialFacts: [], rootTasks: ["launch"],
+        tasks: [
+          { id: "launch", label: "Launch", kind: "compound" },
+          { id: "contaminate-task", label: "Temporary branch effect", kind: "primitive", actionId: "contaminate" },
+          { id: "ship-task", label: "Ship", kind: "primitive", actionId: "ship" },
+          { id: "research-task", label: "Research", kind: "primitive", actionId: "research" }
+        ],
+        methods: [
+          { id: "launch-prematurely", taskId: "launch", label: "Premature launch", preconditions: [], orderedSubtasks: ["contaminate-task", "ship-task"], priority: 0 },
+          { id: "launch-with-evidence", taskId: "launch", label: "Evidence first", preconditions: [], orderedSubtasks: ["research-task", "ship-task"], priority: 1 }
+        ],
+        actions: [
+          action("contaminate", [], ["temporary-branch-fact"]),
+          action("research", [], ["evidence"]),
+          action("ship", ["evidence"], ["launched"])
+        ],
+        maxExpandedTasks: 20
+      }
+    }));
+    expect(result.results[0]).toMatchObject({
+      status: "completed",
+      output: {
+        selectedMethodIds: ["launch-with-evidence"],
+        primitiveTaskIds: ["research-task", "ship-task"],
+        finalFacts: ["evidence", "launched"],
+        rejectedMethods: [{ methodId: "launch-prematurely", reason: expect.stringContaining("unsupported preconditions") }]
+      }
+    });
+    expect(result.results[0].diagnostics.join(" ")).toContain("Backtracked across 1 failed method branch");
+  });
+
   it("selects the least-cost feasible OR branch while preserving every AND requirement", () => {
     const result = analyzePlanningMethods(request("and_or", {
       andOr: {

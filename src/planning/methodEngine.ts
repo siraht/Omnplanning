@@ -305,58 +305,69 @@ function decomposeHtn(input: z.infer<typeof htnSchema>): MethodResult {
   for (const task of input.tasks) {
     if (task.actionId && !actionById.has(task.actionId)) throw new Error(`HTN task ${task.id} refers to unknown action ${task.actionId}`);
   }
-  const facts = new Set(input.initialFacts);
-  const selectedMethods: string[] = [];
-  const primitiveTasks: string[] = [];
+  type HtnState = { facts: Set<string>; selectedMethods: string[]; primitiveTasks: string[] };
+  type HtnFailure = { kind: "budget" | "infeasible"; message: string };
+  type HtnExpansion = { state?: HtnState; failure?: HtnFailure };
+  let state: HtnState = { facts: new Set(input.initialFacts), selectedMethods: [], primitiveTasks: [] };
   let expanded = 0;
-  const expand = (taskId: string, stack: string[]): string | undefined => {
-    if (expanded >= input.maxExpandedTasks) return "budget";
-    if (stack.includes(taskId)) return `recursive HTN cycle: ${[...stack, taskId].join(" -> ")}`;
+  let backtrackedBranches = 0;
+  const rejectedMethods: Array<{ methodId: string; reason: string }> = [];
+  const expand = (taskId: string, current: HtnState, stack: string[]): HtnExpansion => {
+    if (expanded >= input.maxExpandedTasks) return { failure: { kind: "budget", message: `HTN expansion exceeded ${input.maxExpandedTasks} attempted tasks.` } };
+    if (stack.includes(taskId)) return { failure: { kind: "infeasible", message: `recursive HTN cycle: ${[...stack, taskId].join(" -> ")}` } };
     expanded += 1;
     const task = taskById.get(taskId)!;
     if (task.kind === "primitive") {
       const action = actionById.get(task.actionId!)!;
-      const missing = action.preconditions.filter((fact) => !facts.has(fact));
-      if (missing.length) return `primitive task ${taskId} has unsupported preconditions: ${missing.join(", ")}`;
-      for (const fact of action.deleteEffects) facts.delete(fact);
-      for (const fact of action.addEffects) facts.add(fact);
-      primitiveTasks.push(taskId);
-      return undefined;
+      const missing = action.preconditions.filter((fact) => !current.facts.has(fact));
+      if (missing.length) return { failure: { kind: "infeasible", message: `primitive task ${taskId} has unsupported preconditions: ${missing.join(", ")}` } };
+      const nextFacts = new Set(current.facts);
+      for (const fact of action.deleteEffects) nextFacts.delete(fact);
+      for (const fact of action.addEffects) nextFacts.add(fact);
+      return { state: { ...current, facts: nextFacts, primitiveTasks: [...current.primitiveTasks, taskId] } };
     }
     const methods = input.methods
-      .filter((method) => method.taskId === taskId && subset(method.preconditions, facts))
+      .filter((method) => method.taskId === taskId && subset(method.preconditions, current.facts))
       .sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
-    if (!methods.length) return `compound task ${taskId} has no method whose preconditions hold`;
-    const selected = methods[0];
-    selectedMethods.push(selected.id);
-    for (const subtask of selected.orderedSubtasks) {
-      const failure = expand(subtask, [...stack, taskId]);
-      if (failure) return failure;
+    if (!methods.length) return { failure: { kind: "infeasible", message: `compound task ${taskId} has no method whose preconditions hold` } };
+    for (const method of methods) {
+      let branch: HtnState = { ...current, facts: new Set(current.facts), selectedMethods: [...current.selectedMethods, method.id], primitiveTasks: [...current.primitiveTasks] };
+      let failure: HtnFailure | undefined;
+      for (const subtask of method.orderedSubtasks) {
+        const result = expand(subtask, branch, [...stack, taskId]);
+        if (result.failure) { failure = result.failure; break; }
+        branch = result.state!;
+      }
+      if (!failure) return { state: branch };
+      if (failure.kind === "budget") return { failure };
+      backtrackedBranches += 1;
+      rejectedMethods.push({ methodId: method.id, reason: failure.message });
     }
-    return undefined;
+    return { failure: { kind: "infeasible", message: `compound task ${taskId} exhausted ${methods.length} applicable method branch(es): ${methods.map((method) => method.id).join(", ")}` } };
   };
   for (const root of input.rootTasks) {
-    const failure = expand(root, []);
-    if (failure) {
+    const result = expand(root, state, []);
+    if (result.failure) {
       return {
         method: "htn_decomposition",
-        status: failure === "budget" ? "budget_exhausted" : "infeasible",
+        status: result.failure.kind === "budget" ? "budget_exhausted" : "infeasible",
         guarantee: "diagnostic",
-        semantics: "deterministic ordered HTN expansion with explicit method preconditions",
-        additions: primitiveTasks.map((taskId) => `Expanded primitive task: ${taskId}`),
-        diagnostics: [failure === "budget" ? `HTN expansion exceeded ${input.maxExpandedTasks} tasks.` : failure],
-        output: { selectedMethodIds: selectedMethods, primitiveTaskIds: primitiveTasks, expandedTasks: expanded }
+        semantics: "deterministic priority-ordered HTN search with state rollback and explicit method preconditions",
+        additions: state.primitiveTasks.map((taskId) => `Expanded primitive task: ${taskId}`),
+        diagnostics: [result.failure.message, `Backtracked across ${backtrackedBranches} failed method branch(es).`],
+        output: { selectedMethodIds: state.selectedMethods, primitiveTaskIds: state.primitiveTasks, expandedTasks: expanded, rejectedMethods }
       };
     }
+    state = result.state!;
   }
   return {
     method: "htn_decomposition",
     status: "completed",
     guarantee: "exact",
-    semantics: "first applicable declared method by priority and ID; priorities are choices, not probabilities",
-    additions: primitiveTasks.map((taskId) => `Expanded primitive task: ${taskId}`),
-    diagnostics: [`Expanded ${expanded} tasks through ${selectedMethods.length} declared methods.`],
-    output: { selectedMethodIds: selectedMethods, primitiveTaskIds: primitiveTasks, finalFacts: [...facts].sort(), expandedTasks: expanded }
+    semantics: "first feasible declared decomposition under priority and ID order; failed branches roll back state, and priorities are choices, not probabilities",
+    additions: state.primitiveTasks.map((taskId) => `Expanded primitive task: ${taskId}`),
+    diagnostics: [`Expanded ${expanded} attempted tasks through ${state.selectedMethods.length} selected methods.`, `Backtracked across ${backtrackedBranches} failed method branch(es).`],
+    output: { selectedMethodIds: state.selectedMethods, primitiveTaskIds: state.primitiveTasks, finalFacts: [...state.facts].sort(), expandedTasks: expanded, rejectedMethods }
   };
 }
 
