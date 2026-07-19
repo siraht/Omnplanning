@@ -1,17 +1,9 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, post } from "./api";
-import { ForecastWorkspace } from "./ForecastWorkspace";
 import { DataOperations, RestoreData } from "./DataOperations";
-import { AssistantWorkspace } from "./AssistantWorkspace";
-import { AnalysisWorkspace } from "./AnalysisWorkspace";
-import { LivingWorkspace } from "./LivingWorkspace";
 import { NotificationDigest } from "./NotificationDigest";
-import { DebtPayoffWorkspace } from "./DebtPayoffWorkspace";
-import { MethodWorkspace } from "./MethodWorkspace";
 import { OutcomeContractEditor } from "./OutcomeContractEditor";
-import { ProjectWorkbench } from "./ProjectWorkbench";
 import type { ArtifactTaskIntake } from "./GuidedProjectAuthor";
-import { PortfolioWorkspace } from "./PortfolioWorkspace";
 import { activateTabFromKeyboard } from "./tabKeyboard";
 import type {
   CompilePreview,
@@ -28,6 +20,15 @@ import type {
   RoutePlanningResult
 } from "./types";
 
+const ForecastWorkspace = lazy(async () => ({ default: (await import("./ForecastWorkspace")).ForecastWorkspace }));
+const AssistantWorkspace = lazy(async () => ({ default: (await import("./AssistantWorkspace")).AssistantWorkspace }));
+const AnalysisWorkspace = lazy(async () => ({ default: (await import("./AnalysisWorkspace")).AnalysisWorkspace }));
+const LivingWorkspace = lazy(async () => ({ default: (await import("./LivingWorkspace")).LivingWorkspace }));
+const DebtPayoffWorkspace = lazy(async () => ({ default: (await import("./DebtPayoffWorkspace")).DebtPayoffWorkspace }));
+const MethodWorkspace = lazy(async () => ({ default: (await import("./MethodWorkspace")).MethodWorkspace }));
+const ProjectWorkbench = lazy(async () => ({ default: (await import("./ProjectWorkbench")).ProjectWorkbench }));
+const PortfolioWorkspace = lazy(async () => ({ default: (await import("./PortfolioWorkspace")).PortfolioWorkspace }));
+
 const requiredQuestionIds = [
   "safety_domains",
   "success_criteria",
@@ -41,6 +42,10 @@ const requiredQuestionIds = [
 ];
 
 type View = "loading" | "create" | "interview" | "review" | "workspace";
+
+function WorkspaceLoading() {
+  return <div className="center-state" role="status"><div className="spinner" /><p>Opening this local workspace…</p></div>;
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
@@ -950,7 +955,7 @@ function Workspace({ world, proposals, notifications, refresh, onNew }: { world:
   const [tab, setTab] = useState("overview");
   const [methodTaskIntake, setMethodTaskIntake] = useState<ArtifactTaskIntake>();
   const tabs = [["overview", "Overview"], ["routes", "Route frontier"], ["planner", "Plan routes"], ["projects", "Project build"], ["methods", "Methods"], ["execution", "Execution"], ["evidence", `Evidence${proposals.filter((item) => item.status === "review_needed").length ? ` (${proposals.filter((item) => item.status === "review_needed").length})` : ""}`], ["decisions", "Decisions"], ["forecast", "Forecasts"], ["debt", "Debt payoff"], ["analysis", "Analysis"], ["assistant", "Assistant"], ["history", "History"], ["data", "Data"]];
-  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><NotificationDigest world={world} notifications={notifications} refresh={refresh} /><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace" onKeyDown={activateTabFromKeyboard}>{tabs.map(([id, label]) => <button key={id} role="tab" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content">{tab === "overview" && <Overview world={world} refresh={refresh} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "projects" && <ProjectWorkbench world={world} onCaseUpdated={refresh} taskIntake={methodTaskIntake} />}{tab === "methods" && <MethodWorkspace world={world} onSendToProject={(intake) => { setMethodTaskIntake(intake); setTab("projects"); }} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "debt" && <DebtPayoffWorkspace world={world} />}{tab === "analysis" && <AnalysisWorkspace world={world} />}{tab === "assistant" && <AssistantWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}{tab === "data" && <DataOperations world={world} onDeleted={onNew} />}</div></main>;
+  return <main id="main-content" className="workspace"><header className="workspace-heading"><div><p className="eyebrow">Active planning case · {world.case.domainTags.join(" / ")}</p><h1>{world.case.userGoal}</h1><p>{formatDate(world.case.horizon.startsAt)} → {formatDate(world.case.horizon.endsAt)}</p></div><button className="text-button" onClick={onNew}>Start another plan</button></header><NotificationDigest world={world} notifications={notifications} refresh={refresh} /><nav className="workspace-tabs" role="tablist" aria-label="Planning workspace" onKeyDown={activateTabFromKeyboard}>{tabs.map(([id, label]) => <button key={id} role="tab" tabIndex={tab === id ? 0 : -1} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav><div role="tabpanel" className="workspace-content"><Suspense fallback={<WorkspaceLoading />}>{tab === "overview" && <Overview world={world} refresh={refresh} />}{tab === "routes" && <Routes world={world} />}{tab === "planner" && <RoutePlanner world={world} refresh={refresh} />}{tab === "projects" && <ProjectWorkbench world={world} onCaseUpdated={refresh} taskIntake={methodTaskIntake} />}{tab === "methods" && <MethodWorkspace world={world} onSendToProject={(intake) => { setMethodTaskIntake(intake); setTab("projects"); }} />}{tab === "execution" && <LivingWorkspace world={world} refresh={refresh} />}{tab === "evidence" && <EvidenceView world={world} proposals={proposals} refresh={refresh} />}{tab === "decisions" && <DecisionView world={world} refresh={refresh} />}{tab === "forecast" && <ForecastWorkspace world={world} refresh={refresh} />}{tab === "debt" && <DebtPayoffWorkspace world={world} />}{tab === "analysis" && <AnalysisWorkspace world={world} />}{tab === "assistant" && <AssistantWorkspace world={world} refresh={refresh} />}{tab === "history" && <History world={world} onRestored={refresh} />}{tab === "data" && <DataOperations world={world} onDeleted={onNew} />}</Suspense></div></main>;
 }
 
 export function App() {
@@ -1051,5 +1056,5 @@ export function App() {
     setInterview(undefined); setPreview(undefined); setWorld(undefined); setProposals([]); setNotifications([]); setError(""); setView("create");
   }
 
-  return <div className="app-shell"><header className="topbar"><Brand compact /><div className="topbar__actions"><button className="topbar__project-link" onClick={() => { setProjectsOpen((open) => !open); setPortfoliosOpen(false); }}>{projectsOpen ? "Return to planner" : "Project route lab"}</button><button className="topbar__project-link" onClick={() => { setPortfoliosOpen((open) => !open); setProjectsOpen(false); }}>{portfoliosOpen ? "Return to planner" : "Portfolio cockpit"}</button><StatusLine state={runtime} /></div></header>{projectsOpen ? <ProjectWorkbench /> : portfoliosOpen ? <PortfolioWorkspace /> : <>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} onCancelled={newPlan} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} onRevise={() => setView("interview")} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</>}</div>;
+  return <div className="app-shell"><header className="topbar"><Brand compact /><div className="topbar__actions"><button className="topbar__project-link" onClick={() => { setProjectsOpen((open) => !open); setPortfoliosOpen(false); }}>{projectsOpen ? "Return to planner" : "Project route lab"}</button><button className="topbar__project-link" onClick={() => { setPortfoliosOpen((open) => !open); setProjectsOpen(false); }}>{portfoliosOpen ? "Return to planner" : "Portfolio cockpit"}</button><StatusLine state={runtime} /></div></header>{projectsOpen ? <Suspense fallback={<WorkspaceLoading />}><ProjectWorkbench /></Suspense> : portfoliosOpen ? <Suspense fallback={<WorkspaceLoading />}><PortfolioWorkspace /></Suspense> : <>{error && view === "create" && <p className="global-error" role="alert">{error}</p>}{view === "loading" && <main id="main-content" className="center-state"><div className="spinner" /><p>Opening your local fieldbook…</p></main>}{view === "create" && <CreatePlan onCreated={(state) => { setInterview(state); setView("interview"); }} onResume={resumeCase} />}{view === "interview" && interview && <Interview state={interview} onAnswered={setInterview} onReady={() => prepareReview(interview.interviewId)} onCancelled={newPlan} />}{view === "review" && preview && <Review preview={preview} onApprove={approve} onRevise={() => setView("interview")} busy={busy} error={error} />}{view === "workspace" && world && <Workspace world={world} proposals={proposals} notifications={notifications} refresh={refresh} onNew={newPlan} />}</>}</div>;
 }

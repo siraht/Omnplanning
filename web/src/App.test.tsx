@@ -40,7 +40,7 @@ describe("Omnplanning browser workspace", () => {
   it("opens and closes the project route atlas from one unambiguous global control", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Project route lab" }));
-    expect(screen.getByRole("heading", { name: /Inspect the work/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Inspect the work/ })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Return to planner" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Return to planner" }));
     expect(screen.getByRole("heading", { name: /Turn a consequential goal/ })).toBeInTheDocument();
