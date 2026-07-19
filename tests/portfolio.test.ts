@@ -177,4 +177,65 @@ describe("cross-case portfolio planning", () => {
     fixture.reinforcements.push({ ...fixture.reinforcements[0], utilityBonus: 2, rationale: "Duplicate pair." });
     expect(() => planningPortfolioRequestSchema.parse(fixture)).toThrow(/only one reinforcement/);
   });
+
+  it("enforces owned supporting conditions, program deadlines, and cross-case temporal precedence", () => {
+    const fixture = portfolioFixture();
+    fixture.cases[0].routes[0].schedule = { startPeriod: 1, endPeriod: 2, deadlinePeriod: 2, startsAfter: [] };
+    fixture.cases[1].routes[0].resourceDemandByPeriod.time = { "3": 4, "4": 5 };
+    fixture.cases[1].routes[0].schedule = {
+      startPeriod: 3,
+      endPeriod: 4,
+      deadlinePeriod: 4,
+      startsAfter: [{ caseId: "debt", routeId: "accelerate" }]
+    };
+    fixture.cases[2].routes[0].schedule = { startPeriod: 1, endPeriod: 4, deadlinePeriod: 4, startsAfter: [] };
+    fixture.program = {
+      accountableOwner: "Program owner",
+      decisionOwners: ["Program owner", "Finance owner"],
+      strategicPriorities: ["Protect the financial floor", "Create a compounding growth engine"],
+      reviewCadencePeriods: 1,
+      nextReviewPeriod: 1,
+      targetPeriod: 4,
+      supportingConditions: [{
+        id: "access",
+        label: "Required account access",
+        owner: "Finance owner",
+        status: "secured",
+        requiredForApproval: true,
+        duePeriod: 1,
+        caseIds: ["debt"],
+        rationale: "Execution cannot begin without authoritative balances."
+      }]
+    };
+    fixture.goals = [
+      { id: "durable-life", label: "Build a durable life and work system", kind: "outcome", caseIds: [], supportingConditionIds: [] },
+      { id: "financial-floor", label: "Protect the financial floor", kind: "milestone", parentId: "durable-life", caseIds: ["debt"], supportingConditionIds: ["access"] }
+    ];
+
+    const scheduled = analyzePlanningPortfolio(fixture);
+    expect(scheduled).toMatchObject({ status: "completed", selected: { selections: { debt: "accelerate", business: "validate", creative: null } } });
+    expect(scheduled.diagnostics.join(" ")).toContain("Program accountability belongs to Program owner");
+
+    fixture.cases[1].routes[0].schedule.startPeriod = 2;
+    const overlapping = analyzePlanningPortfolio(fixture);
+    expect(overlapping.selections.find((selection) => selection.selections.business === "validate")?.infeasibilityReasons.join(" ")).toContain("must start after");
+    expect(overlapping.selected?.selections).toEqual({ debt: "accelerate", business: null, creative: "release" });
+
+    fixture.program.supportingConditions[0].status = "missing";
+    const blocked = analyzePlanningPortfolio(fixture);
+    expect(blocked).toMatchObject({ status: "infeasible", selected: null });
+    expect(blocked.reversalConditions.join(" ")).toContain("Required supporting condition");
+  });
+
+  it("rejects incoherent goal hierarchies and demands outside declared route windows", () => {
+    const fixture = portfolioFixture() as any;
+    fixture.goals = [
+      { id: "left", label: "Left", kind: "outcome", parentId: "right" },
+      { id: "right", label: "Right", kind: "milestone", parentId: "left" }
+    ];
+    expect(() => planningPortfolioRequestSchema.parse(fixture)).toThrow(/goal hierarchy contains a cycle/);
+    fixture.goals = [];
+    fixture.cases[0].routes[0].schedule = { startPeriod: 2, endPeriod: 4 };
+    expect(() => planningPortfolioRequestSchema.parse(fixture)).toThrow(/demand period is outside the declared route schedule/);
+  });
 });

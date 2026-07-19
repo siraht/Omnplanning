@@ -21,6 +21,13 @@ const portfolioScenarioSchema = z.object({
   weight: z.number().nonnegative().describe("Declared decision weight; not a calibrated probability.")
 });
 
+const routeScheduleSchema = z.object({
+  startPeriod: z.number().int().min(1),
+  endPeriod: z.number().int().min(1),
+  deadlinePeriod: z.number().int().min(1).optional(),
+  startsAfter: z.array(routeReferenceSchema).max(50).default([])
+}).describe("A fixed declared route window used to verify cross-case precedence and deadlines.");
+
 const portfolioRouteSchema = z.object({
   id: identifier,
   label: nonEmpty,
@@ -31,6 +38,7 @@ const portfolioRouteSchema = z.object({
   resourceDemandByPeriod: z.record(identifier, z.record(z.string(), z.number().nonnegative())).default({}).describe("Period demand against renewable pools."),
   dependencies: z.array(routeReferenceSchema).max(50).default([]),
   exclusions: z.array(routeReferenceSchema).max(50).default([]),
+  schedule: routeScheduleSchema.optional(),
   reversibility: z.number().min(0).max(100).default(50)
 }).superRefine((route, context) => {
   if (!route.feasible && route.blockers.length === 0) context.addIssue({ code: "custom", path: ["blockers"], message: "a known-infeasible route requires at least one blocker" });
@@ -53,6 +61,36 @@ const reinforcementSchema = z.object({
   rationale: nonEmpty
 });
 
+const supportingConditionSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  owner: nonEmpty,
+  status: z.enum(["secured", "at_risk", "missing", "unknown", "not_applicable"]),
+  requiredForApproval: z.boolean().default(true),
+  duePeriod: z.number().int().min(1).optional(),
+  caseIds: z.array(identifier).max(30).default([]),
+  rationale: nonEmpty
+});
+
+const portfolioProgramSchema = z.object({
+  accountableOwner: nonEmpty,
+  decisionOwners: z.array(nonEmpty).min(1).max(30),
+  strategicPriorities: z.array(nonEmpty).min(1).max(50),
+  reviewCadencePeriods: z.number().int().min(1),
+  nextReviewPeriod: z.number().int().min(1),
+  targetPeriod: z.number().int().min(1),
+  supportingConditions: z.array(supportingConditionSchema).max(100).default([])
+});
+
+const portfolioGoalSchema = z.object({
+  id: identifier,
+  label: nonEmpty,
+  kind: z.enum(["outcome", "milestone", "capability", "condition"]),
+  parentId: identifier.optional(),
+  caseIds: z.array(identifier).max(30).default([]),
+  supportingConditionIds: z.array(identifier).max(100).default([])
+});
+
 /** Versioned input for complete bounded selection across several independently replayable cases. */
 export const planningPortfolioRequestSchema = z.object({
   contractVersion: z.literal("1.0").default("1.0"),
@@ -64,6 +102,8 @@ export const planningPortfolioRequestSchema = z.object({
   resources: z.array(portfolioResourceSchema).min(1).max(100),
   scenarios: z.array(portfolioScenarioSchema).min(1).max(20),
   cases: z.array(portfolioCaseSchema).min(2).max(30),
+  program: portfolioProgramSchema.optional(),
+  goals: z.array(portfolioGoalSchema).max(200).default([]),
   reinforcements: z.array(reinforcementSchema).max(200).default([]),
   diversityFloors: z.record(nonEmpty, z.number().int().min(1)).default({}),
   decisionRule: z.object({
@@ -87,6 +127,36 @@ export const planningPortfolioRequestSchema = z.object({
   const scenarioIds = new Set(portfolio.scenarios.map((scenario) => scenario.id));
   const caseById = new Map(portfolio.cases.map((item) => [item.caseId, item]));
   const routeExists = (reference: z.infer<typeof routeReferenceSchema>) => caseById.get(reference.caseId)?.routes.some((route) => route.id === reference.routeId);
+  if (portfolio.program) {
+    if (portfolio.program.nextReviewPeriod > portfolio.periods) context.addIssue({ code: "custom", path: ["program", "nextReviewPeriod"], message: "next review period is outside the portfolio horizon" });
+    if (portfolio.program.targetPeriod > portfolio.periods) context.addIssue({ code: "custom", path: ["program", "targetPeriod"], message: "target period is outside the portfolio horizon" });
+    unique(portfolio.program.supportingConditions.map((item) => item.id), ["program", "supportingConditions"], "supporting condition");
+    for (const [conditionIndex, condition] of portfolio.program.supportingConditions.entries()) {
+      if (condition.duePeriod !== undefined && condition.duePeriod > portfolio.periods) context.addIssue({ code: "custom", path: ["program", "supportingConditions", conditionIndex, "duePeriod"], message: "supporting-condition due period is outside the portfolio horizon" });
+      for (const caseId of condition.caseIds) if (!caseById.has(caseId)) context.addIssue({ code: "custom", path: ["program", "supportingConditions", conditionIndex, "caseIds"], message: `unknown case ${caseId}` });
+    }
+  }
+  unique(portfolio.goals.map((item) => item.id), ["goals"], "goal");
+  const goalIds = new Set(portfolio.goals.map((item) => item.id));
+  const conditionIds = new Set(portfolio.program?.supportingConditions.map((item) => item.id) ?? []);
+  for (const [goalIndex, goal] of portfolio.goals.entries()) {
+    if (goal.parentId && !goalIds.has(goal.parentId)) context.addIssue({ code: "custom", path: ["goals", goalIndex, "parentId"], message: `unknown parent goal ${goal.parentId}` });
+    if (goal.parentId === goal.id) context.addIssue({ code: "custom", path: ["goals", goalIndex, "parentId"], message: "goal cannot parent itself" });
+    for (const caseId of goal.caseIds) if (!caseById.has(caseId)) context.addIssue({ code: "custom", path: ["goals", goalIndex, "caseIds"], message: `unknown case ${caseId}` });
+    for (const conditionId of goal.supportingConditionIds) if (!conditionIds.has(conditionId)) context.addIssue({ code: "custom", path: ["goals", goalIndex, "supportingConditionIds"], message: `unknown supporting condition ${conditionId}` });
+  }
+  for (const goal of portfolio.goals) {
+    const visited = new Set<string>([goal.id]);
+    let parentId = goal.parentId;
+    while (parentId) {
+      if (visited.has(parentId)) {
+        context.addIssue({ code: "custom", path: ["goals"], message: `goal hierarchy contains a cycle through ${parentId}` });
+        break;
+      }
+      visited.add(parentId);
+      parentId = portfolio.goals.find((candidate) => candidate.id === parentId)?.parentId;
+    }
+  }
   for (const [resourceIndex, resource] of portfolio.resources.entries()) {
     if (resource.protectedReserve >= resource.capacity) context.addIssue({ code: "custom", path: ["resources", resourceIndex, "protectedReserve"], message: "protected reserve must leave positive usable capacity" });
     if (resource.kind === "consumable" && Object.keys(resource.capacityByPeriod).length) context.addIssue({ code: "custom", path: ["resources", resourceIndex, "capacityByPeriod"], message: "only renewable resources may override capacity by period" });
@@ -108,9 +178,15 @@ export const planningPortfolioRequestSchema = z.object({
         for (const periodKey of Object.keys(periods)) {
           const period = Number(periodKey);
           if (!Number.isInteger(period) || period < 1 || period > portfolio.periods) context.addIssue({ code: "custom", path: ["cases", caseIndex, "routes", routeIndex, "resourceDemandByPeriod", resourceId, periodKey], message: "demand period is outside the portfolio horizon" });
+          if (route.schedule && (period < route.schedule.startPeriod || period > route.schedule.endPeriod)) context.addIssue({ code: "custom", path: ["cases", caseIndex, "routes", routeIndex, "resourceDemandByPeriod", resourceId, periodKey], message: "demand period is outside the declared route schedule" });
         }
       }
-      for (const [field, references] of [["dependencies", route.dependencies], ["exclusions", route.exclusions]] as const) for (const reference of references) {
+      if (route.schedule) {
+        if (route.schedule.startPeriod > route.schedule.endPeriod) context.addIssue({ code: "custom", path: ["cases", caseIndex, "routes", routeIndex, "schedule"], message: "route schedule start must not follow its end" });
+        if (route.schedule.endPeriod > portfolio.periods) context.addIssue({ code: "custom", path: ["cases", caseIndex, "routes", routeIndex, "schedule", "endPeriod"], message: "route schedule end is outside the portfolio horizon" });
+        if (route.schedule.deadlinePeriod !== undefined && route.schedule.deadlinePeriod > portfolio.periods) context.addIssue({ code: "custom", path: ["cases", caseIndex, "routes", routeIndex, "schedule", "deadlinePeriod"], message: "route deadline is outside the portfolio horizon" });
+      }
+      for (const [field, references] of [["dependencies", route.dependencies], ["exclusions", route.exclusions], ["schedule", route.schedule?.startsAfter ?? []]] as const) for (const reference of references) {
         if (!routeExists(reference)) context.addIssue({ code: "custom", path: ["cases", caseIndex, "routes", routeIndex, field], message: `unknown route reference ${reference.caseId}:${reference.routeId}` });
         if (reference.caseId === member.caseId && reference.routeId === route.id) context.addIssue({ code: "custom", path: ["cases", caseIndex, "routes", routeIndex, field], message: "route cannot reference itself" });
       }
@@ -202,7 +278,11 @@ function analyzeSelection(portfolio: PlanningPortfolioRequest, selections: Recor
     return route ? [{ member, route, key: `${member.caseId}:${route.id}` }] : [];
   });
   const selectedKeys = new Set(selected.map((item) => item.key));
+  const selectedByKey = new Map(selected.map((item) => [item.key, item]));
   const reasons: string[] = [];
+  for (const condition of portfolio.program?.supportingConditions ?? []) {
+    if (condition.requiredForApproval && (condition.status === "missing" || condition.status === "unknown")) reasons.push(`Required supporting condition “${condition.label}” is ${condition.status}; owner ${condition.owner} must resolve it before approval.`);
+  }
   if (selected.length < portfolio.decisionRule.minimumSelectedCases) reasons.push(`Selected ${selected.length} cases; at least ${portfolio.decisionRule.minimumSelectedCases} are required.`);
   if (portfolio.decisionRule.maximumSelectedCases !== undefined && selected.length > portfolio.decisionRule.maximumSelectedCases) reasons.push(`Selected ${selected.length} cases; at most ${portfolio.decisionRule.maximumSelectedCases} are allowed.`);
   for (const member of portfolio.cases) if (member.required && !selections[member.caseId]) reasons.push(`Required case ${member.caseId} is deferred.`);
@@ -214,6 +294,20 @@ function analyzeSelection(portfolio: PlanningPortfolioRequest, selections: Recor
     if (!item.route.feasible) reasons.push(...item.route.blockers.map((blocker) => `${item.member.label} / ${item.route.label}: ${blocker}`));
     for (const dependency of item.route.dependencies) if (!selectedKeys.has(`${dependency.caseId}:${dependency.routeId}`)) reasons.push(`${item.key} requires ${dependency.caseId}:${dependency.routeId}.`);
     for (const exclusion of item.route.exclusions) if (selectedKeys.has(`${exclusion.caseId}:${exclusion.routeId}`)) reasons.push(`${item.key} excludes ${exclusion.caseId}:${exclusion.routeId}.`);
+    if (item.route.schedule) {
+      if (item.route.schedule.deadlinePeriod !== undefined && item.route.schedule.endPeriod > item.route.schedule.deadlinePeriod) reasons.push(`${item.member.label} / ${item.route.label} ends in ${portfolio.periodLabel} ${item.route.schedule.endPeriod}, after its deadline in ${portfolio.periodLabel} ${item.route.schedule.deadlinePeriod}.`);
+      if (portfolio.program && item.route.schedule.endPeriod > portfolio.program.targetPeriod) reasons.push(`${item.member.label} / ${item.route.label} ends in ${portfolio.periodLabel} ${item.route.schedule.endPeriod}, after the program target in ${portfolio.periodLabel} ${portfolio.program.targetPeriod}.`);
+      for (const predecessorReference of item.route.schedule.startsAfter) {
+        const predecessor = selectedByKey.get(`${predecessorReference.caseId}:${predecessorReference.routeId}`);
+        if (!predecessor) {
+          reasons.push(`${item.member.label} / ${item.route.label} starts after ${predecessorReference.caseId}:${predecessorReference.routeId}, which is not selected.`);
+        } else if (!predecessor.route.schedule) {
+          reasons.push(`${item.member.label} / ${item.route.label} cannot verify precedence because ${predecessor.member.label} / ${predecessor.route.label} has no declared schedule.`);
+        } else if (predecessor.route.schedule.endPeriod >= item.route.schedule.startPeriod) {
+          reasons.push(`${item.member.label} / ${item.route.label} starts in ${portfolio.periodLabel} ${item.route.schedule.startPeriod}, but must start after ${predecessor.member.label} / ${predecessor.route.label} ends in ${portfolio.periodLabel} ${predecessor.route.schedule.endPeriod}.`);
+        }
+      }
+    }
   }
 
   const consumableUse: PortfolioSelectionAnalysis["consumableUse"] = {};
@@ -343,7 +437,8 @@ export function analyzePlanningPortfolio(input: unknown): PlanningPortfolioAnaly
     diagnostics: selected ? [
       `Enumerated all ${combinationCount} declared focus sets; ${feasible.length} satisfy every hard cross-case constraint.`,
       `Selected ${selectionDescription(portfolio, selected.selections)} using ${portfolio.decisionRule.mode}.`,
-      `${feasible.filter((selection) => selection.paretoEfficient).length} feasible selections remain Pareto-efficient across declared utility and peak resource utilization.`
+      `${feasible.filter((selection) => selection.paretoEfficient).length} feasible selections remain Pareto-efficient across declared utility and peak resource utilization.`,
+      ...(portfolio.program ? [`Program accountability belongs to ${portfolio.program.accountableOwner}; review every ${portfolio.program.reviewCadencePeriods} ${portfolio.periodLabel}${portfolio.program.reviewCadencePeriods === 1 ? "" : "s"}, next in ${portfolio.periodLabel} ${portfolio.program.nextReviewPeriod}.`] : [])
     ] : [`None of ${combinationCount} declared focus sets satisfy every hard cross-case constraint.`],
     feasibleCount: feasible.length,
     selected,
@@ -356,6 +451,7 @@ export function analyzePlanningPortfolio(input: unknown): PlanningPortfolioAnaly
         const peak = selected.renewableUse.filter((item) => item.resourceId === resource.id).sort((left, right) => right.utilization - left.utilization || left.period - right.period)[0];
         return `${resource.id} peaks at ${round((peak?.utilization ?? 0) * 100)}% in ${portfolio.periodLabel} ${peak?.period ?? 1}; a higher demand or protected reserve can reverse feasibility.`;
       }),
+      ...(portfolio.program?.supportingConditions.filter((condition) => condition.status === "at_risk").map((condition) => `Supporting condition “${condition.label}” is at risk; ${condition.owner} owns it${condition.duePeriod ? ` by ${portfolio.periodLabel} ${condition.duePeriod}` : ""}.`) ?? []),
       ...(closestBlocked ? [`Closest blocked focus set (${selectionDescription(portfolio, closestBlocked.selections)}): ${closestBlocked.infeasibilityReasons.join(" ")}`] : [])
     ] : closestBlocked?.infeasibilityReasons ?? []
   };
