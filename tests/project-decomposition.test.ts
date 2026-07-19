@@ -191,6 +191,39 @@ describe("deep project decomposition", () => {
     expect(result.diagnostics.join(" ")).toContain("complete tree has 4 routes");
   });
 
+  it("searches oversized route spaces deterministically without claiming exhaustive optimality", () => {
+    const fixture = projectFixture() as any;
+    for (let index = 0; index < 6; index += 1) {
+      fixture.decisions.push({
+        id: `scale-${index + 1}`,
+        question: `Which scalable option ${index + 1}?`,
+        options: [
+          { id: "lean", label: "Lean", fixedCost: 5, outcomeByScenario: { routine: 78, peak: 72, maintenance: 80 }, risk: 22, evidenceStrength: 68, reversibility: 82 },
+          { id: "deep", label: "Deep", fixedCost: 20, outcomeByScenario: { routine: 90, peak: 88, maintenance: 86 }, risk: 12, evidenceStrength: 86, reversibility: 60 }
+        ]
+      });
+    }
+    fixture.maxRouteCombinations = 7;
+    fixture.routeSearch = { strategy: "deterministic_beam", beamWidth: 7 };
+
+    const first = analyzeDecomposedProject(fixture);
+    const second = analyzeDecomposedProject(fixture);
+    expect(second).toEqual(first);
+    expect(first.status).toBe("searched");
+    expect(first.routeCombinationCount).toBe(256);
+    expect(first.routes).toHaveLength(7);
+    expect(first.routeSearch).toEqual({
+      strategy: "deterministic_beam",
+      guarantee: "best_evaluated_candidate_no_global_optimality",
+      evaluatedRouteCount: 7,
+      coverageFraction: 7 / 256,
+      beamWidth: 7
+    });
+    expect(first.selectedRoute).not.toBeNull();
+    expect(first.sensitivity?.semantics).toContain("evaluated routes");
+    expect(first.diagnostics.join(" ")).toContain("Narrow the decision space");
+  });
+
   it("rejects incomplete scenario option scores before analysis", () => {
     const fixture = projectFixture();
     delete (fixture.decisions[0].options[0].outcomeByScenario as Record<string, number>).peak;

@@ -184,6 +184,14 @@ const decisionRuleSchema = z.object({
   maxRouteRisk: score.optional()
 });
 
+const routeSearchSchema = z.discriminatedUnion("strategy", [
+  z.object({ strategy: z.literal("exhaustive") }),
+  z.object({
+    strategy: z.literal("deterministic_beam"),
+    beamWidth: z.number().int().min(2).max(5_000).describe("Maximum complete candidates retained after deterministic partial-route ranking.")
+  })
+]);
+
 const lifeConditionSchema = z.object({
   id: identifier,
   label: nonEmpty,
@@ -293,6 +301,7 @@ export const decomposedProjectSchema = z.object({
   accessRequirements: z.array(accessRequirementSchema).max(100).default([]),
   tasks: z.array(projectTaskSchema).min(10).max(5_000),
   decisionRule: decisionRuleSchema,
+  routeSearch: routeSearchSchema.optional().describe("Explicit opt-in bounded search for spaces too large to enumerate; omitted means exhaustive analysis."),
   atomicHourLimit: z.number().positive().max(1_000).default(8),
   minimumAtomicTasks: z.number().int().min(10).max(5_000).default(10),
   maxRouteCombinations: z.number().int().min(1).max(100_000).default(4_096),
@@ -480,6 +489,9 @@ export const decomposedProjectSchema = z.object({
       context.addIssue({ code: "custom", path: ["executionModel", "periods"], message: "execution horizon does not contain every declared recurring year" });
     }
   }
+  if (project.routeSearch?.strategy === "deterministic_beam" && project.routeSearch.beamWidth > project.maxRouteCombinations) {
+    context.addIssue({ code: "custom", path: ["routeSearch", "beamWidth"], message: "beamWidth cannot exceed maxRouteCombinations, the declared route-evaluation budget" });
+  }
 });
 
 /** Batch contract used to dogfood many heterogeneous projects under one frozen request hash. */
@@ -545,7 +557,7 @@ export type ProjectRouteAnalysis = {
 };
 
 export type ProjectRouteSensitivity = {
-  semantics: "one-way declared-input sensitivity; not a probability or robustness proof";
+  semantics: "one-way declared-input sensitivity; not a probability or robustness proof" | "one-way declared-input sensitivity over evaluated routes; not a probability, global frontier, or robustness proof";
   recommendationStatus: "stable" | "preference_sensitive" | "constraint_sensitive" | "preference_and_constraint_sensitive";
   selectedRouteId: string;
   runnerUp: {
@@ -634,7 +646,7 @@ export type RecurringOccurrenceSchedule = {
 export type DecomposedProjectAnalysis = {
   projectId: string;
   title: string;
-  status: "completed" | "infeasible" | "budget_exhausted";
+  status: "completed" | "searched" | "infeasible" | "budget_exhausted";
   semantics: string;
   diagnostics: string[];
   sourceArtifacts: string[];
@@ -643,6 +655,13 @@ export type DecomposedProjectAnalysis = {
   declaredTaskCount: number;
   declaredAtomicTaskCount: number;
   routeCombinationCount: number;
+  routeSearch: {
+    strategy: "exhaustive" | "deterministic_beam";
+    guarantee: "global_over_declared_routes" | "best_evaluated_candidate_no_global_optimality";
+    evaluatedRouteCount: number;
+    coverageFraction: number;
+    beamWidth?: number;
+  };
   feasibleRouteCount: number;
   selectedRouteId: string | null;
   selectedRoute: ProjectRouteAnalysis | null;
@@ -662,9 +681,11 @@ export type ProjectCorpusAnalysis = {
     completed: number;
     infeasible: number;
     budgetExhausted: number;
+    searched: number;
     declaredAtomicTasks: number;
     routeCombinations: number;
     feasibleRoutes: number;
+    evaluatedRoutes: number;
     lifeGoals: number;
     declaredIdentityTraits: number;
     declaredSupportingConditions: number;
@@ -706,6 +727,57 @@ function cartesianSelections(project: DecomposedProject): Array<Record<string, s
     selections = selections.flatMap((selection) => decision.options.map((option) => ({ ...selection, [decision.id]: option.id })));
   }
   return selections;
+}
+
+/** Scores a partial route only to order the deterministic beam; it is not the final route utility or an admissible bound. */
+function partialSelectionScore(project: DecomposedProject, selection: Record<string, string>): { blockers: number; score: number } {
+  const selectedOptions = project.decisions.flatMap((decision) => {
+    const selectedId = selection[decision.id];
+    return selectedId ? [decision.options.find((option) => option.id === selectedId)!] : [];
+  });
+  if (!selectedOptions.length) return { blockers: 0, score: 0 };
+  const scenarioWeightTotal = project.scenarios.reduce((sum, scenario) => sum + scenario.weight, 0);
+  const scenarioOutcomes = project.scenarios.map((scenario) => ({
+    id: scenario.id,
+    value: selectedOptions.reduce((sum, option) => sum + option.outcomeByScenario[scenario.id], 0) / selectedOptions.length,
+    weight: scenario.weight
+  }));
+  const outcome = project.decisionRule.mode === "maximin"
+    ? Math.min(...scenarioOutcomes.map((scenario) => scenario.value))
+    : scenarioOutcomes.reduce((sum, scenario) => sum + scenario.value * scenario.weight / scenarioWeightTotal, 0);
+  const rawWeights = project.decisionRule.weights;
+  const weightTotal = Object.values(rawWeights).reduce((sum, value) => sum + value, 0);
+  const cost = selectedOptions.reduce((sum, option) => sum + option.fixedCost, 0);
+  const costScore = Math.max(0, 100 * (1 - cost / project.decisionRule.costScale));
+  const riskScore = 100 - Math.max(...selectedOptions.map((option) => option.risk));
+  const evidence = Math.min(...selectedOptions.map((option) => option.evidenceStrength));
+  const reversibility = Math.min(...selectedOptions.map((option) => option.reversibility));
+  const weighted = (
+    outcome * rawWeights.outcome
+    + costScore * rawWeights.cost
+    + riskScore * rawWeights.risk
+    + evidence * rawWeights.evidence
+    + reversibility * rawWeights.reversibility
+    + 100 * rawWeights.time
+    + 100 * rawWeights.sustainability
+  ) / weightTotal;
+  return { blockers: selectedOptions.filter((option) => !option.feasible).length, score: weighted };
+}
+
+/** Retains a reproducible bounded candidate beam without claiming an optimality or coverage guarantee. */
+function beamSelections(project: DecomposedProject, beamWidth: number): Array<Record<string, string>> {
+  let beam: Array<Record<string, string>> = [{}];
+  for (const decision of project.decisions) {
+    beam = beam
+      .flatMap((selection) => decision.options.map((option) => ({ ...selection, [decision.id]: option.id })))
+      .map((selection) => ({ selection, heuristic: partialSelectionScore(project, selection) }))
+      .sort((left, right) => left.heuristic.blockers - right.heuristic.blockers
+        || right.heuristic.score - left.heuristic.score
+        || routeId(left.selection).localeCompare(routeId(right.selection)))
+      .slice(0, beamWidth)
+      .map(({ selection }) => selection);
+  }
+  return beam;
 }
 
 function routeId(selections: Record<string, string>): string {
@@ -1275,7 +1347,8 @@ function reversalThreshold(
 function analyzeRouteSensitivity(
   project: DecomposedProject,
   routes: ProjectRouteAnalysis[],
-  selected: ProjectRouteAnalysis
+  selected: ProjectRouteAnalysis,
+  exhaustive: boolean
 ): ProjectRouteSensitivity {
   const feasible = routes.filter((route) => route.feasible);
   const runner = feasible.find((route) => route.routeId !== selected.routeId) ?? null;
@@ -1379,7 +1452,9 @@ function analyzeRouteSensitivity(
         ? "constraint_sensitive" as const
         : "stable" as const;
   return {
-    semantics: "one-way declared-input sensitivity; not a probability or robustness proof",
+    semantics: exhaustive
+      ? "one-way declared-input sensitivity; not a probability or robustness proof"
+      : "one-way declared-input sensitivity over evaluated routes; not a probability, global frontier, or robustness proof",
     recommendationStatus,
     selectedRouteId: selected.routeId,
     runnerUp: runner ? {
@@ -1396,7 +1471,9 @@ function analyzeRouteSensitivity(
     hardConstraintMargins,
     nearFeasibleAlternatives,
     diagnostics: [
-      `Sensitivity enumerates ${feasible.length} feasible routes and changes one declared weight or cap at a time.`,
+      exhaustive
+        ? `Sensitivity enumerates ${feasible.length} feasible routes and changes one declared weight or cap at a time.`
+        : `Sensitivity compares only ${feasible.length} feasible evaluated candidates; unseen routes can change the runner-up, Pareto set, reversals, and constraint alternatives.`,
       ...(project.decisionRule.mode === "max_expected_utility"
         ? ["Preference reversal thresholds are exact ties under the current component scores with every other declared weight held fixed."]
         : ["One-way weight reversals are omitted because maximin and minimax-regret rankings are piecewise across scenario extrema."]),
@@ -1416,10 +1493,15 @@ function analyzeRouteSensitivity(
 export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnalysis {
   const project = decomposedProjectSchema.parse(input);
   const combinationCount = project.decisions.reduce((count, decision) => count * decision.options.length, 1);
+  const declaredSearch = project.routeSearch ?? { strategy: "exhaustive" as const };
+  const beamCoversEveryRoute = declaredSearch.strategy === "deterministic_beam" && combinationCount <= declaredSearch.beamWidth;
+  const exhaustive = declaredSearch.strategy === "exhaustive" || beamCoversEveryRoute;
   const base = {
     projectId: project.projectId,
     title: project.title,
-    semantics: "exhaustive declared route analysis; task hours, utility, risk, evidence, reversibility, and scenario weights are decision quantities, not probabilities",
+    semantics: exhaustive
+      ? "exhaustive declared route analysis; task hours, utility, risk, evidence, reversibility, and scenario weights are decision quantities, not probabilities"
+      : "deterministic bounded candidate search; the selected route is best only among evaluated candidates and is not a global optimum, probability, or approval-ready plan",
     sourceArtifacts: project.sourceArtifacts,
     lifeGoalProfile: project.lifeGoalProfile,
     hierarchyDepth: hierarchyDepth(project),
@@ -1428,24 +1510,31 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
     routeCombinationCount: combinationCount,
     workBreakdown: workBreakdown(project)
   };
-  if (combinationCount > project.maxRouteCombinations) return {
+  if (declaredSearch.strategy === "exhaustive" && combinationCount > project.maxRouteCombinations) return {
     ...base,
     status: "budget_exhausted",
     diagnostics: [`The complete tree has ${combinationCount} routes, exceeding the declared ${project.maxRouteCombinations}-route budget. Increase the explicit budget or split independent decisions.`],
+    routeSearch: {
+      strategy: "exhaustive",
+      guarantee: "global_over_declared_routes",
+      evaluatedRouteCount: 0,
+      coverageFraction: 0
+    },
     feasibleRouteCount: 0,
     selectedRouteId: null,
     selectedRoute: null,
     sensitivity: null,
     routes: []
   };
-  const routes = cartesianSelections(project).map((selection) => analyzeRoute(project, selection));
+  const selections = exhaustive ? cartesianSelections(project) : beamSelections(project, declaredSearch.beamWidth);
+  const routes = selections.map((selection) => analyzeRoute(project, selection));
   const feasibleCount = routes.filter((route) => route.feasible).length;
   const ranked = feasibleCount ? rankRoutes(project, routes) : routes.sort((left, right) => left.routeId.localeCompare(right.routeId));
   const selected = ranked.find((route) => route.feasible) ?? null;
   return {
     ...base,
-    status: selected ? "completed" : "infeasible",
-    diagnostics: selected
+    status: exhaustive ? selected ? "completed" : "infeasible" : "searched",
+    diagnostics: exhaustive && selected
       ? [
           `Analyzed all ${combinationCount} declared route combinations; ${feasibleCount} satisfy every hard constraint.`,
           `Selected ${selected.routeId} using ${project.decisionRule.mode}.`,
@@ -1453,11 +1542,24 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
           ...(selected.executionSchedule ? [`The selected route is hard-scheduled across ${selected.executionSchedule.scheduledTasks.length} tasks and ${project.executionModel!.resources.length} declared resources.`] : []),
           ...(project.lifeGoalProfile ? [`Longitudinal effort is ${selected.lifecycleTaskHours}h across ${project.lifeGoalProfile.horizonYears} years with a peak recurring load of ${selected.peakAnnualRecurringHours}h/year.`] : [])
         ]
-      : [`None of ${combinationCount} declared route combinations satisfy every hard constraint. Inspect each route's infeasibility reasons.`],
+      : exhaustive
+        ? [`None of ${combinationCount} declared route combinations satisfy every hard constraint. Inspect each route's infeasibility reasons.`]
+        : [
+            `Evaluated ${routes.length} of ${combinationCount} declared routes with a deterministic beam width of ${declaredSearch.beamWidth}; ${feasibleCount} evaluated candidates satisfy every hard constraint.`,
+            selected ? `The provisional candidate ${selected.routeId} ranks first among evaluated routes using ${project.decisionRule.mode}.` : "No evaluated candidate is feasible; unevaluated routes may still be feasible.",
+            "Narrow the decision space or raise the explicit exhaustive budget before compiling a route into a live case."
+          ],
+    routeSearch: {
+      strategy: exhaustive ? "exhaustive" : "deterministic_beam",
+      guarantee: exhaustive ? "global_over_declared_routes" : "best_evaluated_candidate_no_global_optimality",
+      evaluatedRouteCount: routes.length,
+      coverageFraction: Number((routes.length / combinationCount).toPrecision(8)),
+      ...(!exhaustive && declaredSearch.strategy === "deterministic_beam" ? { beamWidth: declaredSearch.beamWidth } : {})
+    },
     feasibleRouteCount: feasibleCount,
     selectedRouteId: selected?.routeId ?? null,
     selectedRoute: selected,
-    sensitivity: selected ? analyzeRouteSensitivity(project, ranked, selected) : null,
+    sensitivity: selected ? analyzeRouteSensitivity(project, ranked, selected, exhaustive) : null,
     routes: ranked
   };
 }
@@ -1471,15 +1573,17 @@ export function analyzeProjectCorpus(input: unknown): ProjectCorpusAnalysis {
     corpusId: request.corpusId,
     requestHash: hashJson(request),
     committed: false,
-    semantics: "bounded exhaustive project-route analysis over explicitly decomposed work; no task, score, fact, approval, or forecast is inferred",
+    semantics: "declared project-route analysis with per-project exhaustive or explicitly bounded search guarantees; no task, score, fact, approval, or forecast is inferred",
     summary: {
       projects: projects.length,
       completed: projects.filter((project) => project.status === "completed").length,
+      searched: projects.filter((project) => project.status === "searched").length,
       infeasible: projects.filter((project) => project.status === "infeasible").length,
       budgetExhausted: projects.filter((project) => project.status === "budget_exhausted").length,
       declaredAtomicTasks: projects.reduce((sum, project) => sum + project.declaredAtomicTaskCount, 0),
       routeCombinations: projects.reduce((sum, project) => sum + project.routeCombinationCount, 0),
       feasibleRoutes: projects.reduce((sum, project) => sum + project.feasibleRouteCount, 0),
+      evaluatedRoutes: projects.reduce((sum, project) => sum + project.routeSearch.evaluatedRouteCount, 0),
       lifeGoals: projects.filter((project) => project.lifeGoalProfile).length,
       declaredIdentityTraits: projects.reduce((sum, project) => sum + (project.lifeGoalProfile?.identityTraits.length ?? 0), 0),
       declaredSupportingConditions: projects.reduce((sum, project) => sum + (project.lifeGoalProfile?.supportingConditions.length ?? 0), 0)

@@ -223,4 +223,12 @@ describe("approved project integration", () => {
     expect(occurrenceTasks[0].label).toContain("year 1, occurrence 1");
     expect(validatePlanningWorld(integrated)).toMatchObject({ ok: true, errors: [] });
   });
+
+  it("refuses to compile a bounded-search candidate as though it were a global route result", () => {
+    const request = corpus() as any;
+    const project = request.projects.find((candidate: any) => candidate.projectId === projectId);
+    project.maxRouteCombinations = 2;
+    project.routeSearch = { strategy: "deterministic_beam", beamWidth: 2 };
+    expect(() => previewProjectIntegration(buildSampleWorld(), request, projectId)).toThrow(/cannot be approved from searched analysis/);
+  });
 });
