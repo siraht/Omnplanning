@@ -342,6 +342,17 @@ export type PlanningWorld = {
       sourceTaskId: string;
       approvedPreviewHash: string;
     };
+    activationGates?: Array<{
+      id: string;
+      kind: "access" | "approval" | "consent";
+      owner: string;
+      criterion: string;
+      requiredEvidence: string[];
+      status: "pending" | "satisfied";
+      evidenceClaims?: Array<{ requirement: string; evidenceId: string }>;
+      resolvedAt?: string;
+      rationale?: string;
+    }>;
   }>;
   evidence: Array<{ id: string; observation: string; reviewStatus: string }>;
   decisions: Array<{

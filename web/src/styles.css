@@ -316,6 +316,16 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .task-card__prerequisites b { font-size: .58rem; text-transform: uppercase; letter-spacing: .07em; }
 .task-card__prerequisites ul { margin: 0; padding-left: 1rem; color: var(--ink-soft); font-size: .64rem; line-height: 1.4; }
 .task-evidence-coverage { display: grid; gap: .75rem; margin-top: .75rem; }
+.task-card__gates { display: grid; gap: .6rem; margin-top: .75rem; padding-top: .7rem; border-top: 1px solid var(--rule); }
+.task-card__gates > b { font-size: .58rem; text-transform: uppercase; letter-spacing: .07em; }
+.task-gate { display: grid; gap: .55rem; padding: .7rem; border: 1px solid var(--signal-dark); background: var(--signal-pale); }
+.task-gate--satisfied { border-color: var(--moss); background: var(--moss-light); }
+.task-gate header { display: flex; justify-content: space-between; gap: .75rem; }
+.task-gate header span { color: var(--signal-dark); font-size: .56rem; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
+.task-gate header strong { font-size: .65rem; }
+.task-gate p, .task-gate small { margin: 0; color: var(--ink-soft); font-size: .64rem; line-height: 1.4; text-transform: none; }
+.task-gate label { margin-top: .25rem; }
+.task-gate .button { justify-self: start; }
 .task-lane h3 { font-family: var(--display); font-weight: 500; font-size: 1.35rem; margin-bottom: .5rem; }
 .task-lane p { color: var(--ink-soft); font-size: .75rem; text-transform: capitalize; }
 .task-actions { border-top: 1px solid var(--rule); margin-top: auto; padding-top: .3rem; }

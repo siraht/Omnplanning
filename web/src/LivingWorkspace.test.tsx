@@ -124,4 +124,40 @@ describe("living workspace navigation", () => {
     expect(within(buildCard).getByRole("note")).toHaveTextContent("Research the constraint · in progress");
     expect(within(buildCard).getByRole("button", { name: "Start task" })).toBeDisabled();
   });
+
+  it("resolves a pending external gate through exact accepted evidence mapping", async () => {
+    const world = worldFixture();
+    world.tasks = [{
+      id: "project:site:task:approve", label: "Obtain launch approval", status: "known",
+      execution: { status: "blocked", updatedAt: "2026-07-18T00:00:00.000Z", rationale: "Client approval is pending.", completionEvidenceIds: [] },
+      activationGates: [{
+        id: "approval:approve", kind: "approval", owner: "client", criterion: "Launch accepted",
+        requiredEvidence: ["Signed launch approval"], status: "pending"
+      }]
+    }];
+    world.evidence = [{ id: "signed", observation: "Client signed launch approval.", reviewStatus: "no_change" }];
+    let path = "";
+    let submitted: any;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      path = String(input);
+      submitted = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ committed: true }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    const refresh = vi.fn(async () => undefined);
+    render(<LivingWorkspace world={world} refresh={refresh} />);
+    expect(screen.getByRole("button", { name: "Resume task" })).toBeDisabled();
+    const resolve = screen.getByRole("button", { name: "Resolve gate with evidence" });
+    expect(resolve).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Evidence for Signed launch approval"), { target: { value: "signed" } });
+    fireEvent.change(screen.getByLabelText("Gate resolution rationale"), { target: { value: "The signed approval was reviewed." } });
+    expect(resolve).toBeEnabled();
+    fireEvent.click(resolve);
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(path).toBe("/api/tasks/project%3Asite%3Atask%3Aapprove/gates/approval%3Aapprove/resolve");
+    expect(submitted).toMatchObject({
+      caseId: "case-1",
+      rationale: "The signed approval was reviewed.",
+      evidenceClaims: [{ requirement: "Signed launch approval", evidenceId: "signed" }]
+    });
+  });
 });
