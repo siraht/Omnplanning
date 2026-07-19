@@ -224,10 +224,88 @@ describe("deep project decomposition", () => {
     expect(first.diagnostics.join(" ")).toContain("Narrow the decision space");
   });
 
+  it("safely prunes hard-infeasible branches while preserving the exact global route", () => {
+    const fixture = projectFixture() as any;
+    for (let index = 0; index < 6; index += 1) {
+      fixture.decisions.push({
+        id: `gate-${index + 1}`,
+        question: `Which governed option ${index + 1}?`,
+        options: [
+          { id: "allowed", label: "Allowed", feasible: true, blockers: [], fixedCost: 0, outcomeByScenario: { routine: 80, peak: 75, maintenance: 82 }, risk: 15, evidenceStrength: 80, reversibility: 80 },
+          { id: "blocked", label: "Blocked", feasible: false, blockers: ["Required authority denied."], fixedCost: 0, outcomeByScenario: { routine: 100, peak: 100, maintenance: 100 }, risk: 0, evidenceStrength: 100, reversibility: 100 }
+        ]
+      });
+    }
+    const exhaustive = structuredClone(fixture);
+    exhaustive.maxRouteCombinations = 256;
+    const baseline = analyzeDecomposedProject(exhaustive);
+
+    fixture.maxRouteCombinations = 4;
+    fixture.routeSearch = { strategy: "constraint_pruned", maxExpandedNodes: 1000 };
+    const pruned = analyzeDecomposedProject(fixture);
+
+    expect(pruned.status).toBe("completed");
+    expect(pruned.selectedRouteId).toBe(baseline.selectedRouteId);
+    expect(pruned.routes.map((route) => route.routeId)).toEqual(baseline.routes.filter((route) => route.feasible).map((route) => route.routeId));
+    expect(pruned.routeSearch).toMatchObject({
+      strategy: "constraint_pruned",
+      guarantee: "global_over_declared_routes",
+      evaluatedRouteCount: 4,
+      coverageFraction: 1,
+      prunedRouteCount: 252
+    });
+    expect(pruned.routeSearch.expandedPartialCount).toBeLessThan(256);
+    expect(pruned.routeSearch.pruneReasons?.[0]).toMatchObject({ routeCount: expect.any(Number) });
+    expect(pruned.sensitivity?.semantics).toContain("every potentially feasible route");
+    expect(pruned.diagnostics.join(" ")).toContain("proven hard-infeasible");
+  });
+
+  it("fails closed when either constraint-pruned search budget ends before certification", () => {
+    const nodeBounded = projectFixture() as any;
+    nodeBounded.routeSearch = { strategy: "constraint_pruned", maxExpandedNodes: 1 };
+    const nodeResult = analyzeDecomposedProject(nodeBounded);
+    expect(nodeResult).toMatchObject({
+      status: "budget_exhausted",
+      selectedRouteId: null,
+      sensitivity: null,
+      routeSearch: {
+        strategy: "constraint_pruned",
+        guarantee: "best_evaluated_candidate_no_global_optimality",
+        limitReason: "partial_node_budget",
+        expandedPartialCount: 1
+      }
+    });
+
+    const routeBounded = projectFixture() as any;
+    routeBounded.maxRouteCombinations = 3;
+    routeBounded.routeSearch = { strategy: "constraint_pruned", maxExpandedNodes: 100 };
+    const routeResult = analyzeDecomposedProject(routeBounded);
+    expect(routeResult).toMatchObject({
+      status: "budget_exhausted",
+      selectedRouteId: null,
+      sensitivity: null,
+      routeSearch: { limitReason: "route_evaluation_budget", evaluatedRouteCount: 3 }
+    });
+    expect(routeResult.routes).toHaveLength(3);
+    expect(routeResult.diagnostics.join(" ")).toContain("no global feasibility");
+  });
+
   it("rejects incomplete scenario option scores before analysis", () => {
     const fixture = projectFixture();
     delete (fixture.decisions[0].options[0].outcomeByScenario as Record<string, number>).peak;
     expect(() => decomposedProjectSchema.parse(fixture)).toThrow(/scenario scores must match/);
+  });
+
+  it("requires infeasible options to name blockers and feasible options to clear them", () => {
+    const missingBlocker = projectFixture() as any;
+    missingBlocker.decisions[0].options[0].feasible = false;
+    missingBlocker.decisions[0].options[0].blockers = [];
+    expect(() => decomposedProjectSchema.parse(missingBlocker)).toThrow(/requires at least one concrete blocker/);
+
+    const staleBlocker = projectFixture() as any;
+    staleBlocker.decisions[0].options[0].feasible = true;
+    staleBlocker.decisions[0].options[0].blockers = ["Old blocker"];
+    expect(() => decomposedProjectSchema.parse(staleBlocker)).toThrow(/cannot retain active blockers/);
   });
 
   it("summarizes a heterogeneous corpus under one stable hash", () => {

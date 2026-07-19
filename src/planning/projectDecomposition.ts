@@ -146,6 +146,9 @@ const optionSchema = z.object({
   risk: score.describe("Conservative downside-exposure score; route aggregation uses the maximum selected value."),
   evidenceStrength: score.describe("Strength of evidence supporting this option; route aggregation uses the weakest selected value."),
   reversibility: score.describe("Ability to reverse or change course after selecting this option.")
+}).superRefine((option, context) => {
+  if (!option.feasible && option.blockers.length === 0) context.addIssue({ code: "custom", path: ["blockers"], message: "an infeasible option requires at least one concrete blocker" });
+  if (option.feasible && option.blockers.length > 0) context.addIssue({ code: "custom", path: ["blockers"], message: "a feasible option cannot retain active blockers" });
 });
 
 const decisionSchema = z.object({
@@ -186,6 +189,10 @@ const decisionRuleSchema = z.object({
 
 const routeSearchSchema = z.discriminatedUnion("strategy", [
   z.object({ strategy: z.literal("exhaustive") }),
+  z.object({
+    strategy: z.literal("constraint_pruned"),
+    maxExpandedNodes: z.number().int().min(1).max(1_000_000).describe("Maximum partial assignments inspected before exact constraint-pruned search fails closed.")
+  }),
   z.object({
     strategy: z.literal("deterministic_beam"),
     beamWidth: z.number().int().min(2).max(5_000).describe("Maximum complete candidates retained after deterministic partial-route ranking.")
@@ -557,7 +564,7 @@ export type ProjectRouteAnalysis = {
 };
 
 export type ProjectRouteSensitivity = {
-  semantics: "one-way declared-input sensitivity; not a probability or robustness proof" | "one-way declared-input sensitivity over evaluated routes; not a probability, global frontier, or robustness proof";
+  semantics: "one-way declared-input sensitivity; not a probability or robustness proof" | "one-way declared-input sensitivity over every potentially feasible route; safely pruned hard-infeasible branches are omitted from near-feasible diagnostics" | "one-way declared-input sensitivity over evaluated routes; not a probability, global frontier, or robustness proof";
   recommendationStatus: "stable" | "preference_sensitive" | "constraint_sensitive" | "preference_and_constraint_sensitive";
   selectedRouteId: string;
   runnerUp: {
@@ -656,11 +663,15 @@ export type DecomposedProjectAnalysis = {
   declaredAtomicTaskCount: number;
   routeCombinationCount: number;
   routeSearch: {
-    strategy: "exhaustive" | "deterministic_beam";
+    strategy: "exhaustive" | "constraint_pruned" | "deterministic_beam";
     guarantee: "global_over_declared_routes" | "best_evaluated_candidate_no_global_optimality";
     evaluatedRouteCount: number;
     coverageFraction: number;
     beamWidth?: number;
+    expandedPartialCount?: number;
+    prunedRouteCount?: number;
+    pruneReasons?: Array<{ reason: string; routeCount: number }>;
+    limitReason?: "partial_node_budget" | "route_evaluation_budget";
   };
   feasibleRouteCount: number;
   selectedRouteId: string | null;
@@ -727,6 +738,180 @@ function cartesianSelections(project: DecomposedProject): Array<Record<string, s
     selections = selections.flatMap((selection) => decision.options.map((option) => ({ ...selection, [decision.id]: option.id })));
   }
   return selections;
+}
+
+type PartialTaskActivity = "definite" | "possible" | "impossible";
+
+/** Classify whether a task is already active, can still activate, or can no longer activate under a partial assignment. */
+function partialTaskActivity(task: DecomposedProject["tasks"][number], selection: Record<string, string>): PartialTaskActivity {
+  if (task.activeWhen.some((condition) => selection[condition.decisionId] !== undefined && selection[condition.decisionId] !== condition.optionId)) return "impossible";
+  if (task.activeWhen.every((condition) => selection[condition.decisionId] === condition.optionId)) return "definite";
+  return "possible";
+}
+
+/** Compute a monotone critical-path lower bound using only tasks and dependencies already forced active. */
+function partialCriticalPathLowerBound(tasks: DecomposedProject["tasks"]): { hours: number; cyclic: boolean } {
+  if (!tasks.length) return { hours: 0, cyclic: false };
+  const ids = new Set(tasks.map((task) => task.id));
+  const dependencies = new Map(tasks.map((task) => [task.id, [
+    ...task.dependencies.filter((dependency) => ids.has(dependency)),
+    ...task.dependencyGroups.flatMap((group) => group.filter((dependency) => ids.has(dependency)))
+  ].filter((dependency, index, values) => values.indexOf(dependency) === index)]));
+  const indegree = new Map(tasks.map((task) => [task.id, dependencies.get(task.id)!.length]));
+  const dependents = new Map<string, string[]>();
+  for (const [taskId, taskDependencies] of dependencies) for (const dependency of taskDependencies) {
+    dependents.set(dependency, [...(dependents.get(dependency) ?? []), taskId]);
+  }
+  const ready = tasks.filter((task) => indegree.get(task.id) === 0).map((task) => task.id).sort();
+  const finish = new Map<string, number>();
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  let visited = 0;
+  while (ready.length) {
+    const id = ready.shift()!;
+    visited += 1;
+    const start = Math.max(0, ...dependencies.get(id)!.map((dependency) => finish.get(dependency) ?? 0));
+    finish.set(id, start + (taskById.get(id)!.estimatedHours ?? 0));
+    for (const dependent of dependents.get(id) ?? []) {
+      indegree.set(dependent, indegree.get(dependent)! - 1);
+      if (indegree.get(dependent) === 0) {
+        ready.push(dependent);
+        ready.sort();
+      }
+    }
+  }
+  return { hours: Math.max(0, ...finish.values()), cyclic: visited !== tasks.length };
+}
+
+/** Prove only monotone hard failures that no completion of a partial route can repair. */
+function partialRouteInfeasibility(project: DecomposedProject, selection: Record<string, string>): string[] {
+  const selectedOptions = project.decisions.flatMap((decision) => {
+    const selectedId = selection[decision.id];
+    return selectedId ? [decision.options.find((option) => option.id === selectedId)!] : [];
+  });
+  const atomicTasks = project.tasks.filter((task) => task.kind === "atomic");
+  const activity = new Map(atomicTasks.map((task) => [task.id, partialTaskActivity(task, selection)]));
+  const definite = atomicTasks.filter((task) => activity.get(task.id) === "definite");
+  const possible = atomicTasks.filter((task) => activity.get(task.id) !== "impossible");
+  const reasons: string[] = [];
+
+  for (const option of selectedOptions.filter((candidate) => !candidate.feasible)) {
+    reasons.push(`Selected option ${option.id} is declared infeasible${option.blockers.length ? `: ${option.blockers.join("; ")}` : "."}`);
+  }
+  for (const task of definite) {
+    if ((task.estimatedHours ?? 0) > project.atomicHourLimit) reasons.push(`Forced task ${task.id} exceeds the atomic-hour limit.`);
+    for (const dependency of task.dependencies) if (activity.get(dependency) === "impossible") reasons.push(`Forced task ${task.id} depends on impossible task ${dependency}.`);
+    for (const group of task.dependencyGroups) {
+      const possibleMembers = group.filter((dependency) => activity.get(dependency) !== "impossible");
+      const definiteMembers = group.filter((dependency) => activity.get(dependency) === "definite");
+      if (!possibleMembers.length) reasons.push(`Forced task ${task.id} has no possible member in alternative dependency [${group.join(", ")}].`);
+      if (definiteMembers.length > 1) reasons.push(`Forced task ${task.id} already has multiple active alternatives in [${group.join(", ")}].`);
+    }
+  }
+  if (possible.length < project.minimumAtomicTasks) reasons.push(`At most ${possible.length} atomic tasks can remain active, below the required ${project.minimumAtomicTasks}.`);
+
+  const fixedCostLowerBound = selectedOptions.reduce((sum, option) => sum + option.fixedCost, 0);
+  const taskExpenseLowerBound = definite.reduce((sum, task) => sum + task.taskExpense, 0);
+  if (project.decisionRule.maxTotalCost !== undefined && fixedCostLowerBound + taskExpenseLowerBound > project.decisionRule.maxTotalCost) {
+    reasons.push(`Forced cost lower bound ${round(fixedCostLowerBound + taskExpenseLowerBound)} exceeds the hard cap ${project.decisionRule.maxTotalCost}.`);
+  }
+  const riskLowerBound = selectedOptions.length ? Math.max(...selectedOptions.map((option) => option.risk)) : 0;
+  if (project.decisionRule.maxRouteRisk !== undefined && riskLowerBound > project.decisionRule.maxRouteRisk) {
+    reasons.push(`Forced risk lower bound ${riskLowerBound} exceeds the hard cap ${project.decisionRule.maxRouteRisk}.`);
+  }
+  const criticalPathLowerBound = partialCriticalPathLowerBound(definite);
+  if (criticalPathLowerBound.cyclic) reasons.push("Forced active tasks contain a dependency cycle.");
+  if (project.decisionRule.maxCriticalPathHours !== undefined && criticalPathLowerBound.hours > project.decisionRule.maxCriticalPathHours) {
+    reasons.push(`Forced critical-path lower bound ${round(criticalPathLowerBound.hours)}h exceeds the hard cap ${project.decisionRule.maxCriticalPathHours}h.`);
+  }
+  const recurringLowerBound = longitudinalEffort(project, definite).peakAnnualRecurringHours;
+  if (project.decisionRule.maxAnnualRecurringHours !== undefined && recurringLowerBound > project.decisionRule.maxAnnualRecurringHours) {
+    reasons.push(`Forced recurring-effort lower bound ${recurringLowerBound}h/year exceeds the hard cap ${project.decisionRule.maxAnnualRecurringHours}h/year.`);
+  }
+
+  const accessById = new Map(project.accessRequirements.map((requirement) => [requirement.id, requirement]));
+  for (const task of definite) for (const requirementId of task.accessRequirementIds) {
+    const requirement = accessById.get(requirementId)!;
+    const acquisitionPossible = requirement.acquisitionTaskId ? activity.get(requirement.acquisitionTaskId) !== "impossible" : false;
+    if (requirement.status === "unavailable" && !acquisitionPossible) reasons.push(`Forced task ${task.id} requires unavailable access ${requirement.id} with no possible acquisition task.`);
+  }
+
+  const profile = project.lifeGoalProfile;
+  if (profile) {
+    const possibleIds = new Set(possible.map((task) => task.id));
+    for (const condition of profile.desiredConditions) if (!possible.some((task) => task.lifeConditionIds.includes(condition.id))) reasons.push(`No possible task can cover life condition ${condition.id}.`);
+    for (const trait of profile.identityTraits) if (!trait.practiceTaskIds.some((taskId) => possibleIds.has(taskId))) reasons.push(`No possible recurring practice can cover identity trait ${trait.id}.`);
+    for (const condition of profile.supportingConditions) {
+      if (!condition.maintenanceTaskIds.some((taskId) => possibleIds.has(taskId))) reasons.push(`No possible maintenance task can cover supporting condition ${condition.id}.`);
+      if (["absent", "unknown"].includes(condition.status) && !condition.acquisitionTaskIds.some((taskId) => possibleIds.has(taskId))) reasons.push(`No possible acquisition task can establish supporting condition ${condition.id}.`);
+    }
+    for (const condition of profile.protectedConditions) if (!condition.responseTaskIds.some((taskId) => possibleIds.has(taskId))) reasons.push(`No possible response task can protect condition ${condition.id}.`);
+    for (const tension of profile.persistentTensions) if (!possibleIds.has(tension.reviewTaskId)) reasons.push(`No possible review task can cover tension ${tension.id}.`);
+    for (const taskId of [...profile.reviewSystem.monthlyTaskIds, ...profile.reviewSystem.quarterlyTaskIds, ...profile.reviewSystem.annualTaskIds]) if (!possibleIds.has(taskId)) reasons.push(`Required review task ${taskId} cannot activate.`);
+    for (const person of profile.affectedPeople) {
+      const obligationForced = person.obligationTaskIds.some((taskId) => activity.get(taskId) === "definite");
+      if (obligationForced && !["granted", "not_required"].includes(person.consentStatus)) reasons.push(`Forced obligation for ${person.id} lacks current consent.`);
+    }
+  }
+  return [...new Set(reasons)].sort();
+}
+
+type ConstraintPrunedSearch = {
+  complete: boolean;
+  selections: Array<Record<string, string>>;
+  expandedPartialCount: number;
+  prunedRouteCount: number;
+  pruneReasons: Array<{ reason: string; routeCount: number }>;
+  limitReason?: "partial_node_budget" | "route_evaluation_budget";
+};
+
+/** Enumerate every potentially feasible leaf while counting safely pruned completions exactly. */
+function constraintPrunedSelections(project: DecomposedProject, maxExpandedNodes: number): ConstraintPrunedSearch {
+  const selections: Array<Record<string, string>> = [];
+  const reasonCounts = new Map<string, number>();
+  let expandedPartialCount = 0;
+  let prunedRouteCount = 0;
+  let limitReason: ConstraintPrunedSearch["limitReason"];
+  const remainingRoutes = (decisionIndex: number) => project.decisions.slice(decisionIndex).reduce((count, decision) => count * decision.options.length, 1);
+
+  function visit(decisionIndex: number, selection: Record<string, string>): void {
+    if (limitReason) return;
+    if (expandedPartialCount >= maxExpandedNodes) {
+      limitReason = "partial_node_budget";
+      return;
+    }
+    expandedPartialCount += 1;
+    const reasons = partialRouteInfeasibility(project, selection);
+    if (reasons.length) {
+      const pruned = remainingRoutes(decisionIndex);
+      prunedRouteCount += pruned;
+      for (const reason of reasons) reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + pruned);
+      return;
+    }
+    if (decisionIndex === project.decisions.length) {
+      if (selections.length >= project.maxRouteCombinations) {
+        limitReason = "route_evaluation_budget";
+        return;
+      }
+      selections.push(selection);
+      return;
+    }
+    const decision = project.decisions[decisionIndex];
+    for (const option of decision.options) visit(decisionIndex + 1, { ...selection, [decision.id]: option.id });
+  }
+
+  visit(0, {});
+  if (!limitReason && selections.length + prunedRouteCount !== remainingRoutes(0)) {
+    throw new Error("constraint-pruned search failed to certify every declared route");
+  }
+  return {
+    complete: !limitReason,
+    selections,
+    expandedPartialCount,
+    prunedRouteCount,
+    pruneReasons: [...reasonCounts].map(([reason, routeCount]) => ({ reason, routeCount }))
+      .sort((left, right) => right.routeCount - left.routeCount || left.reason.localeCompare(right.reason)),
+    ...(limitReason ? { limitReason } : {})
+  };
 }
 
 /** Scores a partial route only to order the deterministic beam; it is not the final route utility or an admissible bound. */
@@ -1348,7 +1533,7 @@ function analyzeRouteSensitivity(
   project: DecomposedProject,
   routes: ProjectRouteAnalysis[],
   selected: ProjectRouteAnalysis,
-  exhaustive: boolean
+  scope: "all_declared_routes" | "all_potentially_feasible_routes" | "evaluated_candidates"
 ): ProjectRouteSensitivity {
   const feasible = routes.filter((route) => route.feasible);
   const runner = feasible.find((route) => route.routeId !== selected.routeId) ?? null;
@@ -1452,9 +1637,11 @@ function analyzeRouteSensitivity(
         ? "constraint_sensitive" as const
         : "stable" as const;
   return {
-    semantics: exhaustive
+    semantics: scope === "all_declared_routes"
       ? "one-way declared-input sensitivity; not a probability or robustness proof"
-      : "one-way declared-input sensitivity over evaluated routes; not a probability, global frontier, or robustness proof",
+      : scope === "all_potentially_feasible_routes"
+        ? "one-way declared-input sensitivity over every potentially feasible route; safely pruned hard-infeasible branches are omitted from near-feasible diagnostics"
+        : "one-way declared-input sensitivity over evaluated routes; not a probability, global frontier, or robustness proof",
     recommendationStatus,
     selectedRouteId: selected.routeId,
     runnerUp: runner ? {
@@ -1471,9 +1658,11 @@ function analyzeRouteSensitivity(
     hardConstraintMargins,
     nearFeasibleAlternatives,
     diagnostics: [
-      exhaustive
+      scope === "all_declared_routes"
         ? `Sensitivity enumerates ${feasible.length} feasible routes and changes one declared weight or cap at a time.`
-        : `Sensitivity compares only ${feasible.length} feasible evaluated candidates; unseen routes can change the runner-up, Pareto set, reversals, and constraint alternatives.`,
+        : scope === "all_potentially_feasible_routes"
+          ? `Sensitivity enumerates all ${feasible.length} feasible routes; hard-infeasible branches proven from monotone lower bounds are absent from near-feasible alternative detail.`
+          : `Sensitivity compares only ${feasible.length} feasible evaluated candidates; unseen routes can change the runner-up, Pareto set, reversals, and constraint alternatives.`,
       ...(project.decisionRule.mode === "max_expected_utility"
         ? ["Preference reversal thresholds are exact ties under the current component scores with every other declared weight held fixed."]
         : ["One-way weight reversals are omitted because maximin and minimax-regret rankings are piecewise across scenario extrema."]),
@@ -1483,9 +1672,10 @@ function analyzeRouteSensitivity(
 }
 
 /**
- * Analyze every declared route combination for one project.
+ * Analyze every declared route combination or safely prune hard-infeasible branches for one project.
  *
- * The algorithm is deterministic and exhaustive up to `maxRouteCombinations`.
+ * Exhaustive and completed constraint-pruned results are globally exact over
+ * the declared finite tree. Beam and budget-ended searches remain provisional.
  * It validates leaf atomicity, conditional dependencies, access and approval
  * gates, task DAGs, critical paths, hard caps, scenario utilities, regret, and
  * the declared decision rule without treating scenario weights as probabilities.
@@ -1496,12 +1686,22 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
   const declaredSearch = project.routeSearch ?? { strategy: "exhaustive" as const };
   const beamCoversEveryRoute = declaredSearch.strategy === "deterministic_beam" && combinationCount <= declaredSearch.beamWidth;
   const exhaustive = declaredSearch.strategy === "exhaustive" || beamCoversEveryRoute;
+  const constraintSearch = declaredSearch.strategy === "constraint_pruned"
+    ? constraintPrunedSelections(project, declaredSearch.maxExpandedNodes)
+    : undefined;
+  const constraintNodeBudget = declaredSearch.strategy === "constraint_pruned" ? declaredSearch.maxExpandedNodes : 0;
+  const beamWidth = declaredSearch.strategy === "deterministic_beam" ? declaredSearch.beamWidth : 0;
+  const globalSearch = exhaustive || Boolean(constraintSearch?.complete);
   const base = {
     projectId: project.projectId,
     title: project.title,
     semantics: exhaustive
       ? "exhaustive declared route analysis; task hours, utility, risk, evidence, reversibility, and scenario weights are decision quantities, not probabilities"
-      : "deterministic bounded candidate search; the selected route is best only among evaluated candidates and is not a global optimum, probability, or approval-ready plan",
+      : constraintSearch?.complete
+        ? "exact constraint-pruned route analysis; every omitted branch is proven hard-infeasible by monotone declared-input bounds, and scenario weights remain decision quantities rather than probabilities"
+        : declaredSearch.strategy === "constraint_pruned"
+          ? "budget-ended constraint-pruned search; evaluated routes are diagnostic only and no global recommendation or approval-ready plan exists"
+          : "deterministic bounded candidate search; the selected route is best only among evaluated candidates and is not a global optimum, probability, or approval-ready plan",
     sourceArtifacts: project.sourceArtifacts,
     lifeGoalProfile: project.lifeGoalProfile,
     hierarchyDepth: hierarchyDepth(project),
@@ -1526,15 +1726,57 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
     sensitivity: null,
     routes: []
   };
-  const selections = exhaustive ? cartesianSelections(project) : beamSelections(project, declaredSearch.beamWidth);
+  const selections = exhaustive
+    ? cartesianSelections(project)
+    : declaredSearch.strategy === "constraint_pruned"
+      ? constraintSearch!.selections
+      : beamSelections(project, declaredSearch.beamWidth);
   const routes = selections.map((selection) => analyzeRoute(project, selection));
   const feasibleCount = routes.filter((route) => route.feasible).length;
+  if (constraintSearch && !constraintSearch.complete) return {
+    ...base,
+    status: "budget_exhausted",
+    diagnostics: [
+      `Constraint-pruned search certified ${constraintSearch.prunedRouteCount + routes.length} of ${combinationCount} routes before reaching the ${constraintSearch.limitReason === "partial_node_budget" ? `${constraintNodeBudget}-node partial-search budget` : `${project.maxRouteCombinations}-route evaluation budget`}.`,
+      `${constraintSearch.prunedRouteCount} routes were proven hard-infeasible and ${routes.length} complete routes were evaluated; no global feasibility, ranking, sensitivity, or approval claim is made.`,
+      "Increase the limiting budget, reduce the declared decisions, or partition independent decisions before approval."
+    ],
+    routeSearch: {
+      strategy: "constraint_pruned",
+      guarantee: "best_evaluated_candidate_no_global_optimality",
+      evaluatedRouteCount: routes.length,
+      coverageFraction: Number(((routes.length + constraintSearch.prunedRouteCount) / combinationCount).toPrecision(8)),
+      expandedPartialCount: constraintSearch.expandedPartialCount,
+      prunedRouteCount: constraintSearch.prunedRouteCount,
+      pruneReasons: constraintSearch.pruneReasons,
+      limitReason: constraintSearch.limitReason
+    },
+    feasibleRouteCount: feasibleCount,
+    selectedRouteId: null,
+    selectedRoute: null,
+    sensitivity: null,
+    routes: routes.sort((left, right) => left.routeId.localeCompare(right.routeId))
+  };
   const ranked = feasibleCount ? rankRoutes(project, routes) : routes.sort((left, right) => left.routeId.localeCompare(right.routeId));
   const selected = ranked.find((route) => route.feasible) ?? null;
+  const constraintDiagnostics = constraintSearch ? [
+    `Certified all ${combinationCount} declared routes after inspecting ${constraintSearch.expandedPartialCount} partial assignments: ${routes.length} complete routes evaluated and ${constraintSearch.prunedRouteCount} routes proven hard-infeasible.`,
+    ...(constraintSearch.pruneReasons.length ? [`Largest safe prune: ${constraintSearch.pruneReasons[0].reason} (${constraintSearch.pruneReasons[0].routeCount} routes).`] : [])
+  ] : [];
   return {
     ...base,
-    status: exhaustive ? selected ? "completed" : "infeasible" : "searched",
-    diagnostics: exhaustive && selected
+    status: globalSearch ? selected ? "completed" : "infeasible" : "searched",
+    diagnostics: constraintSearch
+      ? selected
+        ? [
+            ...constraintDiagnostics,
+            `Selected ${selected.routeId} using ${project.decisionRule.mode} over every potentially feasible route.`,
+            `${selected.atomicTaskCount} atomic tasks remain after route conditions; ${selected.gates.length} access or approval gates are explicit.`,
+            ...(selected.executionSchedule ? [`The selected route is hard-scheduled across ${selected.executionSchedule.scheduledTasks.length} tasks and ${project.executionModel!.resources.length} declared resources.`] : []),
+            ...(project.lifeGoalProfile ? [`Longitudinal effort is ${selected.lifecycleTaskHours}h across ${project.lifeGoalProfile.horizonYears} years with a peak recurring load of ${selected.peakAnnualRecurringHours}h/year.`] : [])
+          ]
+        : [...constraintDiagnostics, "Every declared route is proven or evaluated hard-infeasible."]
+      : exhaustive && selected
       ? [
           `Analyzed all ${combinationCount} declared route combinations; ${feasibleCount} satisfy every hard constraint.`,
           `Selected ${selected.routeId} using ${project.decisionRule.mode}.`,
@@ -1545,21 +1787,26 @@ export function analyzeDecomposedProject(input: unknown): DecomposedProjectAnaly
       : exhaustive
         ? [`None of ${combinationCount} declared route combinations satisfy every hard constraint. Inspect each route's infeasibility reasons.`]
         : [
-            `Evaluated ${routes.length} of ${combinationCount} declared routes with a deterministic beam width of ${declaredSearch.beamWidth}; ${feasibleCount} evaluated candidates satisfy every hard constraint.`,
+            `Evaluated ${routes.length} of ${combinationCount} declared routes with a deterministic beam width of ${beamWidth}; ${feasibleCount} evaluated candidates satisfy every hard constraint.`,
             selected ? `The provisional candidate ${selected.routeId} ranks first among evaluated routes using ${project.decisionRule.mode}.` : "No evaluated candidate is feasible; unevaluated routes may still be feasible.",
             "Narrow the decision space or raise the explicit exhaustive budget before compiling a route into a live case."
           ],
     routeSearch: {
-      strategy: exhaustive ? "exhaustive" : "deterministic_beam",
-      guarantee: exhaustive ? "global_over_declared_routes" : "best_evaluated_candidate_no_global_optimality",
+      strategy: exhaustive ? "exhaustive" : constraintSearch ? "constraint_pruned" : "deterministic_beam",
+      guarantee: globalSearch ? "global_over_declared_routes" : "best_evaluated_candidate_no_global_optimality",
       evaluatedRouteCount: routes.length,
-      coverageFraction: Number((routes.length / combinationCount).toPrecision(8)),
-      ...(!exhaustive && declaredSearch.strategy === "deterministic_beam" ? { beamWidth: declaredSearch.beamWidth } : {})
+      coverageFraction: globalSearch ? 1 : Number((routes.length / combinationCount).toPrecision(8)),
+      ...(!exhaustive && declaredSearch.strategy === "deterministic_beam" ? { beamWidth: declaredSearch.beamWidth } : {}),
+      ...(constraintSearch ? {
+        expandedPartialCount: constraintSearch.expandedPartialCount,
+        prunedRouteCount: constraintSearch.prunedRouteCount,
+        pruneReasons: constraintSearch.pruneReasons
+      } : {})
     },
     feasibleRouteCount: feasibleCount,
     selectedRouteId: selected?.routeId ?? null,
     selectedRoute: selected,
-    sensitivity: selected ? analyzeRouteSensitivity(project, ranked, selected, exhaustive) : null,
+    sensitivity: selected ? analyzeRouteSensitivity(project, ranked, selected, exhaustive ? "all_declared_routes" : constraintSearch ? "all_potentially_feasible_routes" : "evaluated_candidates") : null,
     routes: ranked
   };
 }
