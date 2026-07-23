@@ -72,6 +72,8 @@
           "does_not_hold",
           "partially_observed",
           "indeterminate",
+          "disputed",
+          "conflicting",
           "inactive",
           "stale",
           "blocked"

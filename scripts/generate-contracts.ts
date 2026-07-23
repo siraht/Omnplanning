@@ -130,7 +130,7 @@ function projectionExamples() {
     checkResults: [{ checkId: policy.content.checks[0].checkId, result: "pass", evidenceIds: ["evidence.contract-probe.2026-07-23"], diagnostic: "All frozen contract assertions passed." }],
     combinerResult: "pass",
     observedPredicateResult: "observed_true",
-    evidenceLinks: [{ evidenceId: "evidence.contract-probe.2026-07-23", checkId: policy.content.checks[0].checkId, role: "resolves", observedAt: "2026-07-23T13:00:30.000Z", availableAt: "2026-07-23T13:00:31.000Z", eligibility: "eligible" }],
+    evidenceLinks: [{ evidenceId: "evidence.contract-probe.2026-07-23", checkId: policy.content.checks[0].checkId, role: "resolves", modality: "observation", scope: policy.content.checks[0].scope, observedAt: "2026-07-23T13:00:30.000Z", availableAt: "2026-07-23T13:00:31.000Z", producerId: "fixture-probe", eligibility: "eligible" }],
     evaluator: "omnplanning deterministic evaluator v1",
     evaluatorAuthority: policy.content.checks[0].evaluatorAuthority,
     methodProvenance: "Version-pinned deterministic contract probe.",

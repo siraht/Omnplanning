@@ -441,6 +441,14 @@ export class ISARepository {
     return row ? currentStateSnapshotSchema.parse(JSON.parse(row.snapshot_json)) : undefined;
   }
 
+  /** Read one immutable criterion evaluation by stable record identity. */
+  getCriterionEvaluation(evaluationId: string): CriterionEvaluationRecord | undefined {
+    const row = this.db.prepare(
+      "SELECT evaluation_json FROM isa_criterion_evaluations WHERE id = ?"
+    ).get(evaluationId) as { evaluation_json: string } | undefined;
+    return row ? criterionEvaluationRecordSchema.parse(JSON.parse(row.evaluation_json)) : undefined;
+  }
+
   appendCriterionEvaluation(input: unknown): CriterionEvaluationRecord {
     const evaluation = criterionEvaluationRecordSchema.parse(input);
     const { resultHash, ...body } = evaluation;

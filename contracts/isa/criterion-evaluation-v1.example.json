@@ -28,8 +28,11 @@
       "evidenceId": "evidence.contract-probe.2026-07-23",
       "checkId": "contract-probe",
       "role": "resolves",
+      "modality": "observation",
+      "scope": "Accepted deliverable and declared test environment.",
       "observedAt": "2026-07-23T13:00:30.000Z",
       "availableAt": "2026-07-23T13:00:31.000Z",
+      "producerId": "fixture-probe",
       "eligibility": "eligible"
     }
   ],
