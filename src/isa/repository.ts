@@ -54,6 +54,11 @@ import {
   type ISAScopeProposal,
   type ISAScopeReconciliationReceipt
 } from "./scopePackage.js";
+import {
+  analysisReceiptRecordSchema,
+  validateAnalysisReceiptIngestion,
+  type AnalysisReceiptRecord
+} from "./receiptLedger.js";
 
 const ISA_EVENT_VERSION = 2;
 
@@ -549,6 +554,93 @@ export class ISARepository {
       }, record.actorSource, record.recordedAt);
     })();
     return record;
+  }
+
+  /** Append one externally produced analysis receipt after exact purpose and ISA binding checks. */
+  appendAnalysisReceipt(input: unknown): AnalysisReceiptRecord {
+    const candidate = analysisReceiptRecordSchema.parse(input);
+    const bundle = this.getApprovedBundle(
+      candidate.purpose.source.artifactId,
+      candidate.purpose.source.artifactVersion
+    );
+    if (!bundle) throw new ISAIntegrityError("analysis receipt references an unapproved artifact version");
+    let record: AnalysisReceiptRecord;
+    try {
+      record = validateAnalysisReceiptIngestion({ bundle, ...candidate });
+    } catch (error) {
+      throw new ISAIntegrityError(error instanceof Error ? error.message : "analysis receipt integrity validation failed");
+    }
+    const existing = this.db.prepare(
+      "SELECT purpose_slice_json, receipt_json, ingested_at FROM isa_analysis_receipts WHERE receipt_hash = ?"
+    ).get(record.receiptHash) as {
+      purpose_slice_json: string;
+      receipt_json: string;
+      ingested_at: string;
+    } | undefined;
+    if (existing) {
+      return analysisReceiptRecordSchema.parse({
+        receiptHash: record.receiptHash,
+        purpose: JSON.parse(existing.purpose_slice_json),
+        receipt: JSON.parse(existing.receipt_json),
+        ingestedAt: existing.ingested_at
+      });
+    }
+    this.db.transaction(() => {
+      this.db.prepare(
+        `INSERT INTO isa_analysis_receipts(receipt_hash, receipt_id, artifact_id, artifact_version,
+         manifest_revision_id, semantic_root_hash, slice_id, slice_hash, analysis_kind, capability_id,
+         status, purpose_slice_json, receipt_json, ingested_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        record.receiptHash,
+        record.receipt.receiptId,
+        record.purpose.source.artifactId,
+        record.purpose.source.artifactVersion,
+        record.purpose.source.artifactRevisionId,
+        record.purpose.source.semanticRootHash,
+        record.purpose.sliceId,
+        record.receipt.purpose.sliceHash,
+        record.receipt.analysisKind,
+        record.receipt.method.capabilityId,
+        record.receipt.status,
+        JSON.stringify(record.purpose),
+        JSON.stringify(record.receipt),
+        record.ingestedAt
+      );
+      this.appendEvent(record.purpose.source.artifactId, "isa_analysis_receipt_ingested", {
+        receiptId: record.receipt.receiptId,
+        receiptHash: record.receiptHash,
+        sliceId: record.purpose.sliceId,
+        sliceHash: record.receipt.purpose.sliceHash,
+        analysisKind: record.receipt.analysisKind,
+        capabilityId: record.receipt.method.capabilityId,
+        criterionEvaluationCreated: false
+      }, {
+        actorId: record.purpose.authority.reviewedBy,
+        actorType: "engine",
+        source: "omndiction purpose-bound analysis receipt"
+      }, record.ingestedAt);
+    })();
+    return record;
+  }
+
+  /** List immutable analysis receipts for one ISA in ingestion order. */
+  listAnalysisReceipts(artifactId: string): AnalysisReceiptRecord[] {
+    const rows = this.db.prepare(
+      `SELECT receipt_hash, purpose_slice_json, receipt_json, ingested_at
+       FROM isa_analysis_receipts WHERE artifact_id = ? ORDER BY ingested_at, receipt_hash`
+    ).all(artifactId) as Array<{
+      receipt_hash: string;
+      purpose_slice_json: string;
+      receipt_json: string;
+      ingested_at: string;
+    }>;
+    return rows.map((row) => analysisReceiptRecordSchema.parse({
+      receiptHash: row.receipt_hash,
+      purpose: JSON.parse(row.purpose_slice_json),
+      receipt: JSON.parse(row.receipt_json),
+      ingestedAt: row.ingested_at
+    }));
   }
 
   stageLegacyMigration(
