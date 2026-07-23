@@ -18,6 +18,8 @@ import { operationalTraceInputSchema, traceTraversalRequestSchema } from "./isa/
 import { criterionEvaluationPreviewRequestSchema } from "./isa/evaluation.js";
 import { reevaluationSignalSchema } from "./isa/evaluationLifecycle.js";
 import { directionHealthInputSchema, longitudinalMonitorInputSchema } from "./isa/longitudinal.js";
+import { hierarchyMembershipSchema } from "./isa/hierarchy.js";
+import { revisionImpactRequestSchema } from "./isa/revisionImpact.js";
 
 export const CLI_CONTRACT_VERSION = "1.0.0";
 
@@ -35,6 +37,8 @@ const contractSchemas = {
   "ideal-state-reevaluation-signal": reevaluationSignalSchema,
   "ideal-state-longitudinal-monitor": longitudinalMonitorInputSchema,
   "ideal-state-direction-health": directionHealthInputSchema,
+  "ideal-state-hierarchy-membership": hierarchyMembershipSchema,
+  "ideal-state-revision-impact": revisionImpactRequestSchema,
   "planning-methods": planningMethodRequestSchema,
   "method-task-proposal": methodTaskProposalRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
