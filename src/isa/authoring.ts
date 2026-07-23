@@ -108,6 +108,8 @@ export function compileISAAuthoringRequest(input: unknown): ISAAuthoringCompilat
   const governance = classifyISAGovernance(request.governance, request.requestedProfile);
   const worldUuid = deterministicUuidFactory(`isa-authoring-world/1\0${request.interviewId}\0${request.scopeId}`);
   const rawISAUuid = deterministicUuidFactory(`isa-authoring-identities/1\0${request.interviewId}\0${request.scopeId}`);
+  const rawArtifactUuid = deterministicUuidFactory(`isa-artifact-scope/1\0project\0${request.scopeId}`)();
+  const artifactUuid = `${rawArtifactUuid.slice(0, 14)}4${rawArtifactUuid.slice(15)}`;
   const isaUuid = () => {
     const value = rawISAUuid();
     return `${value.slice(0, 14)}4${value.slice(15)}`;
@@ -144,7 +146,7 @@ export function compileISAAuthoringRequest(input: unknown): ISAAuthoringCompilat
     actorSource: { actorId: "isa-author", actorType: "user", source: `isa-interview:${request.interviewId}` },
     createdAt,
     intentReviewed: request.interpretationsReviewed,
-    allocateId: (prefix) => `${prefix}_${isaUuid()}`
+    allocateId: (prefix) => `${prefix}_${prefix === "isa" ? artifactUuid : isaUuid()}`
   });
   const edited = structuredClone(migration.bundle);
   edited.artifact.governanceProfile = governance.selectedProfile;

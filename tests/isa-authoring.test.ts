@@ -76,6 +76,13 @@ describe("governed ISA authoring", () => {
     expect(result.bundle.intentFacets.every((item) => item.content.reviewState === "proposed")).toBe(true);
   });
 
+  it("keeps artifact identity stable for the same scope across authoring sessions", () => {
+    const first = compileISAAuthoringRequest(request);
+    const later = compileISAAuthoringRequest({ ...request, interviewId: "later-review-session" });
+    expect(later.bundle.artifact.id).toBe(first.bundle.artifact.id);
+    expect(later.bundle.artifact.revisionId).not.toBe(first.bundle.artifact.revisionId);
+  });
+
   it("surfaces deterministic preflight blockers without mutating the candidate", () => {
     const compiled = compileISAAuthoringRequest(request);
     const before = structuredClone(compiled.bundle);
