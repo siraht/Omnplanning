@@ -5,6 +5,7 @@ import { request as httpRequest, type Server } from "node:http";
 import {
   createApp,
   isLoopbackHostname,
+  validatedTrustedOrigins,
   validatedListenHost,
   type EngineGateway
 } from "../src/server.js";
@@ -237,7 +238,7 @@ describe("API mutation integrity", () => {
   beforeEach(async () => {
     repository = new PlanningRepository(":memory:");
     omndiction = new FakeOmndiction();
-    server = createApp({ repository, engine: new FakeEngine(), omndiction }).listen(0);
+    server = createApp({ repository, engine: new FakeEngine(), omndiction, trustedOrigins: ["https://flywheel.tail3be29.ts.net:15434"] }).listen(0);
     await new Promise<void>((resolve) => server.once("listening", resolve));
     const address = server.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${address.port}`;
@@ -281,9 +282,9 @@ describe("API mutation integrity", () => {
     });
   }
 
-  async function getWithHost(path: string, host: string): Promise<{ status: number; body: unknown }> {
+  async function getWithHost(path: string, host: string, origin?: string): Promise<{ status: number; body: unknown }> {
     return new Promise((resolve, reject) => {
-      const request = httpRequest(`${baseUrl}${path}`, { headers: { host } }, (response) => {
+      const request = httpRequest(`${baseUrl}${path}`, { headers: { host, ...(origin ? { origin } : {}) } }, (response) => {
         const chunks: Buffer[] = [];
         response.on("data", (chunk: Buffer) => chunks.push(chunk));
         response.on("end", () => {
@@ -303,6 +304,8 @@ describe("API mutation integrity", () => {
     expect(isLoopbackHostname("0.0.0.0")).toBe(false);
     expect(validatedListenHost(undefined)).toBe("127.0.0.1");
     expect(() => validatedListenHost("0.0.0.0")).toThrow(/remote binding requires an authenticated gateway/);
+    expect(validatedTrustedOrigins(["https://flywheel.tail3be29.ts.net:15434/"])).toEqual(["https://flywheel.tail3be29.ts.net:15434"]);
+    expect(() => validatedTrustedOrigins(["http://flywheel.tail3be29.ts.net:15434"])).toThrow(/exact HTTPS/);
 
     const rejectedHost = await getWithHost("/api/cases", "planning.example");
     expect(rejectedHost.status).toBe(403);
@@ -313,6 +316,11 @@ describe("API mutation integrity", () => {
     });
     expect(rejectedOrigin.status).toBe(403);
     expect(await rejectedOrigin.json()).toMatchObject({ error: { code: "loopback_origin_required" } });
+
+    expect((await getWithHost("/api/cases", "flywheel.tail3be29.ts.net:15434", "https://flywheel.tail3be29.ts.net:15434")).status).toBe(200);
+    expect((await getWithHost("/api/cases", "flywheel.tail3be29.ts.net:9999", "https://flywheel.tail3be29.ts.net:15434")).status).toBe(403);
+    expect((await getWithHost("/api/cases", "flywheel.tail3be29.ts.net:15434", "https://flywheel.tail3be29.ts.net:9999")).status).toBe(403);
+    expect((await getWithHost("/api/cases", "flywheel.tail3be29.ts.net:15434", "https://flywheel.tail3be29.ts.net:15434/not-an-origin")).status).toBe(403);
   });
 
   it("sets local application security headers without disclosing Express", async () => {

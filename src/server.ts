@@ -139,6 +139,7 @@ export type AppDependencies = {
   engine?: EngineGateway;
   omndiction?: OmndictionGateway;
   assistantProvider?: AssistantProvider;
+  trustedOrigins?: string[];
 };
 
 type PendingMutation = {
@@ -176,24 +177,47 @@ export function isLoopbackHostname(hostname: string): boolean {
   return loopbackHostnames.has(hostname.toLowerCase().replace(/^\[|\]$/g, ""));
 }
 
-function enforceLocalRequestBoundary(request: Request, response: Response, next: () => void): void {
-  const host = normalizedHostname(request.header("host") ?? "");
-  if (!host || !isLoopbackHostname(host)) {
+/** Validate exact HTTPS origins served by a loopback Tailscale Serve proxy. */
+export function validatedTrustedOrigins(values: string[]): string[] {
+  return [...new Set(values.map((value) => {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol !== "https:" || !parsed.hostname.endsWith(".ts.net") || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+      throw new Error("trusted origins must be exact HTTPS *.ts.net origins without paths, credentials, query strings, or fragments");
+    }
+    return parsed.origin;
+  }))].sort();
+}
+
+function enforceLocalRequestBoundary(request: Request, response: Response, next: () => void, trustedOrigins: string[]): void {
+  const rawHost = String(request.header("host") ?? "").toLowerCase();
+  const host = normalizedHostname(rawHost);
+  const trustedAuthorities = new Set(trustedOrigins.map((origin) => new URL(origin).host.toLowerCase()));
+  if (!host || (!isLoopbackHostname(host) && !trustedAuthorities.has(rawHost))) {
     response.status(403).json({
       error: {
         code: "loopback_host_required",
-        message: "Omnplanning accepts HTTP requests only through localhost, 127.0.0.1, or ::1."
+        message: "Omnplanning accepts requests only through loopback or an exact configured Tailscale Serve authority."
       }
     });
     return;
   }
   const originHeader = request.header("origin");
   const origin = originHeader ? normalizedHostname(originHeader, true) : undefined;
-  if (originHeader && (!origin || !isLoopbackHostname(origin))) {
+  let exactOrigin: string | undefined;
+  try {
+    if (originHeader) {
+      const parsed = new URL(originHeader);
+      const hasOriginOnly = !parsed.username && !parsed.password && parsed.pathname === "/" && !parsed.search && !parsed.hash;
+      exactOrigin = hasOriginOnly ? parsed.origin : undefined;
+    }
+  } catch {
+    exactOrigin = undefined;
+  }
+  if (originHeader && (!origin || (!isLoopbackHostname(origin) && !trustedOrigins.includes(exactOrigin ?? "")))) {
     response.status(403).json({
       error: {
         code: "loopback_origin_required",
-        message: "Browser requests must originate from a loopback Omnplanning page."
+        message: "Browser requests must originate from loopback or an exact configured Tailscale Serve origin."
       }
     });
     return;
@@ -275,6 +299,10 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   isaJobs.recoverInterrupted();
   const isaJobRunner = new ISAJobRunner(repository.db, isaJobs);
   const assistantProvider = dependencies.assistantProvider;
+  const trustedOrigins = validatedTrustedOrigins(
+    dependencies.trustedOrigins
+      ?? String(process.env.OMNPLANNING_TRUSTED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean)
+  );
   const pendingMutations = new Map<string, PendingMutation>();
 
   function purposeForCase(raw: unknown, capabilityId: "financial_runway" | "service_capacity", caseId: string) {
@@ -315,7 +343,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     response.setHeader("X-Frame-Options", "DENY");
     next();
   });
-  app.use(enforceLocalRequestBoundary);
+  app.use((request, response, next) => enforceLocalRequestBoundary(request, response, next, trustedOrigins));
   app.use(express.json({ limit: "5mb" }));
 
   function interviewState(session: InterviewSession) {
