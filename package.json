@@ -41,6 +41,7 @@
     "dogfood:isa:corpora:check": "tsx scripts/audit-isa-dogfood-corpora.ts --check",
     "benchmark:isa:m0": "tsx scripts/benchmark-isa-storage.ts",
     "benchmark:isa:m2": "tsx scripts/benchmark-isa-sqlite.ts",
+    "benchmark:isa:m8": "tsx scripts/benchmark-isa-release.ts",
     "dogfood:isa:m4": "tsx scripts/dogfood-isa-m4.ts",
     "dogfood:isa:m6": "tsx scripts/dogfood-isa-m6.ts",
     "prepack": "npm run build",

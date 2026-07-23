@@ -1,0 +1,77 @@
+{
+  "generatedAt": "2026-07-23T05:27:34.444Z",
+  "benchmark": "isa-m8-release-scale",
+  "referenceDisclosure": {
+    "declaredReference": "4 dedicated x86-64 vCPU, 16 GiB RAM, local SSD, Node 24",
+    "actual": {
+      "node": "v24.18.0",
+      "platform": "linux",
+      "architecture": "x64"
+    },
+    "calibration": "Local acceptance run; SQLite tiers are fresh in-memory runs and do not claim persistent-SSD field performance."
+  },
+  "tiers": [
+    {
+      "name": "small",
+      "criteria": 100,
+      "traces": 1000,
+      "cacheState": "fresh in-memory SQLite; process runtime may be warm",
+      "completeness": "complete",
+      "observedMs": 34.61372499999999,
+      "projectionRebuildMs": 1.660554999999988,
+      "reverseTraceQueryP95Ms": 0.019727999999986423,
+      "queryPlanUsesReverseIndex": true,
+      "structuralSharingProven": true,
+      "budgetMs": 100,
+      "withinBudget": true
+    },
+    {
+      "name": "medium",
+      "criteria": 10000,
+      "traces": 100000,
+      "cacheState": "fresh in-memory SQLite; process runtime may be warm",
+      "completeness": "complete",
+      "observedMs": 1713.775024,
+      "projectionRebuildMs": 185.03196200000002,
+      "reverseTraceQueryP95Ms": 0.036209999999982756,
+      "queryPlanUsesReverseIndex": true,
+      "structuralSharingProven": true,
+      "budgetMs": 2000,
+      "withinBudget": true
+    },
+    {
+      "name": "large",
+      "criteria": 50000,
+      "traces": 500000,
+      "cacheState": "fresh in-memory SQLite; process runtime may be warm",
+      "completeness": "complete",
+      "observedMs": 8439.003075,
+      "projectionRebuildMs": 1006.3428399999998,
+      "reverseTraceQueryP95Ms": 0.04134100000010221,
+      "queryPlanUsesReverseIndex": true,
+      "structuralSharingProven": true,
+      "budgetMs": 15000,
+      "withinBudget": true
+    },
+    {
+      "name": "hierarchy",
+      "artifactCount": 100,
+      "criterionCount": 50000,
+      "cacheState": "in-process immutable inputs",
+      "completeness": "complete_recorded_forest",
+      "fullContextMs": 59.720040000000154,
+      "boundedSliceMs": 0.9113189999989117,
+      "contextHash": "isa-hierarchy-context-v1:eda209d1bd8faaf6a006a5e606dba760dcc02fa4f6b3540af2d0d22ecb271857",
+      "boundedSliceHash": "isa-hierarchy-context-v1:0fd28115da30e3e2969a5dfebb3df303a00e9df24470d3136182931be4e328e8",
+      "fullBudgetMs": 10000,
+      "boundedSliceBudgetMs": 200,
+      "withinBudget": true
+    }
+  ],
+  "withinBudget": true,
+  "boundaries": [
+    "The hierarchy full-context tier is an acceptance stress test; interactive clients request bounded slices rather than rendering all criteria.",
+    "Cancellation and honest traversal exhaustion are contract tests because this synchronous microbenchmark completes each declared corpus.",
+    "These timings establish software regression budgets on this host, not universal latency guarantees."
+  ]
+}
