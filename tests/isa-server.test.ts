@@ -64,6 +64,46 @@ describe("ideal-state HTTP lifecycle", () => {
     });
     expect(approve.status).toBe(200);
     expect(await approve.json()).toMatchObject({ candidate: { status: "approved", approvedVersion: 1 } });
+    const criterionId = created.candidate.bundle.criteria.find(
+      (criterion: any) => criterion.content.atomicity.mode === "leaf"
+    ).entityId;
+    const purposeResponse = await fetch(`${baseUrl}/api/ideal-states/${artifactId}/analysis-purposes/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        request: {
+          criterionIds: [criterionId],
+          analysisKind: "forecast",
+          capabilityId: "financial_runway",
+          querySemantics: "passive_forecast",
+          createdAt: "2026-07-23T21:02:00.000Z",
+          expiresAt: "2026-07-24T21:02:00.000Z",
+          informationCutoff: "2026-07-23T21:00:00.000Z",
+          reviewedBy: "api-operator",
+          reviewedAt: "2026-07-23T21:01:30.000Z",
+          actionAuthority: "not_requested",
+          prohibitedUses: [
+            "Do not interpret a passive forecast as an intervention effect.",
+            "Do not close the linked ideal-state criterion from this forecast."
+          ],
+          reconciliationToken: "reconcile:website-launch:v1:forecast"
+        }
+      })
+    });
+    expect(purposeResponse.status).toBe(200);
+    expect(await purposeResponse.json()).toMatchObject({
+      committed: false,
+      slice: {
+        source: { artifactId, artifactVersion: 1 },
+        purpose: { analysisKind: "forecast" },
+        disclosureManifest: { reviewState: "human_approved" }
+      },
+      disclosure: { selectedCriterionCount: 1 },
+      machineValidatedClaims: expect.arrayContaining(["recipient capability binding"]),
+      humanAttestedClaims: expect.arrayContaining(["criterion relevance to the requested analysis"])
+    });
+    expect(await (await fetch(`${baseUrl}/api/ideal-states/${artifactId}/analysis-receipts`)).json())
+      .toEqual({ artifactId, receipts: [] });
     const portable = await fetch(`${baseUrl}/api/ideal-states/${artifactId}/export?profile=portable&format=markdown&freshnessCutoff=2026-07-23T21:01:00.000Z`);
     expect(portable.headers.get("content-type")).toContain("text/markdown");
     const markdown = await portable.text();

@@ -52,7 +52,9 @@ import {
   compileFinancialRunwayScenario,
   compileServiceCapacityScenario,
   forecastSummarySchema,
-  referencePolicyId
+  omndictionScenarioSpecSchema,
+  referencePolicyId,
+  serviceCapacityScenarioSpecSchema
 } from "./omndiction/contracts.js";
 import {
   applyReinterviewResponse,
@@ -105,6 +107,8 @@ import { auditCriterionAwareProject } from "./isa/planningIntegration.js";
 import { approveCriterionEvaluation, deriveGapAssessment, previewCriterionEvaluation } from "./isa/evaluation.js";
 import { assessReevaluation } from "./isa/evaluationLifecycle.js";
 import { sealCurrentStateSnapshot } from "./isa/assessment.js";
+import { previewAnalysisPurposeSlice } from "./isa/purpose.js";
+import { analysisPurposeSliceSchema } from "./isa/interoperability.js";
 
 type ActorSource = {
   actorId: string;
@@ -3046,6 +3050,162 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     } catch (error) {
       response.status(400).json({ error: { code: "isa_planning_audit_invalid", message: validationErrorMessage(error, "ISA planning audit is invalid") } });
     }
+  });
+
+  app.post("/api/ideal-states/:artifactId/analysis-purposes/preview", (request, response) => {
+    try {
+      const bundle = isaRepository.getApprovedBundle(request.params.artifactId);
+      if (!bundle) throw new TypeError("analysis purpose preview requires an approved ISA");
+      const createdAt = String(request.body.request?.createdAt ?? new Date().toISOString());
+      const preview = previewAnalysisPurposeSlice({
+        ...request.body.request,
+        bundle,
+        sliceId: String(request.body.request?.sliceId ?? `aps_${randomUUID()}`),
+        createdAt,
+        expiresAt: String(
+          request.body.request?.expiresAt
+          ?? new Date(Date.parse(createdAt) + 60 * 60 * 1_000).toISOString()
+        ),
+        informationCutoff: String(request.body.request?.informationCutoff ?? createdAt),
+        reviewedAt: String(request.body.request?.reviewedAt ?? createdAt)
+      });
+      response.json(preview);
+    } catch (error) {
+      response.status(400).json({
+        error: {
+          code: "isa_analysis_purpose_invalid",
+          message: validationErrorMessage(error, "Analysis purpose preview is invalid")
+        }
+      });
+    }
+  });
+
+  app.get("/api/ideal-states/:artifactId/analysis-receipts", (request, response) => {
+    try {
+      response.json({
+        artifactId: request.params.artifactId,
+        receipts: isaRepository.listAnalysisReceipts(request.params.artifactId)
+      });
+    } catch (error) {
+      response.status(400).json({
+        error: {
+          code: "isa_analysis_receipts_invalid",
+          message: validationErrorMessage(error, "Analysis receipts could not be read")
+        }
+      });
+    }
+  });
+
+  app.post("/api/ideal-states/:artifactId/analysis-receipts", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-states/:artifactId/analysis-receipts", () => {
+      try {
+        if (request.body.purpose?.source?.artifactId !== request.params.artifactId) {
+          throw new TypeError("analysis receipt purpose artifactId must match the route artifactId");
+        }
+        return {
+          status: 201,
+          body: {
+            committed: true,
+            record: isaRepository.appendAnalysisReceipt(request.body)
+          }
+        };
+      } catch (error) {
+        return {
+          status: 400,
+          body: {
+            error: {
+              code: "isa_analysis_receipt_invalid",
+              message: validationErrorMessage(error, "Analysis receipt is invalid")
+            }
+          }
+        };
+      }
+    });
+  });
+
+  app.post("/api/ideal-states/:artifactId/forecasts", (request, response) => {
+    const cancellation = new AbortController();
+    response.once("close", () => {
+      if (!response.writableEnded) cancellation.abort();
+    });
+    void executeMutation(request, response, "POST:/api/ideal-states/:artifactId/forecasts", async () => {
+      try {
+        const purpose = analysisPurposeSliceSchema.parse(request.body.purpose);
+        if (purpose.source.artifactId !== request.params.artifactId) {
+          throw new TypeError("forecast purpose artifactId must match the route artifactId");
+        }
+        const current = isaRepository.currentBase(request.params.artifactId);
+        if (
+          !current
+          || current.version !== purpose.source.artifactVersion
+          || current.revisionId !== purpose.source.artifactRevisionId
+          || current.semanticRootHash !== purpose.source.semanticRootHash
+        ) {
+          throw new TypeError("forecast purpose slice is stale relative to the current approved ISA");
+        }
+        const bundle = isaRepository.getApprovedBundle(request.params.artifactId);
+        if (!bundle || purpose.purpose.criterionLinks.some((link) =>
+          !bundle.criteria.some((criterion) =>
+            criterion.entityId === link.criterionId && criterion.revisionId === link.criterionRevisionId
+          )
+        )) {
+          throw new TypeError("forecast purpose references a criterion outside the current approved ISA");
+        }
+        const policyId = String(request.body.policyId ?? "");
+        const seed = Number(request.body.seed ?? 1);
+        const samples = Number(request.body.samples ?? 10_000);
+        if (!policyId || !Number.isInteger(seed) || !Number.isInteger(samples) || samples < 100 || samples > 100_000) {
+          throw new TypeError("forecast requires policyId, an integer seed, and 100-100000 samples");
+        }
+        let result;
+        if (purpose.recipient.capabilityId === "financial_runway") {
+          if (!omndiction.forecastWithPurpose) throw new TypeError("purpose-bound financial forecasts are unavailable");
+          const scenario = omndictionScenarioSpecSchema.parse(request.body.scenario);
+          result = await omndiction.forecastWithPurpose(scenario, policyId, purpose, {
+            seed,
+            samples,
+            signal: cancellation.signal
+          });
+        } else if (purpose.recipient.capabilityId === "service_capacity") {
+          if (!omndiction.forecastCapacityWithPurpose) throw new TypeError("purpose-bound capacity forecasts are unavailable");
+          const scenario = serviceCapacityScenarioSpecSchema.parse(request.body.scenario);
+          result = await omndiction.forecastCapacityWithPurpose(scenario, policyId, purpose, {
+            seed,
+            samples,
+            signal: cancellation.signal
+          });
+        } else {
+          throw new TypeError(`unsupported purpose-bound forecast capability ${purpose.recipient.capabilityId}`);
+        }
+        const record = isaRepository.appendAnalysisReceipt({
+          purpose,
+          receipt: result.analysisReceipt,
+          receiptHash: result.analysisReceiptHash,
+          ingestedAt: new Date().toISOString()
+        });
+        return {
+          status: 201,
+          body: {
+            committed: true,
+            result,
+            record,
+            semanticBoundary:
+              "The forecast and receipt are analytical context. No criterion evaluation or forecast score was created."
+          }
+        };
+      } catch (error) {
+        const unavailableError = error instanceof OmndictionUnavailableError;
+        return {
+          status: unavailableError ? 503 : 400,
+          body: {
+            error: {
+              code: unavailableError ? error.code : "isa_purpose_bound_forecast_invalid",
+              message: validationErrorMessage(error, "Purpose-bound forecast is invalid")
+            }
+          }
+        };
+      }
+    });
   });
 
   app.post("/api/ideal-states/:artifactId/current-states", (request, response) => {
