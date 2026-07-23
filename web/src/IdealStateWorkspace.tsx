@@ -51,6 +51,13 @@ type CandidateDescription = {
 };
 type CandidateReceipt = { committed: true; candidate: CandidateDescription };
 type ISAInspection = { artifactId: string; approved: { bundle: Bundle; audit: Readiness } | null; manifests: CandidateDescription[] };
+type PursuitCoverage = {
+  tracedWorkIds: string[];
+  untracedWorkIds: string[];
+  pursuedCriterionIds: string[];
+  uncoveredRequiredCriterionIds: string[];
+  warnings: string[];
+};
 
 type Draft = {
   literalGoal: string;
@@ -137,6 +144,7 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
   const [approvedAudit, setApprovedAudit] = useState<Readiness>();
   const [busy, setBusy] = useState<"preview" | "candidate" | "approve" | "load">();
   const [error, setError] = useState("");
+  const [pursuitCoverage, setPursuitCoverage] = useState<PursuitCoverage>();
 
   const request = useMemo(() => ({
     interviewId: `isa-web-${world.case.id}`,
@@ -170,6 +178,17 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
     }).finally(() => { if (active) setBusy(undefined); });
     return () => { active = false; };
   }, [world.case.id]);
+
+  useEffect(() => {
+    if (!approved) { setPursuitCoverage(undefined); return; }
+    let active = true;
+    api<PursuitCoverage>(`/api/ideal-states/${encodeURIComponent(approved.artifact.id)}/pursuit-coverage`, {
+      method: "POST",
+      body: JSON.stringify({ work: world.tasks.map((task) => ({ id: task.id })) })
+    }).then((result) => { if (active) setPursuitCoverage(result); })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not audit plan-to-intent coverage."); });
+    return () => { active = false; };
+  }, [approved, world.tasks]);
 
   const update = (key: keyof Draft) => (value: string) => { setDraft((current) => ({ ...current, [key]: value })); setPreview(undefined); };
 
@@ -291,6 +310,12 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
         {preview && <div className="isa-commit-bar"><div><span>PREVIEW / NO WRITES</span><p>{preview.approvable ? "This reviewed artifact can be staged as a candidate." : "Review the interpretations and resolve semantic errors first."}</p></div><button className="button button--primary" type="button" disabled={!preview.approvable || busy === "candidate"} onClick={createCandidate}>{busy === "candidate" ? "Holding candidate…" : "Create exact candidate"}<span aria-hidden="true">→</span></button></div>}
         {candidate && <div className="isa-approval-dock"><div><span>CANDIDATE HELD · CASE UNCHANGED</span><code translate="no">{candidate.envelope.impactPreviewHash}</code><p>Approval will make this exact semantic root the current ISA. It still does not generate or mutate tasks.</p></div><label><input type="checkbox" name="isa-exact-approval-confirmed" checked={approvalConfirmed} onChange={(event) => setApprovalConfirmed(event.target.checked)} /> I reviewed the literal intent, derived facets, criterion tree, audit, and exact impact hash.</label><button className="button button--primary" disabled={!approvalConfirmed || busy === "approve"} onClick={approveCandidate}>{busy === "approve" ? "Sealing…" : "Approve this exact ISA"}<span aria-hidden="true">◆</span></button></div>}
         {approved && <nav className="isa-export-rack" aria-label="Ideal state exports"><span>Approved artifact exports</span>{["human", "resume", "portable", "audit"].map((profile) => <a key={profile} href={`/api/ideal-states/${encodeURIComponent(approved.artifact.id)}/export?profile=${profile}&format=markdown`} download>{profile}.md</a>)}</nav>}
+        {approved && pursuitCoverage && <section className="isa-audit-panel" aria-labelledby="isa-pursuit-title">
+          <header><div><p className="eyebrow">Intent → pursuit</p><h4 id="isa-pursuit-title">{pursuitCoverage.untracedWorkIds.length ? "The plan still contains untraced work" : "Every current task has a recorded purpose link"}</h4></div><strong>{pursuitCoverage.tracedWorkIds.length}/{world.tasks.length} tasks traced</strong></header>
+          <dl><div><dt>Untraced work</dt><dd>{pursuitCoverage.untracedWorkIds.length}</dd></div><div><dt>Criteria pursued</dt><dd>{pursuitCoverage.pursuedCriterionIds.length}</dd></div><div><dt>Required criteria without work</dt><dd>{pursuitCoverage.uncoveredRequiredCriterionIds.length}</dd></div></dl>
+          {pursuitCoverage.untracedWorkIds.length > 0 && <details><summary>Inspect untraced task identities</summary><ul>{pursuitCoverage.untracedWorkIds.map((id) => <li key={id}><code translate="no">{id}</code></li>)}</ul></details>}
+          <p><strong>Coverage is not completion.</strong> Task status cannot satisfy an outcome criterion; only a separate eligible evaluation can do that.</p>
+        </section>}
       </section>}
       {busy === "load" && <p role="status">Checking for an existing ideal state…</p>}
     </section>

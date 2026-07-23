@@ -1022,7 +1022,7 @@ export class ISARepository {
   }
 
   /** Diagnose work-to-purpose coverage without inferring that pursued criteria hold. */
-  pursuitCoverage(artifactId: string, work: Array<{ id: string; revisionHash: string }>): ISAPursuitCoverage {
+  pursuitCoverage(artifactId: string, work: Array<{ id: string; revisionHash?: string }>): ISAPursuitCoverage {
     const bundle = this.getApprovedBundle(artifactId);
     if (!bundle) throw new Error(`pursuit coverage requires an approved ISA: ${artifactId}`);
     const traces = this.listOperationalTraces(artifactId, { approvedOnly: true });

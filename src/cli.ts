@@ -786,7 +786,7 @@ idealState
   .command("coverage")
   .description("Report untraced work and uncovered required criteria without asserting outcome satisfaction.")
   .requiredOption("--artifact <id>", "approved ISA artifact id")
-  .requiredOption("--work <path>", "JSON array of {id, revisionHash} records")
+  .requiredOption("--work <path>", "JSON array of task or action identity records")
   .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
   .action((options: { artifact: string; work: string; db: string }) => {
     const storage = new PlanningRepository(options.db);
