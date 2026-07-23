@@ -518,7 +518,22 @@ export const omndictionCapabilitiesSchema = z.object({
       prediction_types: z.array(z.enum(["binary", "continuous", "scenario_distribution"])),
       reason: nonEmpty.optional()
     })
-  )
+  ),
+  purposeBoundAnalysis: z.object({
+    status: z.literal("available"),
+    purposeSliceContract: z.literal("analysis-purpose-slice/1.0"),
+    receiptContract: z.literal("analysis-receipt/1.0"),
+    supportedOperations: z.array(z.enum([
+      "forecast",
+      "decision",
+      "experiment",
+      "evaluation",
+      "causal_analysis",
+      "model_analysis"
+    ])),
+    validation: z.array(nonEmpty),
+    machineAndHumanClaimsSeparated: z.literal(true)
+  }).strict().optional()
 });
 
 export type OmndictionCapabilities = z.infer<typeof omndictionCapabilitiesSchema>;

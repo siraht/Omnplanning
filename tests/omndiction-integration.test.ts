@@ -1,14 +1,18 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
+import { rehashIdealStateBundle } from "../src/isa/artifact.js";
+import { previewAnalysisPurposeSlice } from "../src/isa/purpose.js";
 import { OmndictionClient } from "../src/omndiction/client.js";
 import {
   compileFinancialRunwayScenario,
   referencePolicyId,
   serviceCapacityScenarioSpecSchema
 } from "../src/omndiction/contracts.js";
+import { validISABundle } from "./helpers/isaFixture.js";
 
 const cli = resolve("../Omndiction/.venv/bin/omndiction");
 const temporaryDirectories: string[] = [];
@@ -77,6 +81,46 @@ describe.skipIf(!existsSync(cli))("real Omndiction integration", () => {
     );
     expect(reference.ledgerEntries).toHaveLength(4);
     expect(route.ledgerEntries).toHaveLength(4);
+    const purposeBundle = validISABundle();
+    purposeBundle.criteria[0]!.content.statement =
+      "The selected operating policy retains a positive cash balance through the 90-day horizon.";
+    purposeBundle.criteria[0]!.content.scope = "Accepted business operating accounts and declared policy alternatives.";
+    purposeBundle.criteria[0]!.content.horizon.endsAt = "2026-10-17T23:59:59.000Z";
+    const purposeCreated = new Date();
+    const purpose = previewAnalysisPurposeSlice({
+      bundle: rehashIdealStateBundle(purposeBundle),
+      sliceId: `aps_${randomUUID()}`,
+      criterionIds: [purposeBundle.criteria[0]!.entityId],
+      analysisKind: "forecast",
+      capabilityId: "financial_runway",
+      querySemantics: "passive_forecast",
+      createdAt: purposeCreated.toISOString(),
+      expiresAt: new Date(purposeCreated.getTime() + 86_400_000).toISOString(),
+      informationCutoff: new Date(purposeCreated.getTime() - 120_000).toISOString(),
+      reviewedBy: "actor.owner",
+      reviewedAt: new Date(purposeCreated.getTime() - 60_000).toISOString(),
+      actionAuthority: "not_requested",
+      decision: {
+        decisionId: "decision.operating-policy",
+        question: "Which declared operating policy best protects runway?",
+        actionIds: [referenceId, routeId],
+        resultWouldChangeDecision: "Prefer the route only when its shortfall risk is lower under the same inputs.",
+        decisionRuleProfile: "robust_expected_utility/1"
+      },
+      prohibitedUses: [
+        "Do not interpret the passive forecast as an intervention effect.",
+        "Do not close the linked ideal-state criterion from this forecast."
+      ],
+      reconciliationToken: "reconcile:project.test:v1:decision.operating-policy"
+    });
+    const purposeBound = await client.forecastWithPurpose(scenario, routeId, purpose.slice, {
+      seed: 7,
+      samples: 256
+    });
+    expect(purposeBound.analysisReceipt.purpose.sliceHash).toBe(purpose.sliceHash);
+    expect(purposeBound.analysisReceipt.forecastLifecycle.criterionEvaluationCreated).toBe(false);
+    expect(purposeBound.analysisReceipt.request.machineValidatedPurposeClaims).toContain("recipient");
+    expect(purposeBound.analysisReceipt.request.humanAttestedPurposeClaims).toContain("criterion relevance");
     const binary = reference.run.forecasts.find(
       (forecast) => forecast.event_id === "cash_shortfall" && forecast.prediction.prediction_type === "binary"
     )!;
