@@ -1,0 +1,63 @@
+{
+  "interviewId": "website-launch-dogfood-2026-07-23",
+  "scopeId": "third-space-website-launch",
+  "createdAt": "2026-07-23T21:00:00.000Z",
+  "literalGoal": "Launch a website that the client trusts, can operate, and that produces measurable business value.",
+  "whyItMatters": "A launch is only successful if the result serves real visitors and remains a useful, maintainable business asset.",
+  "currentProblem": "Content, access, design decisions, approval authority, launch controls, analytics ownership, and post-launch operations are not yet jointly explicit.",
+  "currentReality": "A partial brief and implementation exist, while content inventory, account access, final approvals, analytics ownership, and rollback evidence remain incomplete.",
+  "experientialVision": "Visitors immediately understand the offer and can complete priority journeys; the client recognizes the brand, trusts the implementation, and can operate it without emergency support.",
+  "minimumAcceptableState": "Approved priority pages are usable, accessible, observable, secure, recoverable, and owned in production.",
+  "protectedConditions": [
+    "No production launch occurs without current sign-off from the named client approver.",
+    "Every production release retains a tested rollback path."
+  ],
+  "unacceptableOutcomes": [
+    "Private client material or credentials are exposed publicly.",
+    "Automated checks pass while a priority visitor journey remains unusable."
+  ],
+  "stakeholders": [
+    "Client business approver",
+    "Client content owner",
+    "People using assistive technology",
+    "Post-launch site operator"
+  ],
+  "principles": [
+    "Prefer reusable design-system components and tokens over one-off page fixes.",
+    "Treat client approval, accessibility, analytics, security, and rollback as launch work rather than aftercare."
+  ],
+  "hardConstraints": [
+    "Meet the agreed WCAG conformance target before launch.",
+    "Do not publish private content or secrets.",
+    "Do not transfer production ownership without documented access recovery."
+  ],
+  "observableOutcomes": [
+    "Every priority journey passes the owner-approved launch review with representative content and devices.",
+    "Analytics events, forms, redirects, monitoring, backup, and rollback are tested by their named owners.",
+    "The client completes the operating handoff and can make an ordinary content change without developer intervention."
+  ],
+  "resolutionRule": "Resolve from the signed launch review, accessibility evidence, representative-device journey tests, production smoke test, analytics event inspection, access recovery check, and rollback rehearsal.",
+  "maintenanceCondition": "Review uptime, broken journeys, security updates, analytics anomalies, content ownership, backups, and expiring access weekly for the first month and monthly for the first quarter.",
+  "materialUnknowns": [
+    "Which person owns post-launch conversion experiments?",
+    "Which browser and assistive-technology combinations define the agreed representative set?",
+    "What traffic and conversion baseline is credible enough for the first review?"
+  ],
+  "metricGamingRisks": [
+    "A page can pass automated accessibility checks while remaining confusing or blocked for a real user.",
+    "A launch checklist can be marked complete against placeholder content or unrepresentative devices.",
+    "Analytics can record page views while failing to measure the priority business journey."
+  ],
+  "horizonEndsAt": "2026-10-23T21:00:00.000Z",
+  "governance": {
+    "sensitiveDomains": [],
+    "irreversibleCommitment": "no",
+    "affectedPeople": "others",
+    "dataSensitivity": "confidential",
+    "externalAuthority": "present",
+    "decisionStakes": "medium",
+    "modelDependentDecision": "no"
+  },
+  "requestedProfile": "standard",
+  "interpretationsReviewed": true
+}

@@ -36,6 +36,17 @@ import {
 import { caseStatus, diagnoseInstallation, listWorkspaceCases, showCase, triageWorkspace } from "./cliWorkspace.js";
 import { cliErrorDocument } from "./cliErrors.js";
 import { reproducibleIdentity } from "./reproducibility.js";
+import { compileISAAuthoringRequest, auditISAReadiness } from "./isa/authoring.js";
+import { isaExportProfileSchema, previewISAMarkdownImport } from "./isa/export.js";
+import {
+  approveISACandidate,
+  createAuthoredISACandidate,
+  describeISACandidate,
+  diffISACandidate,
+  exportApprovedISA,
+  showISA
+} from "./isa/operations.js";
+import { ISARepository } from "./isa/repository.js";
 
 const program = new Command();
 
@@ -576,6 +587,162 @@ program
     const baseline = JSON.parse(readFileSync(options.baseline, "utf8")) as unknown;
     const candidate = JSON.parse(readFileSync(options.candidate, "utf8")) as unknown;
     process.stdout.write(JSON.stringify(previewProjectRevision({ contractVersion: "1.0", baseline, candidate }), null, 2) + "\n");
+  });
+
+const idealState = program
+  .command("ideal-state")
+  .description("Author, inspect, audit, compare, approve, and export Ideal State Artifacts.");
+
+idealState
+  .command("create")
+  .description("Compile a reviewed interview into an ISA candidate; --dry-run performs no storage writes.")
+  .requiredOption("--input <path>", "reviewed ISA authoring request JSON")
+  .option("--expires-at <datetime>", "optional candidate approval expiry")
+  .option("--dry-run", "compile and audit without creating a database or candidate")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; expiresAt?: string; dryRun?: boolean; db: string }) => {
+    const request = JSON.parse(readFileSync(options.input, "utf8")) as unknown;
+    const compiled = compileISAAuthoringRequest(request);
+    if (options.dryRun) {
+      process.stdout.write(JSON.stringify({
+        committed: false,
+        operation: "ideal-state.create",
+        approvable: compiled.approvable,
+        governance: compiled.governance,
+        audit: auditISAReadiness(compiled.bundle),
+        bundle: compiled.bundle,
+        currentState: compiled.currentState
+      }, null, 2) + "\n");
+      if (!compiled.approvable) process.exitCode = 1;
+      return;
+    }
+    const storage = new PlanningRepository(options.db);
+    try {
+      const result = createAuthoredISACandidate({
+        repository: new ISARepository(storage.db),
+        request,
+        actorSource: { actorId: "cli-user", actorType: "user", source: "omnplan-v2 ideal-state create" },
+        ...(options.expiresAt ? { expiresAt: options.expiresAt } : {})
+      });
+      process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+    } finally {
+      storage.close();
+    }
+  });
+
+idealState
+  .command("show")
+  .description("Show an ISA's approved state and complete candidate list by artifact or project scope.")
+  .option("--artifact <id>", "ISA artifact id")
+  .option("--scope <id>", "project scope id")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { artifact?: string; scope?: string; db: string }) => {
+    if (!options.artifact && !options.scope) throw new TypeError("provide --artifact or --scope");
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(showISA(new ISARepository(storage.db), {
+        ...(options.artifact ? { artifactId: options.artifact } : {}),
+        ...(options.scope ? { scopeId: options.scope } : {})
+      }), null, 2) + "\n");
+    } finally {
+      storage.close();
+    }
+  });
+
+idealState
+  .command("audit")
+  .description("Run coverage, fog, authority, semantic, and intent-preflight audits.")
+  .option("--candidate <revision-id>", "candidate manifest revision")
+  .option("--artifact <id>", "approved ISA artifact id")
+  .option("--scope <id>", "approved project scope id")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { candidate?: string; artifact?: string; scope?: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      const repository = new ISARepository(storage.db);
+      if (options.candidate) {
+        const candidate = repository.getCandidate(options.candidate);
+        if (!candidate) throw new Error(`ISA candidate not found: ${options.candidate}`);
+        process.stdout.write(JSON.stringify({ candidateRevisionId: options.candidate, ...auditISAReadiness(candidate.bundle) }, null, 2) + "\n");
+        return;
+      }
+      if (!options.artifact && !options.scope) throw new TypeError("provide --candidate, --artifact, or --scope");
+      const shown = showISA(repository, {
+        ...(options.artifact ? { artifactId: options.artifact } : {}),
+        ...(options.scope ? { scopeId: options.scope } : {})
+      });
+      if (!shown.approved) throw new Error("ISA has no approved manifest; audit its --candidate instead");
+      process.stdout.write(JSON.stringify({ artifactId: shown.artifactId, ...shown.approved.audit }, null, 2) + "\n");
+    } finally {
+      storage.close();
+    }
+  });
+
+idealState
+  .command("diff")
+  .description("Compare one candidate with the exact approved base it declares.")
+  .requiredOption("--candidate <revision-id>", "candidate manifest revision")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { candidate: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(diffISACandidate(new ISARepository(storage.db), options.candidate), null, 2) + "\n");
+    } finally {
+      storage.close();
+    }
+  });
+
+idealState
+  .command("approve")
+  .description("Approve the exact candidate and impact preview bound by an approval hash.")
+  .requiredOption("--candidate <revision-id>", "candidate manifest revision")
+  .requiredOption("--approve-hash <hash>", "exact hash returned by create or show")
+  .option("--approved-at <datetime>", "approval timestamp", () => new Date().toISOString())
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { candidate: string; approveHash: string; approvedAt: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(approveISACandidate({
+        repository: new ISARepository(storage.db),
+        candidateRevisionId: options.candidate,
+        approvalHash: options.approveHash,
+        actorSource: { actorId: "cli-user", actorType: "user", source: "omnplan-v2 ideal-state approve" },
+        approvedAt: options.approvedAt
+      }), null, 2) + "\n");
+    } finally {
+      storage.close();
+    }
+  });
+
+idealState
+  .command("export")
+  .description("Export an approved ISA using an explicit human, resume, portable, or audit profile.")
+  .requiredOption("--artifact <id>", "approved ISA artifact id")
+  .option("--profile <name>", "human | resume | portable | audit", "human")
+  .option("--format <name>", "json | markdown", "json")
+  .option("--freshness-cutoff <datetime>", "explicit export information cutoff")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { artifact: string; profile: string; format: string; freshnessCutoff?: string; db: string }) => {
+    const profile = isaExportProfileSchema.parse(options.profile);
+    if (options.format !== "json" && options.format !== "markdown") throw new TypeError("--format must be json or markdown");
+    const storage = new PlanningRepository(options.db);
+    try {
+      const exported = exportApprovedISA({
+        repository: new ISARepository(storage.db), artifactId: options.artifact, profile, format: options.format,
+        ...(options.freshnessCutoff ? { freshnessCutoff: options.freshnessCutoff } : {})
+      });
+      process.stdout.write(typeof exported === "string" ? exported : JSON.stringify(exported, null, 2) + "\n");
+    } finally {
+      storage.close();
+    }
+  });
+
+idealState
+  .command("import-preview")
+  .description("Inspect a Markdown ISA export without persistence and disclose replacement eligibility.")
+  .requiredOption("--input <path>", "ISA Markdown export path")
+  .action((options: { input: string }) => {
+    process.stdout.write(JSON.stringify({ committed: false, ...previewISAMarkdownImport(readFileSync(options.input, "utf8")) }, null, 2) + "\n");
   });
 
 async function run(): Promise<void> {
