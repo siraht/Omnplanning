@@ -36,7 +36,7 @@ import {
 import { caseStatus, diagnoseInstallation, listWorkspaceCases, showCase, triageWorkspace } from "./cliWorkspace.js";
 import { cliErrorDocument } from "./cliErrors.js";
 import { reproducibleIdentity } from "./reproducibility.js";
-import { compileISAAuthoringRequest, auditISAReadiness } from "./isa/authoring.js";
+import { compileISAAuthoringRequest, auditISAReadiness, isaPatternCatalog, proposeISAPattern } from "./isa/authoring.js";
 import { isaExportProfileSchema, previewISAMarkdownImport } from "./isa/export.js";
 import {
   approveISACandidate,
@@ -743,6 +743,18 @@ idealState
   .requiredOption("--input <path>", "ISA Markdown export path")
   .action((options: { input: string }) => {
     process.stdout.write(JSON.stringify({ committed: false, ...previewISAMarkdownImport(readFileSync(options.input, "utf8")) }, null, 2) + "\n");
+  });
+
+idealState
+  .command("patterns")
+  .description("List versioned ISA patterns or produce one review-needed proposal without persistence.")
+  .option("--pattern <id>", "pattern id to propose")
+  .option("--artifact <id>", "target artifact id for a proposal")
+  .action((options: { pattern?: string; artifact?: string }) => {
+    if (Boolean(options.pattern) !== Boolean(options.artifact)) throw new TypeError("provide both --pattern and --artifact, or neither to list patterns");
+    process.stdout.write(JSON.stringify(options.pattern && options.artifact
+      ? { committed: false, proposal: proposeISAPattern(options.pattern, options.artifact) }
+      : { contractVersion: "isa-patterns/1", patterns: isaPatternCatalog }, null, 2) + "\n");
   });
 
 async function run(): Promise<void> {

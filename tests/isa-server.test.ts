@@ -84,4 +84,14 @@ describe("ideal-state HTTP lifecycle", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: { code: "isa_integrity_error" } });
   });
+
+  it("serves versioned patterns only as non-persistent proposals", async () => {
+    const listed = await fetch(`${baseUrl}/api/ideal-state-patterns`);
+    expect(await listed.json()).toMatchObject({ contractVersion: "isa-patterns/1", patterns: expect.arrayContaining([expect.objectContaining({ id: "website-launch" })]) });
+    const proposed = await fetch(`${baseUrl}/api/ideal-state-patterns/website-launch/preview`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ artifactId: "isa_example" })
+    });
+    expect(await proposed.json()).toMatchObject({ committed: false, proposal: { lifecycle: "review_needed", artifactId: "isa_example" } });
+    expect(repository.db.prepare("SELECT COUNT(*) AS count FROM isa_artifacts").get()).toEqual({ count: 0 });
+  });
 });

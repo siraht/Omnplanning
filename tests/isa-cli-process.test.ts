@@ -18,6 +18,15 @@ function run(args: string[]) {
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe.sequential("ideal-state CLI lifecycle", () => {
+  it("lists and proposes versioned review-only patterns", () => {
+    const listed = run(["ideal-state", "patterns"]);
+    expect(listed.status, listed.stderr).toBe(0);
+    expect(JSON.parse(listed.stdout)).toMatchObject({ contractVersion: "isa-patterns/1", patterns: expect.arrayContaining([expect.objectContaining({ id: "website-launch" })]) });
+    const proposed = run(["ideal-state", "patterns", "--pattern", "website-launch", "--artifact", "isa_example"]);
+    expect(proposed.status, proposed.stderr).toBe(0);
+    expect(JSON.parse(proposed.stdout)).toMatchObject({ committed: false, proposal: { lifecycle: "review_needed", artifactId: "isa_example" } });
+  });
+
   it("previews authoring without creating storage", () => {
     const previewDatabase = join(directory, "preview.db");
     const result = run(["ideal-state", "create", "--input", input, "--dry-run", "--db", previewDatabase]);

@@ -91,7 +91,7 @@ import {
   previewPlanningPortfolio,
   restorePortfolioVersionToDraft
 } from "./planning/portfolioService.js";
-import { auditISAReadiness, compileISAAuthoringRequest } from "./isa/authoring.js";
+import { auditISAReadiness, compileISAAuthoringRequest, isaPatternCatalog, proposeISAPattern } from "./isa/authoring.js";
 import { isaExportProfileSchema, previewISAMarkdownImport } from "./isa/export.js";
 import {
   approveISACandidate,
@@ -2969,6 +2969,18 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       return;
     }
     response.json({ committed: false, ...previewISAMarkdownImport(request.body.markdown) });
+  });
+
+  app.get("/api/ideal-state-patterns", (_request, response) => {
+    response.json({ contractVersion: "isa-patterns/1", patterns: isaPatternCatalog });
+  });
+
+  app.post("/api/ideal-state-patterns/:patternId/preview", (request, response) => {
+    try {
+      response.json({ committed: false, proposal: proposeISAPattern(request.params.patternId, String(request.body.artifactId ?? "")) });
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_pattern_invalid", message: validationErrorMessage(error, "ISA pattern proposal is invalid") } });
+    }
   });
 
   const webDistribution = resolve(findPackageRoot(import.meta.url), "web-dist");
