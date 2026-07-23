@@ -151,6 +151,22 @@ export class ISARepository {
     return (this.db.prepare("SELECT id FROM isa_artifacts ORDER BY id").all() as Array<{ id: string }>).map((row) => row.id);
   }
 
+  /** Resolve the stable ISA identity for one declared scope. */
+  findArtifactId(scopeType: string, scopeId: string): string | undefined {
+    const row = this.db.prepare(
+      "SELECT id FROM isa_artifacts WHERE scope_type = ? AND scope_id = ?"
+    ).get(scopeType, scopeId) as { id: string } | undefined;
+    return row?.id;
+  }
+
+  /** List every stored manifest for an artifact in deterministic lifecycle order. */
+  listCandidates(artifactId: string): StoredISACandidate[] {
+    const rows = this.db.prepare(
+      "SELECT revision_id FROM isa_manifests WHERE artifact_id = ? ORDER BY created_at, revision_id"
+    ).all(artifactId) as Array<{ revision_id: string }>;
+    return rows.map((row) => this.getCandidate(row.revision_id)).filter((item): item is StoredISACandidate => item !== undefined);
+  }
+
   currentBase(artifactId: string): ISABaseIdentity | null {
     const row = this.db.prepare(
       `SELECT current_approved_version, current_manifest_revision_id, current_semantic_root_hash,
