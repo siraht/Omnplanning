@@ -60,6 +60,21 @@ npm run cli -- triage --db .omnplanning/omnplanning-v2.db
 
 Structured commands emit one JSON document to stdout and reserve stderr for a stable error document with a repair hint. Usage errors exit 2, while validation, runtime, and failed diagnostics exit 1. See [`docs/CLI.md`](docs/CLI.md) for the complete automation contract and compatibility boundary.
 
+## Ideal states, evidence, and prediction
+
+The **Ideal state** workspace turns rough intent into a reviewed, versioned system of criteria, protections, verification policies, authority, assumptions, measurements, and honest fog. Literal wording remains separate from derived interpretations. Candidate creation and exact approval are distinct; revisions freeze and display the recorded-graph blast radius, and a relevant dependency append forces a fresh review.
+
+Tasks can pursue criteria but cannot satisfy them. Forecasts can inform decisions but cannot observe their own future outcomes. Current-state snapshots, accepted evidence, criterion evaluations, gaps, purpose-bound Omndiction receipts, hierarchy contexts, and long-horizon health therefore remain separate immutable records. Portfolio and life-direction health intentionally has no overall progress percentage.
+
+```bash
+npm run cli -- ideal-state create --input examples/isa/authoring-website-launch.json --dry-run
+npm run cli -- ideal-state patterns
+npm run dogfood:isa:corpora:check
+npm run benchmark:isa:m8
+```
+
+See [`docs/ISA_GUIDE.md`](docs/ISA_GUIDE.md) for the browser flow, full CLI and HTTP surfaces, hierarchy and monitoring semantics, backup/privacy boundaries, and failure recovery. The authoritative implementation and acceptance record is [`docs/ISA_INTEGRATION_PLAN.md`](docs/ISA_INTEGRATION_PLAN.md).
+
 ## Implemented workflows and limits
 
 The browser supports adaptive or 24-question deep interviews with preserved mode switching and answer revision; compilation preview and approval with a correctable target; exact post-approval outcome-contract revision that invalidates stale forecasts and appends history; outcome/current-reality inspection; distinct route policies; constraint-first backwards route planning with capacity calendars and explicit decision rules; evidence-gated task transitions; approved route/task dependency inspection; editable linked tripwires and stop-losses; overdue/triggered/cleared monitoring states; exact user-controlled reinterview answers and dismissal history; approved decision records; bounded manual/file evidence intake; dependence and duplicate disclosure; accepted-no-change/rejection review; declared append-only update rules; exact replan preview and approval; real Omndiction financial-runway and priority/deadline service-capacity forecasts; immutable run provenance; accepted-evidence-backed binary/continuous resolution; proper-score history; and non-mutating robust-loss, finite-state-viability, and evidence-selection previews.

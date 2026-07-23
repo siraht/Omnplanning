@@ -62,6 +62,20 @@ An optional life-goal profile adds a one-to-twenty-year horizon, values, desired
 
 The packaged practical corpus is reproducible with `npm run dogfood:projects:generate`; the life-goal corpus uses `npm run dogfood:life-goals:generate`. Their matching analyze commands suppress npm runner noise so stdout remains one JSON document. Every decision quantity, life condition, trait label, and support status is a benchmark input, not a probability, diagnosis, personality inference, or current market/professional advice.
 
+## Govern work with an Ideal State Artifact
+
+`ideal-state` is the normative intent surface. Its create command supports a storage-free compile, candidate creation remains separate from approval, and a revision approval binds a frozen recorded-dependency impact receipt. Public subcommands cover show/audit/diff/impact, primary hierarchy, longitudinal and direction health, four export profiles, import preview, patterns, traces and pursuit coverage, fresh scope packages, planning audit, Omndiction purpose/receipt flow, current-state snapshots, criterion evaluation, gaps, and reevaluation.
+
+```bash
+omnplan-v2 schema ideal-state-authoring
+omnplan-v2 ideal-state create --input authoring.json --dry-run
+omnplan-v2 ideal-state create --input authoring.json --db plan.db
+omnplan-v2 ideal-state impact --candidate <revision-id> --db plan.db
+omnplan-v2 ideal-state approve --candidate <revision-id> --approve-hash <exact-hash> --db plan.db
+```
+
+Trace traversal and impact are bounded and label recorded-graph completeness. Hierarchy approval pins exact participant roots and atomically preserves one primary parent. Health projections never reduce a portfolio or life direction to task count or one percentage. See [ISA_GUIDE.md](ISA_GUIDE.md) for every workflow, HTTP route family, storage/recovery contract, privacy boundary, and troubleshooting path.
+
 ## Approve a debt-payoff operating plan
 
 ```bash
