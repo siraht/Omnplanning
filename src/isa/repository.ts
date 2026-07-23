@@ -37,6 +37,23 @@ import {
   type ISACandidateEnvelope,
   type ISAThreeWayReconciliation
 } from "./versioning.js";
+import {
+  operationalTraceInputSchema,
+  traceTraversalRequestSchema,
+  type ISAPursuitCoverage,
+  type OperationalTraceInput,
+  type OperationalTraceRecord,
+  type TraceTraversalReceipt
+} from "./trace.js";
+import {
+  isaScopePackageSchema,
+  isaScopeProposalSchema,
+  sealISAScopePackage,
+  verifyScopeDocumentHash,
+  type ISAScopePackage,
+  type ISAScopeProposal,
+  type ISAScopeReconciliationReceipt
+} from "./scopePackage.js";
 
 const ISA_EVENT_VERSION = 2;
 
@@ -830,6 +847,350 @@ export class ISARepository {
       traceCount: traces.length,
       projectionHash: domainSeparatedHash("omnplanning:isa:projection:v1\0", "isa-projection-v1:", { criteria, traces })
     };
+  }
+
+  /** Append one exact-base operational trace without changing the approved desired state. */
+  appendOperationalTrace(input: unknown): OperationalTraceRecord {
+    const edge = operationalTraceInputSchema.parse(input);
+    const current = this.currentBase(edge.artifactId);
+    if (!current) throw new Error(`operational trace requires an approved ISA: ${edge.artifactId}`);
+    if (
+      current.version !== edge.expectedArtifactVersion
+      || current.revisionId !== edge.expectedManifestRevisionId
+      || current.semanticRootHash !== edge.expectedSemanticRootHash
+    ) throw new ISAConcurrencyError({
+      base: {
+        version: edge.expectedArtifactVersion,
+        revisionId: edge.expectedManifestRevisionId,
+        semanticRootHash: edge.expectedSemanticRootHash,
+        manifestEnvelopeHash: current.manifestEnvelopeHash
+      },
+      current,
+      candidateRevisionId: edge.id,
+      candidateChanges: { addedEntityIds: [edge.id], removedEntityIds: [], changedEntityIds: [] },
+      currentChanges: { addedEntityIds: [], removedEntityIds: [], changedEntityIds: [] },
+      conflictingEntityIds: [],
+      requiresExplicitRebase: true
+    });
+    this.verifyOperationalEndpointBindings(edge);
+    const edgeHash = domainSeparatedHash("omnplanning:isa:operational-trace:v1\0", "isa-operational-trace-v1:", edge);
+    const existing = this.db.prepare(
+      "SELECT sequence, edge_hash FROM isa_operational_traces WHERE id = ?"
+    ).get(edge.id) as { sequence: number; edge_hash: string } | undefined;
+    if (existing) {
+      if (existing.edge_hash !== edgeHash) throw new ISAIntegrityError(`operational trace ID collision: ${edge.id}`);
+      return { ...edge, sequence: existing.sequence, edgeHash };
+    }
+    const inserted = this.db.prepare(
+      `INSERT INTO isa_operational_traces(
+        id, artifact_id, artifact_version, manifest_revision_id, semantic_root_hash,
+        source_id, source_kind, source_revision_hash, target_id, target_kind, target_revision_hash,
+        relation, rationale, lifecycle, authoring_source, valid_from, valid_until,
+        actor_source_json, edge_hash, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      edge.id, edge.artifactId, edge.expectedArtifactVersion, edge.expectedManifestRevisionId,
+      edge.expectedSemanticRootHash, edge.source.id, edge.source.kind, edge.source.revisionHash,
+      edge.target.id, edge.target.kind, edge.target.revisionHash, edge.relation, edge.rationale ?? null,
+      edge.lifecycle, edge.authoringSource, edge.validFrom, edge.validUntil ?? null,
+      JSON.stringify(edge.actorSource), edgeHash, edge.createdAt
+    );
+    return { ...edge, sequence: Number(inserted.lastInsertRowid), edgeHash };
+  }
+
+  /** Read the append-only graph through an explicit sequence and time cutoff. */
+  listOperationalTraces(artifactId: string, options: {
+    cutoffSequence?: number;
+    asOf?: string;
+    approvedOnly?: boolean;
+  } = {}): OperationalTraceRecord[] {
+    const cutoff = options.cutoffSequence ?? this.operationalTraceCutoff(artifactId);
+    const rows = this.db.prepare(
+      `SELECT * FROM isa_operational_traces
+       WHERE artifact_id = ? AND sequence <= ?
+         AND (? = 0 OR lifecycle = 'approved')
+         AND (? IS NULL OR (valid_from <= ? AND (valid_until IS NULL OR valid_until > ?)))
+       ORDER BY sequence`
+    ).all(artifactId, cutoff, options.approvedOnly === false ? 0 : 1, options.asOf ?? null, options.asOf ?? null, options.asOf ?? null) as Array<Record<string, unknown>>;
+    return rows.map((row) => this.operationalTraceFromRow(row));
+  }
+
+  /** Return the latest immutable-ledger sequence visible to a derived projection. */
+  operationalTraceCutoff(artifactId: string): number {
+    const row = this.db.prepare(
+      "SELECT COALESCE(MAX(sequence), 0) AS cutoff FROM isa_operational_traces WHERE artifact_id = ?"
+    ).get(artifactId) as { cutoff: number };
+    return Number(row.cutoff);
+  }
+
+  /** Traverse recorded operational edges with explicit frontier and budget exhaustion receipts. */
+  traverseOperationalTraces(input: unknown): TraceTraversalReceipt {
+    const request = traceTraversalRequestSchema.parse(input);
+    const cutoffSequence = request.cutoffSequence ?? this.operationalTraceCutoff(request.artifactId);
+    const all = this.listOperationalTraces(request.artifactId, {
+      cutoffSequence,
+      ...(request.asOf ? { asOf: request.asOf } : {}),
+      approvedOnly: request.approvedOnly
+    }).filter((edge) => !request.relations.length || request.relations.includes(edge.relation));
+    const outgoing = new Map<string, OperationalTraceRecord[]>();
+    const incoming = new Map<string, OperationalTraceRecord[]>();
+    for (const edge of all) {
+      outgoing.set(edge.source.id, [...(outgoing.get(edge.source.id) ?? []), edge]);
+      incoming.set(edge.target.id, [...(incoming.get(edge.target.id) ?? []), edge]);
+    }
+    const visited = new Set(request.startIds);
+    const selected: OperationalTraceRecord[] = [];
+    const selectedIds = new Set<string>();
+    const queue = request.startIds.map((id) => ({ id, depth: 0 }));
+    const frontier = new Set<string>();
+    let reachedDepth = 0;
+    let exhausted = false;
+    while (queue.length) {
+      const current = queue.shift()!;
+      reachedDepth = Math.max(reachedDepth, current.depth);
+      const adjacent = [
+        ...(request.direction !== "reverse" ? outgoing.get(current.id) ?? [] : []),
+        ...(request.direction !== "forward" ? incoming.get(current.id) ?? [] : [])
+      ].sort((left, right) => left.sequence - right.sequence);
+      if (current.depth >= request.maxDepth) {
+        if (adjacent.some((edge) => !selectedIds.has(edge.id))) frontier.add(current.id);
+        continue;
+      }
+      for (const edge of adjacent) {
+        if (selectedIds.has(edge.id)) continue;
+        const next = edge.source.id === current.id ? edge.target.id : edge.source.id;
+        if (selected.length >= request.maxEdges || (!visited.has(next) && visited.size >= request.maxNodes)) {
+          exhausted = true;
+          frontier.add(current.id);
+          frontier.add(next);
+          continue;
+        }
+        selectedIds.add(edge.id);
+        selected.push(edge);
+        if (!visited.has(next)) {
+          visited.add(next);
+          queue.push({ id: next, depth: current.depth + 1 });
+        }
+      }
+    }
+    const completeness = exhausted || frontier.size ? "bounded_partial" as const : "complete_recorded_graph" as const;
+    const receiptCore = {
+      artifactId: request.artifactId,
+      direction: request.direction,
+      completeness,
+      cutoffSequence,
+      visitedNodeIds: [...visited].sort(),
+      edges: selected,
+      frontierNodeIds: [...frontier].sort(),
+      budget: {
+        maxNodes: request.maxNodes, maxEdges: request.maxEdges, maxDepth: request.maxDepth,
+        usedNodes: visited.size, usedEdges: selected.length, reachedDepth
+      },
+      boundaries: [
+        "Completeness describes only the frozen recorded operational graph.",
+        ...(completeness === "bounded_partial" ? ["The returned frontier was not fully traversed within the declared budget."] : [])
+      ]
+    };
+    return {
+      ...receiptCore,
+      receiptHash: domainSeparatedHash("omnplanning:isa:trace-traversal:v1\0", "isa-traversal-v1:", receiptCore)
+    };
+  }
+
+  /** Diagnose work-to-purpose coverage without inferring that pursued criteria hold. */
+  pursuitCoverage(artifactId: string, work: Array<{ id: string; revisionHash: string }>): ISAPursuitCoverage {
+    const bundle = this.getApprovedBundle(artifactId);
+    if (!bundle) throw new Error(`pursuit coverage requires an approved ISA: ${artifactId}`);
+    const traces = this.listOperationalTraces(artifactId, { approvedOnly: true });
+    const workIds = new Set(work.map((item) => item.id));
+    const eligibleRelations = new Set(["pursues_criterion", "protects_criterion", "resolves_fog", "informs_decision", "enforces_constraint", "requires_criterion"]);
+    const relevant = traces.filter((edge) => workIds.has(edge.source.id) && eligibleRelations.has(edge.relation));
+    const tracedWorkIds = [...new Set(relevant.map((edge) => edge.source.id))].sort();
+    const pursuedCriterionIds = [...new Set(relevant.filter((edge) => edge.target.kind === "criterion").map((edge) => edge.target.id))].sort();
+    const required = bundle.criteria.filter((criterion) =>
+      criterion.content.atomicity.mode === "leaf"
+      && criterion.content.lifecycleState === "active"
+      && criterion.content.obligationTier === "required"
+    ).map((criterion) => criterion.entityId);
+    return {
+      artifactId,
+      artifactVersion: bundle.artifact.version,
+      tracedWorkIds,
+      untracedWorkIds: [...workIds].filter((id) => !tracedWorkIds.includes(id)).sort(),
+      pursuedCriterionIds,
+      uncoveredRequiredCriterionIds: required.filter((id) => !pursuedCriterionIds.includes(id)).sort(),
+      warnings: [
+        "Pursuit coverage is a plan-trace diagnostic, not evidence that any criterion holds.",
+        "Completing every listed work item cannot close an outcome criterion without a separate eligible evaluation."
+      ]
+    };
+  }
+
+  /** Derive and persist a minimum-disclosure package against one exact approved base and trace cutoff. */
+  createScopePackage(input: {
+    artifactId: string;
+    criterionIds: string[];
+    assignment: string;
+    allowedOperations?: ISAScopePackage["allowedOperations"];
+    sensitivity?: ISAScopePackage["disclosure"]["sensitivity"];
+    createdAt: string;
+    expiresAt?: string;
+    maxTraceEdges?: number;
+    maxProposalBytes?: number;
+  }): ISAScopePackage {
+    const bundle = this.getApprovedBundle(input.artifactId);
+    const base = this.currentBase(input.artifactId);
+    if (!bundle || !base) throw new Error(`scope package requires an approved ISA: ${input.artifactId}`);
+    const selected = input.criterionIds.map((id) => {
+      const criterion = bundle.criteria.find((item) => item.entityId === id);
+      if (!criterion) throw new Error(`scope package criterion is unknown: ${id}`);
+      return criterion;
+    });
+    const ancestorIds = new Set<string>();
+    for (const criterion of selected) {
+      let parentId = criterion.content.parentId;
+      while (parentId) {
+        ancestorIds.add(parentId);
+        parentId = bundle.criteria.find((item) => item.entityId === parentId)?.content.parentId;
+      }
+    }
+    const traceCutoffSequence = this.operationalTraceCutoff(input.artifactId);
+    const traces = this.listOperationalTraces(input.artifactId, { cutoffSequence: traceCutoffSequence, approvedOnly: true });
+    const selectedIds = new Set([...input.criterionIds, ...ancestorIds]);
+    const relevantTraces = traces.filter((edge) => selectedIds.has(edge.source.id) || selectedIds.has(edge.target.id));
+    const pkg = sealISAScopePackage({
+      contractVersion: "1.0",
+      artifactId: input.artifactId,
+      base,
+      traceCutoffSequence,
+      criterionIds: [...new Set(input.criterionIds)].sort(),
+      includedAncestorIds: [...ancestorIds].sort(),
+      constraintIds: bundle.constraints.map((item) => item.entityId).sort(),
+      principleIds: bundle.principles.map((item) => item.entityId).sort(),
+      stakeholderIds: bundle.stakeholders.map((item) => item.entityId).sort(),
+      fogIds: bundle.fog.filter((item) => item.content.inScope).map((item) => item.entityId).sort(),
+      measurementRevisionIds: bundle.measurementDefinitions.map((item) => item.revisionId).sort(),
+      assumptionRevisionIds: bundle.assumptions.map((item) => item.revisionId).sort(),
+      traceEdgeIds: relevantTraces.map((item) => item.id).sort(),
+      assignment: input.assignment,
+      allowedOperations: input.allowedOperations ?? ["propose_trace", "report_finding"],
+      prohibitedMutations: ["No direct approved-ISA mutation.", "No planning-case mutation.", "No authority, consent, or outcome-evaluation claim."],
+      disclosure: {
+        included: ["selected criterion identities", "ancestor identities", "governance identities", "approved operational trace identities"],
+        omitted: ["principal statement bodies", "evidence bodies", "unrelated criterion bodies", "contact and protected-attribute data"],
+        sensitivity: input.sensitivity ?? bundle.artifact.sensitivity
+      },
+      createdAt: input.createdAt,
+      ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
+      budget: { maxTraceEdges: input.maxTraceEdges ?? 1_000, maxProposalBytes: input.maxProposalBytes ?? 1_000_000 }
+    });
+    this.db.prepare(
+      `INSERT OR IGNORE INTO isa_scope_packages(package_hash, artifact_id, artifact_version,
+       manifest_revision_id, semantic_root_hash, trace_cutoff_sequence, package_json, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(pkg.packageHash, pkg.artifactId, pkg.base.version, pkg.base.revisionId, pkg.base.semanticRootHash,
+      pkg.traceCutoffSequence, JSON.stringify(pkg), pkg.createdAt, pkg.expiresAt ?? null);
+    return pkg;
+  }
+
+  /** Reconcile a review-only package response atomically; stale, expired, oversized, or conflicting work is refused. */
+  reconcileScopeProposal(input: { proposal: unknown; reconciledAt: string }): ISAScopeReconciliationReceipt {
+    const proposal = isaScopeProposalSchema.parse(input.proposal);
+    if (!verifyScopeDocumentHash(proposal)) throw new ISAIntegrityError("scope proposal hash mismatch");
+    const packageRow = this.db.prepare(
+      "SELECT package_json FROM isa_scope_packages WHERE package_hash = ?"
+    ).get(proposal.packageHash) as { package_json: string } | undefined;
+    if (!packageRow) throw new Error(`scope package not found: ${proposal.packageHash}`);
+    const pkg = isaScopePackageSchema.parse(JSON.parse(packageRow.package_json));
+    if (!verifyScopeDocumentHash(pkg)) throw new ISAIntegrityError("stored scope package hash mismatch");
+    const currentBase = this.currentBase(pkg.artifactId);
+    const reasons: string[] = [];
+    let status: ISAScopeReconciliationReceipt["status"] = "accepted";
+    if (pkg.expiresAt && input.reconciledAt >= pkg.expiresAt) {
+      status = "refused_expired";
+      reasons.push("The package expired before reconciliation.");
+    } else if (!sameBase(pkg.base, currentBase) || this.operationalTraceCutoff(pkg.artifactId) !== pkg.traceCutoffSequence) {
+      status = "refused_stale";
+      reasons.push("The approved ISA base or recorded operational trace cutoff changed.");
+    } else if (
+      proposal.proposedTraces.length > pkg.budget.maxTraceEdges
+      || Buffer.byteLength(JSON.stringify(proposal), "utf8") > pkg.budget.maxProposalBytes
+      || (proposal.proposedTraces.length > 0 && !pkg.allowedOperations.includes("propose_trace"))
+    ) {
+      status = "refused_conflict";
+      reasons.push("The proposal exceeds its operation or size budget.");
+    }
+    const acceptedTraceIds: string[] = [];
+    if (status === "accepted") {
+      this.db.transaction(() => {
+        for (const trace of proposal.proposedTraces) {
+          if (
+            trace.artifactId !== pkg.artifactId
+            || trace.expectedArtifactVersion !== pkg.base.version
+            || trace.expectedManifestRevisionId !== pkg.base.revisionId
+            || trace.expectedSemanticRootHash !== pkg.base.semanticRootHash
+          ) throw new ISAIntegrityError("scope proposal trace escapes its frozen package base");
+          this.appendOperationalTrace(trace);
+          acceptedTraceIds.push(trace.id);
+        }
+      })();
+    }
+    const receiptCore = {
+      packageHash: pkg.packageHash,
+      proposalHash: proposal.proposalHash,
+      artifactId: pkg.artifactId,
+      status,
+      acceptedTraceIds,
+      refusedReasons: reasons,
+      currentBase,
+      createdAt: input.reconciledAt
+    };
+    const receipt = {
+      ...receiptCore,
+      receiptHash: domainSeparatedHash("omnplanning:isa:scope-reconciliation:v1\0", "isa-scope-receipt-v1:", receiptCore)
+    };
+    this.db.prepare(
+      `INSERT OR IGNORE INTO isa_scope_reconciliation_receipts(receipt_hash, package_hash, artifact_id,
+       status, proposal_hash, receipt_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(receipt.receiptHash, receipt.packageHash, receipt.artifactId, receipt.status,
+      receipt.proposalHash, JSON.stringify(receipt), receipt.createdAt);
+    return receipt;
+  }
+
+  private verifyOperationalEndpointBindings(edge: OperationalTraceInput): void {
+    const bundle = this.getApprovedBundle(edge.artifactId, edge.expectedArtifactVersion)!;
+    const revisions = allRevisions(bundle);
+    const known = new Map(revisions.map((revision) => [revision.entityId, revision.componentHash]));
+    for (const endpoint of [edge.source, edge.target]) {
+      const expected = known.get(endpoint.id);
+      if (expected && endpoint.revisionHash !== expected) {
+        throw new ISAIntegrityError(`operational trace endpoint revision mismatch: ${endpoint.id}`);
+      }
+      if (["principal_statement", "intent_facet", "principle", "constraint", "criterion", "fog", "measurement", "assumption"].includes(endpoint.kind) && !expected) {
+        throw new ISAIntegrityError(`operational trace references unknown ISA endpoint: ${endpoint.id}`);
+      }
+    }
+  }
+
+  private operationalTraceFromRow(row: Record<string, unknown>): OperationalTraceRecord {
+    const parsed = operationalTraceInputSchema.parse({
+      id: row.id,
+      artifactId: row.artifact_id,
+      expectedArtifactVersion: row.artifact_version,
+      expectedManifestRevisionId: row.manifest_revision_id,
+      expectedSemanticRootHash: row.semantic_root_hash,
+      source: { id: row.source_id, kind: row.source_kind, revisionHash: row.source_revision_hash },
+      target: { id: row.target_id, kind: row.target_kind, revisionHash: row.target_revision_hash },
+      relation: row.relation,
+      ...(row.rationale ? { rationale: row.rationale } : {}),
+      lifecycle: row.lifecycle,
+      authoringSource: row.authoring_source,
+      validFrom: row.valid_from,
+      ...(row.valid_until ? { validUntil: row.valid_until } : {}),
+      actorSource: JSON.parse(String(row.actor_source_json)),
+      createdAt: row.created_at
+    });
+    return { ...parsed, sequence: Number(row.sequence), edgeHash: String(row.edge_hash) };
   }
 
   private reconcileUnstoredCandidate(
