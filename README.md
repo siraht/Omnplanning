@@ -28,6 +28,40 @@ Open `http://localhost:5175`. The build copies versioned migrations into the ser
 
 The production server binds `127.0.0.1` by default and accepts Host and Origin values only for `localhost`, `127.0.0.1`, or `::1`. `OMNPLANNING_HOST` may select one of those explicit loopback forms; remote binding is rejected because the local service has no network-authentication contract. Put an authenticated gateway in front of a future shared deployment rather than exposing this process directly.
 
+## Tailnet web access
+
+On a machine that is logged into Tailscale, one command builds the production application, starts it on loopback, and creates a dedicated tailnet-only HTTPS mapping:
+
+```bash
+npm run tailscale:serve
+```
+
+The command prints the final URL, which has this form:
+
+```text
+https://<machine>.<tailnet>.ts.net:15434/
+```
+
+The setup is intentionally non-destructive:
+
+- Omnplanning remains bound to `127.0.0.1:5175`.
+- Only the exact generated `https://…ts.net:<port>` Host and Origin are trusted.
+- Port `15434` is used when available; `25434` is the fallback.
+- Existing Tailscale Serve mappings are inspected and never reset.
+- An unmanaged process occupying the local port is reported and never killed.
+- Runtime state and logs remain under the ignored `.run/` directory.
+- Case data remains in `.omnplanning/omnplanning-v2.db`.
+- A user systemd service keeps the server alive when available; other systems use a managed background process.
+
+Inspect or stop only this project’s managed process and mapping:
+
+```bash
+npm run tailscale:status
+npm run tailscale:off
+```
+
+Useful overrides are `OMNPLANNING_PORT`, `OMNPLANNING_DB`, `OMNPLANNING_NODE_BIN`, `TS_SERVE_HTTPS_PORT`, `TS_SERVE_HTTPS_FALLBACK_PORT`, and `TS_USE_SUDO=1`. Node.js 24 or newer, `tailscale`, `jq`, `curl`, `flock`, `ss`, and `sha256sum` are required. Tailscale Serve is tailnet-only; the scripts never enable Funnel.
+
 ## Verify
 
 ```bash
