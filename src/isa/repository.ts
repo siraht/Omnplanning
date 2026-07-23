@@ -88,6 +88,7 @@ export type ISADeletionReceipt = {
   deleted: Record<
     "migrationReceipts" | "learningRecords" | "gapAssessments" | "criterionEvaluations" | "currentStateSnapshots"
     | "traceProjections" | "criterionProjections" | "events" | "manifestComponents" | "manifests"
+    | "operationalTraces" | "scopePackages" | "scopeReconciliationReceipts"
     | "artifacts" | "unreferencedComponentRevisions",
     number
   >;
@@ -658,6 +659,14 @@ export class ISARepository {
       ).all(artifactId) as Array<{ record_json: string }>).map((row) => learningRecordSchema.parse(JSON.parse(row.record_json))),
       migrationReceipts: (this.db.prepare(
         `SELECT receipt_json FROM isa_migration_receipts WHERE artifact_id = ? ORDER BY created_at, id`
+      ).all(artifactId) as Array<{ receipt_json: string }>).map((row) => JSON.parse(row.receipt_json)),
+      operationalTraces: this.listOperationalTraces(artifactId, { approvedOnly: false })
+        .map(({ sequence: _sequence, edgeHash: _edgeHash, ...trace }) => trace),
+      scopePackages: (this.db.prepare(
+        `SELECT package_json FROM isa_scope_packages WHERE artifact_id = ? ORDER BY created_at, package_hash`
+      ).all(artifactId) as Array<{ package_json: string }>).map((row) => JSON.parse(row.package_json)),
+      scopeReconciliationReceipts: (this.db.prepare(
+        `SELECT receipt_json FROM isa_scope_reconciliation_receipts WHERE artifact_id = ? ORDER BY created_at, receipt_hash`
       ).all(artifactId) as Array<{ receipt_json: string }>).map((row) => JSON.parse(row.receipt_json))
     });
   }
@@ -757,6 +766,18 @@ export class ISARepository {
         `INSERT INTO isa_learning_records(id, artifact_id, record_json, recorded_at) VALUES (?, ?, ?, ?)`
       ).run(record.id, archive.artifactId, JSON.stringify(record), record.recordedAt);
       for (const receipt of archive.migrationReceipts) this.insertMigrationReceiptFromArchive(archive.artifactId, receipt);
+      for (const trace of archive.operationalTraces) this.insertArchivedOperationalTrace(trace);
+      for (const pkg of archive.scopePackages) this.db.prepare(
+        `INSERT INTO isa_scope_packages(package_hash, artifact_id, artifact_version, manifest_revision_id,
+         semantic_root_hash, trace_cutoff_sequence, package_json, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(pkg.packageHash, pkg.artifactId, pkg.base.version, pkg.base.revisionId, pkg.base.semanticRootHash,
+        pkg.traceCutoffSequence, JSON.stringify(pkg), pkg.createdAt, pkg.expiresAt ?? null);
+      for (const receipt of archive.scopeReconciliationReceipts) this.db.prepare(
+        `INSERT INTO isa_scope_reconciliation_receipts(receipt_hash, package_hash, artifact_id, status,
+         proposal_hash, receipt_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(receipt.receiptHash, receipt.packageHash, receipt.artifactId, receipt.status,
+        receipt.proposalHash, JSON.stringify(receipt), receipt.createdAt);
       if (archive.currentManifestRevisionId) {
         const current = archive.manifests.find((item) => item.envelope.candidateRevisionId === archive.currentManifestRevisionId);
         if (!current) throw new ISAIntegrityError("archive current manifest disappeared during import");
@@ -775,6 +796,9 @@ export class ISARepository {
     ).all(artifactId) as Array<{ revision_id: string }>).map((row) => row.revision_id);
     const deleted: ISADeletionReceipt["deleted"] = {
       migrationReceipts: count("isa_migration_receipts"),
+      operationalTraces: count("isa_operational_traces"),
+      scopePackages: count("isa_scope_packages"),
+      scopeReconciliationReceipts: count("isa_scope_reconciliation_receipts"),
       learningRecords: count("isa_learning_records"),
       gapAssessments: count("isa_gap_assessments"),
       criterionEvaluations: count("isa_criterion_evaluations"),
@@ -1191,6 +1215,23 @@ export class ISARepository {
       createdAt: row.created_at
     });
     return { ...parsed, sequence: Number(row.sequence), edgeHash: String(row.edge_hash) };
+  }
+
+  private insertArchivedOperationalTrace(input: OperationalTraceInput): void {
+    const edge = operationalTraceInputSchema.parse(input);
+    const edgeHash = domainSeparatedHash("omnplanning:isa:operational-trace:v1\0", "isa-operational-trace-v1:", edge);
+    this.db.prepare(
+      `INSERT INTO isa_operational_traces(
+        id, artifact_id, artifact_version, manifest_revision_id, semantic_root_hash,
+        source_id, source_kind, source_revision_hash, target_id, target_kind, target_revision_hash,
+        relation, rationale, lifecycle, authoring_source, valid_from, valid_until,
+        actor_source_json, edge_hash, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(edge.id, edge.artifactId, edge.expectedArtifactVersion, edge.expectedManifestRevisionId,
+      edge.expectedSemanticRootHash, edge.source.id, edge.source.kind, edge.source.revisionHash,
+      edge.target.id, edge.target.kind, edge.target.revisionHash, edge.relation, edge.rationale ?? null,
+      edge.lifecycle, edge.authoringSource, edge.validFrom, edge.validUntil ?? null,
+      JSON.stringify(edge.actorSource), edgeHash, edge.createdAt);
   }
 
   private reconcileUnstoredCandidate(

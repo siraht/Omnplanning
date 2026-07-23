@@ -117,4 +117,20 @@ describe("ISA operational trace graph", () => {
     });
     expect(stale).toMatchObject({ status: "refused_stale", acceptedTraceIds: [] });
   }));
+
+  it("round-trips traces, packages, and reconciliation receipts through archive and deletion", () => withApproved((_storage, isa, bundle) => {
+    const pkg = isa.createScopePackage({ artifactId: bundle.artifact.id, criterionIds: [bundle.criteria[0].entityId], assignment: "Trace delivery.", createdAt: at });
+    isa.reconcileScopeProposal({
+      proposal: sealISAScopeProposal({ contractVersion: "1.0", packageHash: pkg.packageHash, proposedTraces: [traceFor(bundle, "task.archive")], findings: [], createdAt: at }),
+      reconciledAt: "2026-07-23T20:01:00.000Z"
+    });
+    const archive = isa.exportArchive(bundle.artifact.id, "2026-07-23T20:02:00.000Z");
+    expect(archive).toMatchObject({ operationalTraces: [{ id: archive.operationalTraces[0].id }], scopePackages: [{ packageHash: pkg.packageHash }], scopeReconciliationReceipts: [{ status: "accepted" }] });
+    const restoredStorage = new PlanningRepository(":memory:");
+    try {
+      const restored = new ISARepository(restoredStorage.db);
+      expect(restored.importArchive(archive)).toEqual(archive);
+      expect(restored.deleteArtifact(bundle.artifact.id).deleted).toMatchObject({ operationalTraces: 1, scopePackages: 1, scopeReconciliationReceipts: 1 });
+    } finally { restoredStorage.close(); }
+  }));
 });

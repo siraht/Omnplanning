@@ -80,3 +80,16 @@ export type ISAScopeReconciliationReceipt = {
   createdAt: string;
   receiptHash: string;
 };
+
+/** Persisted reconciliation outcome; refusal is a first-class auditable result. */
+export const isaScopeReconciliationReceiptSchema = z.object({
+  packageHash: z.string().regex(/^isa-scope-v1:[a-f0-9]{64}$/),
+  proposalHash: z.string().regex(/^isa-scope-proposal-v1:[a-f0-9]{64}$/),
+  artifactId: z.string().regex(/^isa_[0-9a-f-]{36}$/),
+  status: z.enum(["accepted", "refused_stale", "refused_conflict", "refused_expired"]),
+  acceptedTraceIds: z.array(z.string().uuid()),
+  refusedReasons: z.array(nonEmpty),
+  currentBase: isaBaseIdentitySchema.nullable(),
+  createdAt: isoDateTime,
+  receiptHash: z.string().regex(/^isa-scope-receipt-v1:[a-f0-9]{64}$/)
+}).strict();
