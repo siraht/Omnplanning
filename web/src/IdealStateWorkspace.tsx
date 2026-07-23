@@ -59,6 +59,24 @@ type PursuitCoverage = {
   uncoveredRequiredCriterionIds: string[];
   warnings: string[];
 };
+type RevisionImpact = {
+  completeness: "complete_recorded_graph" | "bounded_partial" | "unknown";
+  cutoffSequence: number;
+  affected: { criterionEvaluationIds: string[]; gapAssessmentIds: string[]; analysisReceiptHashes: string[]; planningRecordIds: string[]; forecastRecordIds: string[]; traceEdgeIds: string[] };
+  conservativeStaleness: { required: boolean; broadenedRecordIds: string[]; frontierNodeIds: string[]; reason?: string };
+  boundaries: string[];
+  receiptHash: string;
+};
+type HierarchyMembership = {
+  membershipId: string;
+  membershipRevisionId: string;
+  ownerParentArtifactId: string;
+  parentSemanticRootHash: string;
+  childArtifactId: string;
+  childSemanticRootHash: string;
+  allocation: { parentCriterionId: string; childCriterionIds: string[]; mode: string; threshold?: number };
+  inheritedConstraints: Array<{ constraintId: string; statement: string; originArtifactId: string }>;
+};
 
 type Draft = {
   literalGoal: string;
@@ -146,6 +164,8 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
   const [busy, setBusy] = useState<"preview" | "candidate" | "approve" | "load">();
   const [error, setError] = useState("");
   const [pursuitCoverage, setPursuitCoverage] = useState<PursuitCoverage>();
+  const [revisionImpact, setRevisionImpact] = useState<RevisionImpact>();
+  const [hierarchyMemberships, setHierarchyMemberships] = useState<HierarchyMembership[]>([]);
 
   const request = useMemo(() => ({
     interviewId: `isa-web-${world.case.id}`,
@@ -192,6 +212,24 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
       .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not audit plan-to-intent coverage."); });
     return () => { active = false; };
   }, [approved, world.tasks]);
+
+  useEffect(() => {
+    if (!candidate || candidate.bundle.artifact.version <= 1) { setRevisionImpact(undefined); return; }
+    let active = true;
+    api<RevisionImpact>(`/api/ideal-state-candidates/${encodeURIComponent(candidate.envelope.candidateRevisionId)}/impact`)
+      .then((result) => { if (active) setRevisionImpact(result); })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not compute the recorded-graph revision impact."); });
+    return () => { active = false; };
+  }, [candidate]);
+
+  useEffect(() => {
+    if (!approved) { setHierarchyMemberships([]); return; }
+    let active = true;
+    api<{ memberships: HierarchyMembership[] }>(`/api/ideal-state-hierarchy?artifact=${encodeURIComponent(approved.artifact.id)}`)
+      .then((result) => { if (active) setHierarchyMemberships(Array.isArray(result.memberships) ? result.memberships : []); })
+      .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not load hierarchy memberships."); });
+    return () => { active = false; };
+  }, [approved]);
 
   const update = (key: keyof Draft) => (value: string) => { setDraft((current) => ({ ...current, [key]: value })); setPreview(undefined); };
 
@@ -312,7 +350,18 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
         </section>}
         {preview && <div className="isa-commit-bar"><div><span>PREVIEW / NO WRITES</span><p>{preview.approvable ? "This reviewed artifact can be staged as a candidate." : "Review the interpretations and resolve semantic errors first."}</p></div><button className="button button--primary" type="button" disabled={!preview.approvable || busy === "candidate"} onClick={createCandidate}>{busy === "candidate" ? "Holding candidate…" : "Create exact candidate"}<span aria-hidden="true">→</span></button></div>}
         {candidate && <div className="isa-approval-dock"><div><span>CANDIDATE HELD · CASE UNCHANGED</span><code translate="no">{candidate.envelope.impactPreviewHash}</code><p>Approval will make this exact semantic root the current ISA. It still does not generate or mutate tasks.</p></div><label><input type="checkbox" name="isa-exact-approval-confirmed" checked={approvalConfirmed} onChange={(event) => setApprovalConfirmed(event.target.checked)} /> I reviewed the literal intent, derived facets, criterion tree, audit, and exact impact hash.</label><button className="button button--primary" disabled={!approvalConfirmed || busy === "approve"} onClick={approveCandidate}>{busy === "approve" ? "Sealing…" : "Approve this exact ISA"}<span aria-hidden="true">◆</span></button></div>}
+        {candidate && candidate.bundle.artifact.version > 1 && <section className="isa-audit-panel" aria-labelledby="isa-impact-title">
+          <header><div><p className="eyebrow">Revision blast radius</p><h4 id="isa-impact-title">{revisionImpact ? humanize(revisionImpact.completeness) : "Computing bounded recorded-graph impact…"}</h4></div>{revisionImpact && <strong>{revisionImpact.conservativeStaleness.required ? "CONSERVATIVE STALENESS" : "COMPLETE RECORDED GRAPH"}</strong>}</header>
+          {revisionImpact && <><dl><div><dt>Evaluations affected</dt><dd>{revisionImpact.affected.criterionEvaluationIds.length}</dd></div><div><dt>Planning records affected</dt><dd>{revisionImpact.affected.planningRecordIds.length}</dd></div><div><dt>Forecasts affected</dt><dd>{revisionImpact.affected.forecastRecordIds.length}</dd></div><div><dt>Trace cutoff</dt><dd>{revisionImpact.cutoffSequence}</dd></div></dl>
+            {revisionImpact.conservativeStaleness.reason && <p><strong>Approval warning.</strong> {revisionImpact.conservativeStaleness.reason}</p>}
+            <details><summary>Impact receipt and honesty boundary</summary><code translate="no">{revisionImpact.receiptHash}</code><ul>{revisionImpact.boundaries.map((boundary) => <li key={boundary}>{boundary}</li>)}</ul></details></>}
+        </section>}
         {approved && <nav className="isa-export-rack" aria-label="Ideal state exports"><span>Approved artifact exports</span>{["human", "resume", "portable", "audit"].map((profile) => <a key={profile} href={`/api/ideal-states/${encodeURIComponent(approved.artifact.id)}/export?profile=${profile}&format=markdown`} download>{profile}.md</a>)}</nav>}
+        {approved && hierarchyMemberships.length > 0 && <section className="isa-audit-panel" aria-labelledby="isa-hierarchy-title">
+          <header><div><p className="eyebrow">Primary hierarchy</p><h4 id="isa-hierarchy-title">Exact parent and child semantic roots</h4></div><strong>{hierarchyMemberships.length} active membership{hierarchyMemberships.length === 1 ? "" : "s"}</strong></header>
+          <ol>{hierarchyMemberships.map((membership) => <li key={membership.membershipRevisionId}><strong>{membership.ownerParentArtifactId === approved.artifact.id ? "Owns child" : "Owned by parent"}</strong><p><code translate="no">{membership.ownerParentArtifactId}</code> → <code translate="no">{membership.childArtifactId}</code></p><small>{humanize(membership.allocation.mode)} allocation · {membership.allocation.childCriterionIds.length} child criteria · {membership.inheritedConstraints.length} inherited constraints</small></li>)}</ol>
+          <p><strong>Hierarchy is not automatic closure.</strong> Child completion remains insufficient while a required integration bridge is unverified, stale, or disputed.</p>
+        </section>}
         {approved && pursuitCoverage && <section className="isa-audit-panel" aria-labelledby="isa-pursuit-title">
           <header><div><p className="eyebrow">Intent → pursuit</p><h4 id="isa-pursuit-title">{pursuitCoverage.untracedWorkIds.length ? "The plan still contains untraced work" : "Every current task has a recorded purpose link"}</h4></div><strong>{pursuitCoverage.tracedWorkIds.length}/{world.tasks.length} tasks traced</strong></header>
           <dl><div><dt>Untraced work</dt><dd>{pursuitCoverage.untracedWorkIds.length}</dd></div><div><dt>Criteria pursued</dt><dd>{pursuitCoverage.pursuedCriterionIds.length}</dd></div><div><dt>Required criteria without work</dt><dd>{pursuitCoverage.uncoveredRequiredCriterionIds.length}</dd></div></dl>

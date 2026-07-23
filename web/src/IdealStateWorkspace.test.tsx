@@ -81,4 +81,23 @@ describe("Ideal State Artifact workspace", () => {
     expect(screen.getByRole("link", { name: "portable.md" })).toHaveAttribute("href", expect.stringContaining("profile=portable"));
     expect(calls).toEqual(expect.arrayContaining(["/api/ideal-states", "/api/ideal-state-candidates/isar_candidate/approve"]));
   });
+
+  it("shows a revision candidate's bounded impact before exact approval", async () => {
+    const revisionCandidate = { ...candidate, bundle: { ...bundle, artifact: { ...bundle.artifact, version: 2 } } };
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/impact")) return new Response(JSON.stringify({
+        completeness: "complete_recorded_graph", cutoffSequence: 14,
+        affected: { criterionEvaluationIds: ["evaluation-1"], gapAssessmentIds: [], analysisReceiptHashes: [], planningRecordIds: ["task-1"], forecastRecordIds: ["forecast-1"], traceEdgeIds: ["trace-1"] },
+        conservativeStaleness: { required: false, broadenedRecordIds: [], frontierNodeIds: [] },
+        boundaries: ["Completeness applies only to the frozen recorded dependency graph."], receiptHash: "isa-impact-receipt-v1:exact"
+      }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ artifactId: bundle.artifact.id, approved: { bundle, audit }, manifests: [revisionCandidate] }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    render(<IdealStateWorkspace world={world} />);
+    expect(await screen.findByRole("heading", { name: "complete recorded graph" })).toBeInTheDocument();
+    expect(screen.getByText("COMPLETE RECORDED GRAPH")).toBeInTheDocument();
+    expect(screen.getByText("Forecasts affected").nextElementSibling).toHaveTextContent("1");
+    expect(screen.getByText(/frozen recorded dependency graph/)).toBeInTheDocument();
+  });
 });
