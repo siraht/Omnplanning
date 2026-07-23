@@ -1,6 +1,6 @@
 # ISA integration plan for Omnplanning and Omndiction
 
-- **Status:** Adopted cross-project implementation authority; M0 implementation in progress
+- **Status:** Adopted cross-project implementation authority; M0 complete, M1 in progress
 - **Date:** 2026-07-23
 - **Last reviewed:** 2026-07-23
 - **Primary owner:** Omnplanning
@@ -20,6 +20,15 @@ This section is the append-only human progress ledger for the implementation run
 - **Baseline verification:** Omnplanning passes 321/321 tests on Node 24 after restoring its local Python engine environment. Omndiction initially passed 299/301 tests; the two failures exposed Python 3.13 `argparse` formatting drift in agent-facing typo suggestions. Commit `541e2fa` fixes the compatibility defect and the full Omndiction suite now passes 302/302 tests.
 - **Environment lesson:** The repository had been relocated with stale Python virtual-environment shebangs, and the interactive `node` shim was Bun while native dependencies targeted Node 24. Verification must use the declared Node 24 runtime and repository-local virtual environments. Clean-install acceptance must prove relocation-safe setup rather than depending on these repaired development environments.
 - **Next gate:** Ratify every M0 contract decision, land cross-repository schemas and analytic fixtures, then prove the storage and benchmark spike before M1 persistence work.
+
+### 2026-07-23 — M0 complete
+
+- **Names and doctrine:** Commit `c95b41e` ratifies every persistence-affecting v1 decision. Commits `5fad316` (Omnplanning) and `55ee66a` (Omndiction) align the older product/implementation authorities with the adopted ownership, semantic, privacy, degradation, and independent-installability boundaries.
+- **Executable cross-project contracts:** Omnplanning commits `0d4f36f` and `a56c1c2` define the strict purpose-slice and receipt mirrors, canonical wire hashing, producer-owned JSON Schemas, fixtures, and AJV/Zod freshness gates. Omndiction commits `466fad8` and `de26195` add native immutable Pydantic validation, public contract/OpenAPI/SDK exposure, producer-owned receipt generation, and byte-identical mirrors. Unknown semantic fields, invalid chronology/capability binding, causal outputs without identification provenance, and incomplete actionable results without an anytime certificate fail closed.
+- **Storage spike:** Commit `e4ce8fc` proves normalized immutable revisions, structural sharing, deterministic semantic-root hashing, ordered projection rebuild, and indexed bounded reverse-trace lookup on the medium corpus of 10,000 criteria and 100,000 traces. Seven disclosed warm runs on the development host produced 218.24 ms total p95 and 0.055 ms indexed-query p95, inside the ratified 2,000 ms and 200 ms gates. `benchmarks/isa-m0-storage-spike.json` records the environment, every run, proofs, budgets, and the honest limitation that M2 must repeat the result through SQLite.
+- **Hashing lesson:** Content identity binds the validated raw wire document. Parsing an ISO timestamp into language-native datetime objects can normalize `.000Z` to `Z`; hashing a parser's reserialization caused cross-language drift. Both runtimes now validate first but hash the original canonical wire representation, preserving the ratified no-implicit-timestamp-normalization rule.
+- **Verification:** Omnplanning passes contract generation, TypeScript/web type checks, and 336/336 tests across 66 files. Omndiction passes schema freshness, Ruff, strict MyPy across 49 source files, and its complete test suite. The cross-repository tests validate both fixtures through Zod, AJV, and Pydantic and compare all producer/consumer artifacts byte-for-byte.
+- **M0 exit judgment:** Complete. Reviewers have separate typed fields for intent criteria, decisions, analysis roles, result completeness, resolution/scoring, and criterion evaluation; all persistence decisions are frozen; cross-project fixtures agree; and the scale spike proves the selected storage/index design. The representative business forecast fixture is intentionally only a contract fixture—M1 must add the required software, physical-operations, research-decision, and life-direction analytic ISA fixtures before its exit.
 
 This document proposes how to integrate the useful doctrine of the LifeOS Ideal State Artifact (ISA) into Omnplanning and Omndiction without weakening either project's existing semantic, evidence, privacy, or failure-honesty contracts. It is a plan, not a claim that the described capabilities are currently implemented. The existing project plans remain authoritative until this proposal is explicitly adopted into them.
 
@@ -1390,6 +1399,8 @@ Existing scenario, forecast, observation, resolution, and score records remain v
 Each milestone should land in small vertical commits with tests, documentation, and truthful capability discovery. A milestone is complete only when its user path works through the relevant public interfaces.
 
 ### M0 — Doctrine, names, and contract decisions
+
+**Status: Complete on 2026-07-23.** Evidence and limitations are recorded in the implementation record above; all public paths introduced by M0 are covered by native and cross-repository tests.
 
 Deliverables:
 
