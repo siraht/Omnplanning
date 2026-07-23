@@ -1,0 +1,34 @@
+{
+  "generatedAt": "2026-07-23T03:03:42.202Z",
+  "runtime": {
+    "node": "v24.18.0",
+    "platform": "linux",
+    "architecture": "x64"
+  },
+  "result": {
+    "benchmark": "isa-m2-sqlite-normalized-ledger",
+    "criteriaCount": 10000,
+    "traceCount": 100000,
+    "componentCount": 10000,
+    "selectionCount": 20000,
+    "structuralSharingProven": true,
+    "projectionRebuildMs": 200.93929300000002,
+    "reverseTraceQueryP95Ms": 0.04673000000002503,
+    "reverseTraceMatches": 10,
+    "projectionHash": "isa-projection-v1:cbc6ae3138c18e15ae4c260fd8ddde21cc86d6f80f52212ed65e57b227922b0e",
+    "queryPlan": [
+      "SEARCH isa_trace_projection USING COVERING INDEX idx_isa_trace_reverse (artifact_id=? AND target_id=?)"
+    ],
+    "totalMs": 1732.087889,
+    "budgets": {
+      "totalMs": 2000,
+      "projectionRebuildMs": 2000,
+      "reverseTraceQueryP95Ms": 200
+    },
+    "withinBudget": true,
+    "limitations": [
+      "This isolates normalized SQLite persistence, structural sharing, projection rebuild, and indexed lookup; semantic bundle validation is covered by repository acceptance tests.",
+      "In-memory SQLite removes filesystem variance; release rehearsal must repeat on the declared persistent reference host."
+    ]
+  }
+}
