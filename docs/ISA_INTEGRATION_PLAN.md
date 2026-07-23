@@ -1,6 +1,6 @@
 # ISA integration plan for Omnplanning and Omndiction
 
-- **Status:** Adopted cross-project implementation authority; M0–M6 complete, M7 in progress
+- **Status:** Adopted cross-project implementation authority; M0–M7 complete, M8 in progress
 - **Date:** 2026-07-23
 - **Last reviewed:** 2026-07-23
 - **Primary owner:** Omnplanning
@@ -1602,6 +1602,16 @@ Exit gate:
 - Resolution and model scoring remain separate from criterion evaluation.
 
 ### M7 — Revision impact, hierarchy, portfolios, and life directions
+
+**Status: Complete on 2026-07-23.** The implemented boundary is deliberately the frozen recorded world, not omniscience about reality.
+
+- **Revision impact and exact approval:** Commit `7681157` adds complete-recorded-graph, bounded-partial, and unknown blast-radius receipts with explicit traversal budgets, frontiers, unaffected proofs, and conservative broadening. Commit `0570e0e` exposes the real repository traversal through API and CLI. Commit `300d76f` fixes a governance weakness found during review: revision impact is now frozen at candidate creation, persisted by migration 11, domain-hash validated, included in the exact approval preview hash with its cutoff and completeness, and preserved through archive/restore. Later traces cannot silently rewrite what was reviewed. Commit `829f686` proves that changed assumptions and measurement definitions stale their dependent evaluation and planning trace, while a complete graph avoids unrelated invalidation.
+- **Hierarchy, inheritance, and bridges:** Commits `035e452` and `e524921` implement exact parent/child semantic-root pins, one active primary parent, atomic reparenting, immutable hierarchy contexts, provenance-preserving inherited constraints, conflict and stale-pin blockers, and bridge criteria that keep parent integration indeterminate even when child criteria hold. Commit `c02c9e8` adds complete workspace-backup/restore parity for active and retired memberships and frozen contexts, restores hierarchy only after every participant ISA exists, validates referenced revisions, and deletes all contexts touched by a deleted participant.
+- **Portfolio, life-direction, and longitudinal health:** Commit `847b84a` adds accepted-observation-only recurring monitors with declared review and maximum detection latency, plus multidimensional project/program/portfolio/life-direction projections. Consent withdrawal and protected-condition violations appear only from accepted ingested observations; an absent observation stays explicitly unknown. Outcomes, obligation tiers, protected conditions, recurrence, resource reserves, tradeoffs, and allocation remain separate and `overallPercentage` is intentionally `null`. Commit `ee94c90` exposes those projections through machine-discoverable CLI and HTTP contracts.
+- **Human review surface:** Commit `aba4a5c` displays revision completeness, affected evaluations/plans/forecasts, conservative-staleness reasons, cutoff, receipt identity, exact hierarchy pins, inherited-constraint counts, and the child-completion/integration boundary in the Ideal State workspace. Focused browser-component tests cover the exact pre-approval receipt surface.
+- **Lessons and decisions:** “Complete” means complete over the frozen recorded graph at an explicit sequence, never complete knowledge of consequences. Candidate approval must bind the impact receipt itself rather than a recomputable live query. Cross-artifact hierarchy state belongs to workspace backup, not an individual artifact archive, because restoring one artifact cannot satisfy participant foreign keys or reproduce an atomic forest. Monitoring can promise surfacing latency only after a record enters the declared observation channel; it cannot claim that an unobserved real-world withdrawal or violation did not happen.
+
+Exit evidence: analytic, repository, HTTP, CLI, web, archive, deletion, and workspace-backup tests cover all six deliverables. A criterion revision reaches recorded evaluations, planning records, and forecasts; bounded traversal broadens conservatively; bridge and inherited-constraint blockers refuse false closure; recorded violation/withdrawal and overdue monitoring states are distinct; and every long-horizon projection refuses a synthetic completion percentage.
 
 Deliverables:
 
