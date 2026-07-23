@@ -1,0 +1,109 @@
+{
+  "contractVersion": "1.0",
+  "schemaName": "omnplanning.analysis-purpose-slice",
+  "sliceId": "aps_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "createdAt": "2026-07-23T12:00:00.000Z",
+  "expiresAt": "2026-07-24T12:00:00.000Z",
+  "recipient": {
+    "runtimeId": "omndiction",
+    "capabilityId": "financial_runway",
+    "trustBoundary": "local_account"
+  },
+  "source": {
+    "artifactId": "isa_11111111-1111-4111-8111-111111111111",
+    "artifactVersion": 1,
+    "artifactRevisionId": "isar_22222222-2222-4222-8222-222222222222",
+    "semanticRootHash": "isa-sem-v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "purpose": {
+    "analysisKind": "forecast",
+    "criterionLinks": [
+      {
+        "criterionId": "isc_33333333-3333-4333-8333-333333333333",
+        "criterionRevisionId": "iscr_44444444-4444-4444-8444-444444444444",
+        "statement": "The business retains at least six months of operating runway through the decision horizon.",
+        "scope": "Accepted business operating accounts under the approved baseline and candidate policies.",
+        "horizon": {
+          "startsAt": "2026-07-23T00:00:00.000Z",
+          "endsAt": "2027-01-23T00:00:00.000Z",
+          "timezone": "UTC",
+          "temporalMode": "interval"
+        },
+        "relationship": "informs_decision",
+        "authority": {
+          "status": "approved",
+          "authorityIds": [
+            "authority.owner"
+          ],
+          "humanAttested": true,
+          "machineValidated": true
+        }
+      }
+    ],
+    "fogIds": [],
+    "decision": {
+      "decisionId": "decision.hiring-pace",
+      "question": "Which hiring pace preserves the required runway while meeting the committed service level?",
+      "actionIds": [
+        "action.hold",
+        "action.hire-one"
+      ],
+      "resultWouldChangeDecision": "Choose hire-one only if its modeled shortfall probability stays below 0.10 and the robust downside gate passes.",
+      "decisionRuleProfile": "robust_expected_utility/1"
+    },
+    "measurements": [
+      {
+        "measurementDefinitionId": "imd_55555555-5555-4555-8555-555555555555",
+        "revisionId": "imdr_66666666-6666-4666-8666-666666666666",
+        "label": "Operating cash balance",
+        "quantity": "Unrestricted cash available for operating obligations",
+        "unit": "USD",
+        "population": "Approved business operating accounts",
+        "window": "Daily closing balance through 2027-01-23 UTC",
+        "calculationId": "cash_balance.daily_close.v1",
+        "knownLimitations": [
+          "Excludes undrawn credit and disputed receivables."
+        ]
+      }
+    ]
+  },
+  "informationCutoff": "2026-07-23T11:00:00.000Z",
+  "requestedContract": {
+    "capabilityId": "financial_runway",
+    "contractVersion": "1.0",
+    "querySemantics": "passive_forecast"
+  },
+  "prohibitedUses": [
+    "Do not interpret the passive forecast as the causal effect of hiring.",
+    "Do not close the linked ideal-state criterion from this forecast."
+  ],
+  "authority": {
+    "reviewedBy": "actor.owner",
+    "reviewedAt": "2026-07-23T11:55:00.000Z",
+    "disclosureApproved": true,
+    "actionAuthority": "not_requested"
+  },
+  "disclosureManifest": {
+    "fieldsDisclosed": [
+      "source.artifactId",
+      "source.artifactVersion",
+      "purpose.criterionLinks[0].statement",
+      "purpose.decision",
+      "purpose.measurements[0]"
+    ],
+    "fieldsRedacted": [
+      "principalStatements",
+      "stakeholders"
+    ],
+    "fieldsOmitted": [
+      "unrelatedCriteria",
+      "evidenceBodies",
+      "privateRationale"
+    ],
+    "sensitivity": "confidential",
+    "containsPersonalData": false,
+    "reviewState": "human_approved"
+  },
+  "reconciliationToken": "reconcile:isa_11111111:v1:decision.hiring-pace",
+  "extensions": {}
+}

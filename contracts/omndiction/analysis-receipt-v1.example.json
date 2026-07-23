@@ -1,0 +1,118 @@
+{
+  "contractVersion": "1.0",
+  "schemaName": "omndiction.analysis-receipt",
+  "receiptId": "ar_77777777-7777-4777-8777-777777777777",
+  "analysisId": "analysis.runway.hiring-pace.1",
+  "purpose": {
+    "sliceId": "aps_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "sliceHash": "aps-v1:7d717c85995462005fe14b7f54fc9ca39167bd94cff2ad4f73c018a03cc9b8a5",
+    "sourceArtifactId": "isa_11111111-1111-4111-8111-111111111111",
+    "sourceArtifactVersion": 1,
+    "sourceSemanticRootHash": "isa-sem-v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "runtime": {
+    "runtimeId": "omndiction",
+    "runtimeVersion": "0.1.0",
+    "executableHash": "runtime-exe-v1:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "capabilityManifestHash": "capability-v1:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "environmentHash": "environment-v1:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "authenticatedIdentity": false,
+    "trustBoundary": "local_account"
+  },
+  "analysisKind": "forecast",
+  "status": "completed",
+  "startedAt": "2026-07-23T12:01:00.000Z",
+  "finishedAt": "2026-07-23T12:01:03.000Z",
+  "informationCutoff": "2026-07-23T11:00:00.000Z",
+  "request": {
+    "contractName": "financial_runway",
+    "contractVersion": "1.0",
+    "requestHash": "request-v1:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "machineValidatedPurposeClaims": [
+      "The source identifiers and requested capability are structurally aligned.",
+      "The purpose slice was unexpired for this run."
+    ],
+    "humanAttestedPurposeClaims": [
+      "The owner attested that this forecast could inform the hiring-pace decision."
+    ],
+    "prohibitedUseChecks": [
+      {
+        "use": "causal_effect_of_hiring",
+        "status": "refused"
+      },
+      {
+        "use": "automatic_criterion_closure",
+        "status": "refused"
+      }
+    ],
+    "disclosedFields": [
+      "source.artifactId",
+      "source.artifactVersion",
+      "purpose.criterionLinks[0].statement",
+      "purpose.decision",
+      "purpose.measurements[0]"
+    ],
+    "redactedFields": [
+      "principalStatements",
+      "stakeholders"
+    ],
+    "omittedFields": [
+      "unrelatedCriteria",
+      "evidenceBodies",
+      "privateRationale"
+    ]
+  },
+  "method": {
+    "capabilityId": "financial_runway",
+    "capabilityVersion": "1.0",
+    "querySemantics": "passive_forecast",
+    "modelIds": [
+      "financial_runway.monte_carlo"
+    ],
+    "protocolProfiles": [
+      "fixed_sample/1",
+      "prediction_interval/1",
+      "stress_scenario/1"
+    ],
+    "assumptionIds": [
+      "assumption.independent-cashflows"
+    ],
+    "uncertaintyRepresentation": "Monte Carlo event probability and predeclared quantiles under each frozen policy scenario.",
+    "executionDeterminism": "seeded_environment_bound"
+  },
+  "completeness": {
+    "status": "complete",
+    "guarantee": "complete_for_recorded_inputs",
+    "budget": {
+      "wallClockMs": 120000,
+      "samples": 10000,
+      "memoryBytes": 536870912
+    },
+    "examined": 2,
+    "unexamined": 0
+  },
+  "outputs": {
+    "resultHash": "result-v1:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "ledgerReferences": [
+      "forecast.runway.hold",
+      "forecast.runway.hire-one"
+    ],
+    "resultRole": "analytical_context",
+    "actionability": "informational",
+    "summary": "The passive policy-conditioned forecast is complete for the recorded inputs but does not identify the causal effect of hiring.",
+    "decisionChangeInterpretation": "Compare the forecasted shortfall gate only as scenario evidence; obtain a justified action-conditioned contract before a causal recommendation."
+  },
+  "forecastLifecycle": {
+    "resolutionRuleId": "resolution.cash-shortfall.v1",
+    "scoringPlanId": "scoring.runway.v1",
+    "criterionEvaluationCreated": false
+  },
+  "validation": {
+    "warnings": [
+      "Human purpose relevance is attested, not proved by structural validation."
+    ],
+    "structurallyRelevant": true,
+    "humanRelevanceAttested": true
+  },
+  "extensions": {}
+}
