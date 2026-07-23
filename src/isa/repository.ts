@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { canonicalJson, domainSeparatedHash } from "./canonical.js";
+import { isaArchiveSchema, sealISAArchive, type ISAArchive } from "./archive.js";
 import {
   criterionEvaluationHash,
   currentStateSnapshotHash,
@@ -56,6 +57,17 @@ export type ISAProjectionReceipt = {
   criterionCount: number;
   traceCount: number;
   projectionHash: string;
+};
+
+export type ISADeletionReceipt = {
+  artifactId: string;
+  deletedAt: string;
+  deleted: Record<
+    "migrationReceipts" | "learningRecords" | "gapAssessments" | "criterionEvaluations" | "currentStateSnapshots"
+    | "traceProjections" | "criterionProjections" | "events" | "manifestComponents" | "manifests"
+    | "artifacts" | "unreferencedComponentRevisions",
+    number
+  >;
 };
 
 export class ISAConcurrencyError extends Error {
@@ -447,6 +459,210 @@ export class ISARepository {
     return record;
   }
 
+  exportArchive(artifactId: string, exportedAt = new Date().toISOString()): ISAArchive {
+    const artifact = this.db.prepare(
+      `SELECT scope_type, scope_id, current_approved_version, current_manifest_revision_id,
+              current_semantic_root_hash, current_manifest_envelope_hash, created_at, updated_at
+       FROM isa_artifacts WHERE id = ?`
+    ).get(artifactId) as Record<string, string | number | null> | undefined;
+    if (!artifact) throw new Error(`ISA artifact not found: ${artifactId}`);
+    const manifestRows = this.db.prepare(
+      `SELECT revision_id, status, approved_version, approved_at, superseded_by_revision_id, abandoned_at
+       FROM isa_manifests WHERE artifact_id = ? ORDER BY created_at, revision_id`
+    ).all(artifactId) as Array<Record<string, string | number | null>>;
+    const manifests = manifestRows.map((row) => {
+      const stored = this.getCandidate(String(row.revision_id));
+      if (!stored) throw new ISAIntegrityError(`manifest disappeared during archive: ${row.revision_id}`);
+      return {
+        envelope: stored.envelope,
+        status: stored.status,
+        approvedVersion: stored.approvedVersion,
+        bundle: stored.bundle,
+        approvedAt: row.approved_at === null ? null : String(row.approved_at),
+        supersededByRevisionId: row.superseded_by_revision_id === null ? null : String(row.superseded_by_revision_id),
+        abandonedAt: row.abandoned_at === null ? null : String(row.abandoned_at)
+      };
+    });
+    const eventRows = this.db.prepare(
+      `SELECT id, event_version, event_type, actor_source_json, payload_json, payload_hash, created_at
+       FROM isa_events WHERE artifact_id = ? ORDER BY sequence`
+    ).all(artifactId) as Array<Record<string, string | number>>;
+    const parseRows = <T>(table: string, column: string, orderColumn: string, schema: { parse(value: unknown): T }): T[] =>
+      (this.db.prepare(`SELECT ${column} AS value FROM ${table} WHERE artifact_id = ? ORDER BY ${orderColumn}, id`).all(artifactId) as Array<{ value: string }>)
+        .map((row) => schema.parse(JSON.parse(row.value)));
+    return sealISAArchive({
+      contractVersion: "1.0",
+      exportedAt,
+      artifactId,
+      scopeType: String(artifact.scope_type),
+      scopeId: String(artifact.scope_id),
+      currentApprovedVersion: artifact.current_approved_version === null ? null : Number(artifact.current_approved_version),
+      currentManifestRevisionId: artifact.current_manifest_revision_id === null ? null : String(artifact.current_manifest_revision_id),
+      currentSemanticRootHash: artifact.current_semantic_root_hash === null ? null : String(artifact.current_semantic_root_hash),
+      currentManifestEnvelopeHash: artifact.current_manifest_envelope_hash === null ? null : String(artifact.current_manifest_envelope_hash),
+      createdAt: String(artifact.created_at),
+      updatedAt: String(artifact.updated_at),
+      manifests,
+      events: eventRows.map((row, index) => ({
+        ordinal: index + 1,
+        id: String(row.id),
+        eventVersion: Number(row.event_version),
+        eventType: String(row.event_type),
+        actorSource: JSON.parse(String(row.actor_source_json)),
+        payload: JSON.parse(String(row.payload_json)),
+        payloadHash: String(row.payload_hash),
+        createdAt: String(row.created_at)
+      })),
+      currentStateSnapshots: parseRows("isa_current_state_snapshots", "snapshot_json", "created_at", currentStateSnapshotSchema),
+      criterionEvaluations: parseRows("isa_criterion_evaluations", "evaluation_json", "evaluated_at", criterionEvaluationRecordSchema),
+      gapAssessments: parseRows("isa_gap_assessments", "assessment_json", "created_at", gapAssessmentSchema),
+      learningRecords: (this.db.prepare(
+        `SELECT record_json FROM isa_learning_records WHERE artifact_id = ? ORDER BY recorded_at, id`
+      ).all(artifactId) as Array<{ record_json: string }>).map((row) => learningRecordSchema.parse(JSON.parse(row.record_json))),
+      migrationReceipts: (this.db.prepare(
+        `SELECT receipt_json FROM isa_migration_receipts WHERE artifact_id = ? ORDER BY created_at, id`
+      ).all(artifactId) as Array<{ receipt_json: string }>).map((row) => JSON.parse(row.receipt_json))
+    });
+  }
+
+  importArchive(input: unknown): ISAArchive {
+    const archive = isaArchiveSchema.parse(input);
+    if (this.db.prepare("SELECT 1 FROM isa_artifacts WHERE id = ?").get(archive.artifactId)) {
+      throw new Error(`ISA artifact already exists: ${archive.artifactId}`);
+    }
+    for (const manifest of archive.manifests) {
+      const finalized = finalizeIdealStateBundle(manifest.bundle);
+      if (!finalized.ok || !finalized.bundle || canonicalJson(finalized.bundle) !== canonicalJson(manifest.bundle)) {
+        throw new ISAIntegrityError(`archive manifest is not canonical and valid: ${manifest.envelope.candidateRevisionId}`);
+      }
+      if (
+        manifest.envelope.candidateSemanticRootHash !== manifest.bundle.artifact.semanticRootHash
+        || manifest.envelope.candidateManifestEnvelopeHash !== manifest.bundle.artifact.manifestEnvelopeHash
+      ) throw new ISAIntegrityError("archive candidate envelope hashes do not match its bundle");
+    }
+    for (const event of archive.events) {
+      const expected = domainSeparatedHash("omnplanning:isa:event-payload:v1\0", "isa-event-v1:", event.payload);
+      if (event.payloadHash !== expected) throw new ISAIntegrityError(`archive event payload hash mismatch: ${event.id}`);
+    }
+    for (const snapshot of archive.currentStateSnapshots) {
+      const { snapshotHash, ...body } = snapshot;
+      if (snapshot.artifactId !== archive.artifactId || currentStateSnapshotHash(body) !== snapshotHash) throw new ISAIntegrityError(`invalid archived current-state snapshot: ${snapshot.id}`);
+    }
+    for (const evaluation of archive.criterionEvaluations) {
+      const { resultHash, ...body } = evaluation;
+      if (evaluation.artifactId !== archive.artifactId || criterionEvaluationHash(body) !== resultHash) throw new ISAIntegrityError(`invalid archived evaluation: ${evaluation.id}`);
+    }
+    for (const assessment of archive.gapAssessments) {
+      const { assessmentHash, ...body } = assessment;
+      if (assessment.artifactId !== archive.artifactId || gapAssessmentHash(body) !== assessmentHash) throw new ISAIntegrityError(`invalid archived gap assessment: ${assessment.id}`);
+    }
+    this.db.transaction(() => {
+      this.db.prepare(
+        `INSERT INTO isa_artifacts(id, scope_type, scope_id, current_approved_version,
+           current_manifest_revision_id, current_semantic_root_hash, current_manifest_envelope_hash,
+           created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        archive.artifactId, archive.scopeType, archive.scopeId, archive.currentApprovedVersion,
+        archive.currentManifestRevisionId, archive.currentSemanticRootHash, archive.currentManifestEnvelopeHash,
+        archive.createdAt, archive.updatedAt
+      );
+      for (const manifest of archive.manifests) {
+        this.insertComponentRevisions(manifest.bundle);
+        const envelope = manifest.envelope;
+        this.db.prepare(
+          `INSERT INTO isa_manifests(revision_id, artifact_id, status, approved_version, base_version,
+             base_revision_id, base_semantic_root_hash, base_manifest_envelope_hash,
+             candidate_semantic_root_hash, candidate_manifest_envelope_hash, impact_preview_hash,
+             bundle_json, creator_json, created_at, expires_at, approved_at,
+             superseded_by_revision_id, abandoned_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          envelope.candidateRevisionId, archive.artifactId, manifest.status, manifest.approvedVersion,
+          envelope.base?.version ?? null, envelope.base?.revisionId ?? null,
+          envelope.base?.semanticRootHash ?? null, envelope.base?.manifestEnvelopeHash ?? null,
+          envelope.candidateSemanticRootHash, envelope.candidateManifestEnvelopeHash,
+          envelope.impactPreviewHash, JSON.stringify(manifest.bundle), JSON.stringify(envelope.creator),
+          envelope.createdAt, envelope.expiresAt ?? null, manifest.approvedAt,
+          manifest.supersededByRevisionId, manifest.abandonedAt
+        );
+        const insertSelection = this.db.prepare(
+          `INSERT INTO isa_manifest_components(manifest_revision_id, revision_id, component_role, entity_id, component_hash)
+           VALUES (?, ?, ?, ?, ?)`
+        );
+        for (const revision of allRevisions(manifest.bundle)) insertSelection.run(
+          envelope.candidateRevisionId, revision.revisionId, revision.entityType, revision.entityId, revision.componentHash
+        );
+      }
+      const insertEvent = this.db.prepare(
+        `INSERT INTO isa_events(id, artifact_id, event_version, event_type, actor_source_json,
+           payload_json, payload_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const event of archive.events) insertEvent.run(
+        event.id, archive.artifactId, event.eventVersion, event.eventType, JSON.stringify(event.actorSource),
+        JSON.stringify(event.payload), event.payloadHash, event.createdAt
+      );
+      for (const snapshot of archive.currentStateSnapshots) this.db.prepare(
+        `INSERT INTO isa_current_state_snapshots(id, artifact_id, snapshot_hash, snapshot_json, information_cutoff, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(snapshot.id, archive.artifactId, snapshot.snapshotHash, JSON.stringify(snapshot), snapshot.informationCutoff, snapshot.createdAt);
+      for (const evaluation of archive.criterionEvaluations) this.db.prepare(
+        `INSERT INTO isa_criterion_evaluations(id, artifact_id, criterion_id, artifact_version, result_hash,
+           idempotency_key, evaluation_json, evaluated_at, supersedes_evaluation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        evaluation.id, archive.artifactId, evaluation.criterionId, evaluation.artifactVersion,
+        evaluation.resultHash, evaluation.idempotencyKey, JSON.stringify(evaluation), evaluation.evaluatedAt,
+        evaluation.supersedesEvaluationId ?? null
+      );
+      for (const assessment of archive.gapAssessments) this.db.prepare(
+        `INSERT INTO isa_gap_assessments(id, artifact_id, assessment_hash, assessment_json, created_at) VALUES (?, ?, ?, ?, ?)`
+      ).run(assessment.id, archive.artifactId, assessment.assessmentHash, JSON.stringify(assessment), assessment.createdAt);
+      for (const record of archive.learningRecords) this.db.prepare(
+        `INSERT INTO isa_learning_records(id, artifact_id, record_json, recorded_at) VALUES (?, ?, ?, ?)`
+      ).run(record.id, archive.artifactId, JSON.stringify(record), record.recordedAt);
+      for (const receipt of archive.migrationReceipts) this.insertMigrationReceiptFromArchive(archive.artifactId, receipt);
+      if (archive.currentManifestRevisionId) {
+        const current = archive.manifests.find((item) => item.envelope.candidateRevisionId === archive.currentManifestRevisionId);
+        if (!current) throw new ISAIntegrityError("archive current manifest disappeared during import");
+        this.rebuildManifestProjection(current.bundle);
+      }
+    })();
+    return this.exportArchive(archive.artifactId, archive.exportedAt);
+  }
+
+  deleteArtifact(artifactId: string, deletedAt = new Date().toISOString()): ISADeletionReceipt {
+    if (!this.db.prepare("SELECT 1 FROM isa_artifacts WHERE id = ?").get(artifactId)) throw new Error(`ISA artifact not found: ${artifactId}`);
+    const count = (table: string): number => Number((this.db.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE artifact_id = ?`).get(artifactId) as { count: number }).count);
+    const deleted: ISADeletionReceipt["deleted"] = {
+      migrationReceipts: count("isa_migration_receipts"),
+      learningRecords: count("isa_learning_records"),
+      gapAssessments: count("isa_gap_assessments"),
+      criterionEvaluations: count("isa_criterion_evaluations"),
+      currentStateSnapshots: count("isa_current_state_snapshots"),
+      traceProjections: count("isa_trace_projection"),
+      criterionProjections: count("isa_criterion_projection"),
+      events: count("isa_events"),
+      manifestComponents: Number((this.db.prepare(
+        `SELECT COUNT(*) AS count FROM isa_manifest_components WHERE manifest_revision_id IN
+         (SELECT revision_id FROM isa_manifests WHERE artifact_id = ?)`
+      ).get(artifactId) as { count: number }).count),
+      manifests: count("isa_manifests"),
+      artifacts: 0,
+      unreferencedComponentRevisions: 0
+    };
+    this.db.transaction(() => {
+      const evaluations = this.db.prepare(
+        `SELECT id FROM isa_criterion_evaluations WHERE artifact_id = ? ORDER BY evaluated_at DESC, id DESC`
+      ).all(artifactId) as Array<{ id: string }>;
+      for (const evaluation of evaluations) this.db.prepare("DELETE FROM isa_criterion_evaluations WHERE id = ?").run(evaluation.id);
+      deleted.artifacts = this.db.prepare("DELETE FROM isa_artifacts WHERE id = ?").run(artifactId).changes;
+      deleted.unreferencedComponentRevisions = this.db.prepare(
+        `DELETE FROM isa_component_revisions WHERE revision_id NOT IN
+         (SELECT DISTINCT revision_id FROM isa_manifest_components)`
+      ).run().changes;
+    })();
+    return { artifactId, deletedAt, deleted };
+  }
+
   reconcileCandidate(candidate: StoredISACandidate): ISAThreeWayReconciliation {
     return this.reconcileUnstoredCandidate(
       candidate.bundle,
@@ -530,6 +746,21 @@ export class ISARepository {
     this.db.prepare(
       `INSERT INTO isa_artifacts(id, scope_type, scope_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`
     ).run(bundle.artifact.id, bundle.artifact.scopeType, bundle.artifact.scopeId, createdAt, createdAt);
+  }
+
+  private insertMigrationReceiptFromArchive(artifactId: string, input: Record<string, unknown>): void {
+    const id = String(input.id ?? "");
+    const sourceCaseId = String(input.sourceCaseId ?? "");
+    const sourceSnapshotHash = String(input.sourceSnapshotHash ?? "");
+    const candidateRevisionId = String(input.candidateRevisionId ?? "");
+    const createdAt = String(input.createdAt ?? "");
+    if (!id || !sourceCaseId || !sourceSnapshotHash || !candidateRevisionId || !createdAt) {
+      throw new ISAIntegrityError("archived migration receipt is missing its immutable identity fields");
+    }
+    this.db.prepare(
+      `INSERT INTO isa_migration_receipts(id, artifact_id, source_case_id, source_snapshot_hash,
+         candidate_revision_id, receipt_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, artifactId, sourceCaseId, sourceSnapshotHash, candidateRevisionId, JSON.stringify(input), createdAt);
   }
 
   private insertComponentRevisions(bundle: IdealStateBundle): void {

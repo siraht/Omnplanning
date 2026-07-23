@@ -83,6 +83,28 @@ describe("append-only ISA assessment ledgers", () => {
       expect(storage.db.prepare("SELECT COUNT(*) AS count FROM isa_criterion_evaluations").get()).toEqual({ count: 1 });
       expect(storage.db.prepare("SELECT COUNT(*) AS count FROM isa_gap_assessments").get()).toEqual({ count: 1 });
       expect(storage.db.prepare("SELECT COUNT(*) AS count FROM isa_learning_records").get()).toEqual({ count: 1 });
+
+      const archive = isa.exportArchive(bundle.artifact.id, "2026-07-23T20:00:00.000Z");
+      const restoredStorage = new PlanningRepository(":memory:");
+      try {
+        const restored = new ISARepository(restoredStorage.db);
+        expect(restored.importArchive(archive)).toEqual(archive);
+        expect(restored.projectionReceipt(bundle.artifact.id)).toEqual(isa.projectionReceipt(bundle.artifact.id));
+        const deletion = restored.deleteArtifact(bundle.artifact.id, "2026-07-23T20:01:00.000Z");
+        expect(deletion.deleted).toMatchObject({
+          learningRecords: 1,
+          gapAssessments: 1,
+          criterionEvaluations: 1,
+          currentStateSnapshots: 1,
+          manifests: 1,
+          artifacts: 1,
+          unreferencedComponentRevisions: 8
+        });
+        expect(restoredStorage.db.prepare("SELECT COUNT(*) AS count FROM isa_artifacts").get()).toEqual({ count: 0 });
+        expect(restoredStorage.db.prepare("SELECT COUNT(*) AS count FROM isa_component_revisions").get()).toEqual({ count: 0 });
+      } finally {
+        restoredStorage.close();
+      }
     } finally {
       storage.close();
     }
