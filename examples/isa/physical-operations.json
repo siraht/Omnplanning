@@ -1,0 +1,1222 @@
+{
+  "artifact": {
+    "id": "isa_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "schemaVersion": 1,
+    "version": 1,
+    "revisionId": "isar_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+    "scopeType": "project",
+    "scopeId": "project.cold-plunge-refill",
+    "title": "Cold-plunge refill redesign",
+    "governanceProfile": "standard",
+    "problemRevisionId": "ipbr_12121212-1212-4212-8212-121212121212",
+    "visionRevisionId": "ivsr_13131313-1313-4313-8313-131313131313",
+    "goalRevisionId": "iglr_14141414-1414-4414-8414-141414141414",
+    "principalStatementRevisionIds": [
+      "ipsr_11111111-1111-4111-8111-111111111112"
+    ],
+    "intentFacetRevisionIds": [
+      "ifcr_22222222-2222-4222-8222-222222222223"
+    ],
+    "stakeholderRevisionIds": [],
+    "stakeholderTensionRevisionIds": [],
+    "principleRevisionIds": [],
+    "constraintRevisionIds": [],
+    "outOfScopeRevisionIds": [],
+    "criterionRevisionIds": [
+      "iscr_00000079-0079-4079-8079-000000000079",
+      "iscr_0000008d-008d-408d-808d-00000000008d",
+      "iscr_00000097-0097-4097-8097-000000000097",
+      "iscr_000000ab-00ab-40ab-80ab-0000000000ab",
+      "iscr_000000bf-00bf-40bf-80bf-0000000000bf",
+      "iscr_33333333-3333-4333-8333-333333333334"
+    ],
+    "fogRevisionIds": [],
+    "normativeAssumptionRevisionIds": [],
+    "normativeMeasurementDefinitionRevisionIds": [
+      "imdr_00000065-0065-4065-8065-000000000065"
+    ],
+    "dependencyRevisionIds": [],
+    "ownedHierarchyMembershipRevisionIds": [],
+    "normativeTraceEdgeRevisionIds": [
+      "iter_0000007d-007d-407d-807d-00000000007d",
+      "iter_0000008f-008f-408f-808f-00000000008f",
+      "iter_0000009b-009b-409b-809b-00000000009b",
+      "iter_000000af-00af-40af-80af-0000000000af",
+      "iter_000000c3-00c3-40c3-80c3-0000000000c3",
+      "iter_55555555-5555-4555-8555-555555555556"
+    ],
+    "reviewCadence": "Review at delivery and after material intent change.",
+    "sensitivity": "internal",
+    "retentionPolicy": "Retain approved versions and append-only decisions until explicit artifact deletion.",
+    "createdAt": "2026-07-23T12:00:00.000Z",
+    "approvedAt": "2026-07-23T12:00:00.000Z",
+    "actorSource": {
+      "actorId": "actor-owner",
+      "actorType": "user",
+      "source": "test fixture"
+    },
+    "semanticRootHash": "isa-sem-v1:9d5724a96089de333bfd6d3889593bad3393344ea942bf71c6d662783f91f5ef",
+    "manifestEnvelopeHash": "isa-env-v1:3cf3296875fb5395698edc66c1e5fa66466e98ec7ccfbe7e8bba0c2bbb7503f0"
+  },
+  "principalStatements": [
+    {
+      "entityType": "principal_statement",
+      "entityId": "ips_11111111-1111-4111-8111-111111111111",
+      "revisionId": "ipsr_11111111-1111-4111-8111-111111111112",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "verbatimText": "I need the shipped result to satisfy its accepted contract.",
+        "speakerOrSource": "artifact owner",
+        "authorityScope": "project delivery intent",
+        "capturedAt": "2026-07-23T12:00:00.000Z",
+        "consent": "implicit_for_self",
+        "sensitivity": "internal",
+        "clarificationOfIds": [],
+        "supersedesIds": []
+      },
+      "componentHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1"
+    }
+  ],
+  "intentFacets": [
+    {
+      "entityType": "intent_facet",
+      "entityId": "ifc_22222222-2222-4222-8222-222222222222",
+      "revisionId": "ifcr_22222222-2222-4222-8222-222222222223",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "label": "Accepted contract is satisfied",
+        "surface": "goal",
+        "sourceStatementIds": [
+          "ips_11111111-1111-4111-8111-111111111111"
+        ],
+        "sourceSpans": [
+          {
+            "statementId": "ips_11111111-1111-4111-8111-111111111111",
+            "start": 0,
+            "end": 63
+          }
+        ],
+        "derivationType": "direct_restatement",
+        "rationale": "This is the load-bearing desired outcome.",
+        "materiality": "load_bearing",
+        "reviewState": "reviewed"
+      },
+      "componentHash": "isa-component-v1:5af9894c065d6389278a96360093d52d7d52baa79a7c45abdf3a48cf555e3d3a"
+    }
+  ],
+  "problem": {
+    "entityType": "problem",
+    "entityId": "ipb_12121212-1212-4212-8212-121212121211",
+    "revisionId": "ipbr_12121212-1212-4212-8212-121212121212",
+    "schemaVersion": 1,
+    "createdAt": "2026-07-23T12:00:00.000Z",
+    "actorSource": {
+      "actorId": "actor-owner",
+      "actorType": "user",
+      "source": "test fixture"
+    },
+    "provenance": [],
+    "content": {
+      "statement": "Delivery can be declared complete without durable contract evidence.",
+      "whyItMatters": "Activity must not be confused with the desired result.",
+      "sourceStatementIds": [
+        "ips_11111111-1111-4111-8111-111111111111"
+      ]
+    },
+    "componentHash": "isa-component-v1:897b6b7e29cde5320d8ffe86194a9f0a723db987e73198f3e6197173ec6cff10"
+  },
+  "vision": {
+    "entityType": "vision",
+    "entityId": "ivs_13131313-1313-4313-8313-131313131312",
+    "revisionId": "ivsr_13131313-1313-4313-8313-131313131313",
+    "schemaVersion": 1,
+    "createdAt": "2026-07-23T12:00:00.000Z",
+    "actorSource": {
+      "actorId": "actor-owner",
+      "actorType": "user",
+      "source": "test fixture"
+    },
+    "provenance": [],
+    "content": {
+      "experientialDescription": "The owner can inspect why delivery is accepted and resume from durable evidence.",
+      "boundaries": [
+        "No task checkbox substitutes for outcome evidence."
+      ],
+      "sourceStatementIds": [
+        "ips_11111111-1111-4111-8111-111111111111"
+      ]
+    },
+    "componentHash": "isa-component-v1:0bba8ea0809db4ab58ee12100fc769a3852d5891125381581d187c6f823d5317"
+  },
+  "goal": {
+    "entityType": "goal",
+    "entityId": "igl_14141414-1414-4414-8414-141414141413",
+    "revisionId": "iglr_14141414-1414-4414-8414-141414141414",
+    "schemaVersion": 1,
+    "createdAt": "2026-07-23T12:00:00.000Z",
+    "actorSource": {
+      "actorId": "actor-owner",
+      "actorType": "user",
+      "source": "test fixture"
+    },
+    "provenance": [],
+    "content": {
+      "statement": "Ship a deliverable that satisfies the accepted contract.",
+      "scope": "The declared project deliverable.",
+      "horizon": "By 2026-08-23T12:00:00.000Z.",
+      "sourceStatementIds": [
+        "ips_11111111-1111-4111-8111-111111111111"
+      ]
+    },
+    "componentHash": "isa-component-v1:658b8107e36fbd4be8c5d2851dfdb314a4476efdbc6819cc4ca38dfc4e552b11"
+  },
+  "stakeholders": [],
+  "stakeholderTensions": [],
+  "principles": [],
+  "constraints": [],
+  "outOfScope": [],
+  "assumptions": [],
+  "measurementDefinitions": [
+    {
+      "entityType": "measurement_definition",
+      "entityId": "imd_00000064-0064-4064-8064-000000000064",
+      "revisionId": "imdr_00000065-0065-4065-8065-000000000065",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "fixture-author",
+        "actorType": "system",
+        "source": "deterministic ISA fixture generator"
+      },
+      "provenance": [
+        "synthetic analytic fixture"
+      ],
+      "content": {
+        "label": "Closing refill duration",
+        "purpose": "Evaluate Closing refill duration under a frozen operational definition.",
+        "estimandOrQuantity": "Closing refill duration",
+        "population": "All declared units in the fixture scope.",
+        "inclusionRules": [
+          "Records available by the frozen cutoff."
+        ],
+        "exclusionRules": [
+          "Test, duplicate, and revoked records."
+        ],
+        "samplingFrame": "The complete declared operational ledger for the evaluation window.",
+        "unit": "minutes",
+        "scale": "ratio",
+        "direction": "lower_better",
+        "validRange": [
+          0,
+          100000
+        ],
+        "timezone": "UTC",
+        "clock": "monotonic runtime plus synchronized UTC event time",
+        "window": "Frozen criterion evaluation window.",
+        "aggregation": "Predeclared arithmetic mean and stated percentile when required.",
+        "roundingRule": "Round only display values; compare unrounded values.",
+        "dataSource": "Accepted fixture observations.",
+        "missingDataTreatment": "Missing required records produce indeterminate status.",
+        "outlierPolicy": "Retain valid extremes; correct only provenance-backed data errors.",
+        "qualityGates": [
+          "Complete provenance",
+          "Frozen information cutoff"
+        ],
+        "unitConversionProvenance": [],
+        "calculationId": "fixture.closing_refill_duration.v1",
+        "proxyLimitations": [
+          "Synthetic records do not establish real-world validity."
+        ],
+        "gamingRisks": [
+          "Optimizing the metric could sacrifice an unmeasured protected condition."
+        ],
+        "compatibility": "Breaking semantic changes require a new revision.",
+        "normative": true
+      },
+      "componentHash": "isa-component-v1:726667b168ee9e1993cf889ddad6463e336639ac9e2556ef3a878b5cfced6b93"
+    }
+  ],
+  "criteria": [
+    {
+      "entityType": "criterion",
+      "entityId": "isc_00000078-0078-4078-8078-000000000078",
+      "revisionId": "iscr_00000079-0079-4079-8079-000000000079",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "displayKey": "ISC-2",
+        "claimRole": "guardrail",
+        "temporalMode": "continuous_guard",
+        "scopeRole": "bridge",
+        "polarity": "must_hold",
+        "statement": "The approved sanitation procedure remains complete during every refill route.",
+        "rationale": "Closing-time improvement cannot bypass sanitation.",
+        "anchors": [
+          {
+            "kind": "intent_facet",
+            "id": "ifc_22222222-2222-4222-8222-222222222222"
+          }
+        ],
+        "scope": "The versioned project deliverable in the declared test environment.",
+        "horizon": {
+          "mode": "continuous_guard",
+          "startsAt": "2026-07-23T12:00:00.000Z",
+          "endsAt": "2027-07-23T12:00:00.000Z",
+          "timezone": "UTC",
+          "calendar": "Gregorian",
+          "boundary": "closed",
+          "observationLatency": "One closing shift",
+          "clockSource": "accepted sanitation log timestamps"
+        },
+        "applicability": {
+          "kind": "unconditional"
+        },
+        "resolutionRule": "Observed true only when the version-pinned contract probe exits zero; false when it produces a complete failing assertion; otherwise indeterminate.",
+        "adverseObservation": "The complete version-pinned probe reports a contract mismatch.",
+        "verificationPolicyRevisionId": "ivpr_0000007b-007b-407b-807b-00000000007b",
+        "authority": [
+          {
+            "authorityId": "authority.owner",
+            "role": "principal",
+            "scope": "project delivery",
+            "adjudicationMode": "explicit_approval"
+          }
+        ],
+        "obligationTier": "required",
+        "atomicity": {
+          "mode": "leaf",
+          "probes": [
+            {
+              "probeId": "contract-probe",
+              "predicate": "version-pinned contract probe exits zero",
+              "canFailIndependently": true
+            }
+          ]
+        },
+        "relationships": [],
+        "lifecycleState": "active",
+        "createdInVersion": 1,
+        "splitFrom": [],
+        "mergedFrom": [],
+        "protectedObligation": true
+      },
+      "componentHash": "isa-component-v1:17e77dd93356f7f08032b3316d7cc033c29b4162e84a08d1f36aafef819db30f"
+    },
+    {
+      "entityType": "criterion",
+      "entityId": "isc_000000be-00be-40be-80be-0000000000be",
+      "revisionId": "iscr_000000bf-00bf-40bf-80bf-0000000000bf",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "displayKey": "ISC-6",
+        "claimRole": "outcome",
+        "temporalMode": "recurring",
+        "scopeRole": "local",
+        "polarity": "must_hold",
+        "statement": "The selected refill route reduces median closing labor by at least 35 minutes.",
+        "rationale": "This upside is valuable but cannot weaken the required duration and sanitation minimums.",
+        "anchors": [
+          {
+            "kind": "intent_facet",
+            "id": "ifc_22222222-2222-4222-8222-222222222222"
+          }
+        ],
+        "scope": "The versioned project deliverable in the declared test environment.",
+        "horizon": {
+          "mode": "recurring",
+          "startsAt": "2026-07-23T12:00:00.000Z",
+          "timezone": "UTC",
+          "calendar": "Gregorian",
+          "boundary": "closed",
+          "recurrenceRule": "Every closing shift for 30 consecutive observed operating days.",
+          "observationLatency": "One closing shift",
+          "clockSource": "calibrated shift timer"
+        },
+        "applicability": {
+          "kind": "unconditional"
+        },
+        "resolutionRule": "Observed true only when the version-pinned contract probe exits zero; false when it produces a complete failing assertion; otherwise indeterminate.",
+        "adverseObservation": "The complete version-pinned probe reports a contract mismatch.",
+        "verificationPolicyRevisionId": "ivpr_000000c1-00c1-40c1-80c1-0000000000c1",
+        "authority": [
+          {
+            "authorityId": "authority.owner",
+            "role": "principal",
+            "scope": "project delivery",
+            "adjudicationMode": "explicit_approval"
+          }
+        ],
+        "obligationTier": "stretch",
+        "atomicity": {
+          "mode": "leaf",
+          "probes": [
+            {
+              "probeId": "contract-probe",
+              "predicate": "version-pinned contract probe exits zero",
+              "canFailIndependently": true
+            }
+          ]
+        },
+        "relationships": [],
+        "lifecycleState": "active",
+        "createdInVersion": 1,
+        "splitFrom": [],
+        "mergedFrom": [],
+        "protectedObligation": false
+      },
+      "componentHash": "isa-component-v1:26a57ae112dcb2f40681cf1af8021a438c772a96ce5a01b30f6ae88ee05f6c5e"
+    },
+    {
+      "entityType": "criterion",
+      "entityId": "isc_000000aa-00aa-40aa-80aa-0000000000aa",
+      "revisionId": "iscr_000000ab-00ab-40ab-80ab-0000000000ab",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "displayKey": "ISC-5",
+        "parentId": "isc_0000008c-008c-408c-808c-00000000008c",
+        "claimRole": "outcome",
+        "temporalMode": "recurring",
+        "scopeRole": "local",
+        "polarity": "must_hold",
+        "statement": "A reversible DIY manifold prototype fits the measured plumbing and operating envelope.",
+        "rationale": "Delivery is not complete without contract conformance.",
+        "anchors": [
+          {
+            "kind": "intent_facet",
+            "id": "ifc_22222222-2222-4222-8222-222222222222"
+          }
+        ],
+        "scope": "The versioned project deliverable in the declared test environment.",
+        "horizon": {
+          "mode": "recurring",
+          "startsAt": "2026-07-23T12:00:00.000Z",
+          "timezone": "UTC",
+          "calendar": "Gregorian",
+          "boundary": "closed",
+          "recurrenceRule": "Every closing shift for 30 consecutive observed operating days.",
+          "observationLatency": "One closing shift",
+          "clockSource": "calibrated shift timer"
+        },
+        "applicability": {
+          "kind": "conditional",
+          "languageVersion": "isa-applicability/1",
+          "expression": {
+            "op": "eq",
+            "path": "route.id",
+            "value": "route.diy-manifold"
+          },
+          "activationEventRequired": true,
+          "protectedObligationBypassReviewed": true
+        },
+        "resolutionRule": "Observed true only when the version-pinned contract probe exits zero; false when it produces a complete failing assertion; otherwise indeterminate.",
+        "adverseObservation": "The complete version-pinned probe reports a contract mismatch.",
+        "verificationPolicyRevisionId": "ivpr_000000ad-00ad-40ad-80ad-0000000000ad",
+        "authority": [
+          {
+            "authorityId": "authority.owner",
+            "role": "principal",
+            "scope": "project delivery",
+            "adjudicationMode": "explicit_approval"
+          }
+        ],
+        "obligationTier": "target",
+        "atomicity": {
+          "mode": "leaf",
+          "probes": [
+            {
+              "probeId": "contract-probe",
+              "predicate": "version-pinned contract probe exits zero",
+              "canFailIndependently": true
+            }
+          ]
+        },
+        "relationships": [],
+        "lifecycleState": "active",
+        "createdInVersion": 1,
+        "splitFrom": [],
+        "mergedFrom": [],
+        "protectedObligation": false
+      },
+      "componentHash": "isa-component-v1:46c2d98e80e7a0e6e45dc5c39654209fc37c0f092607b4df5d9005e40784e6ef"
+    },
+    {
+      "entityType": "criterion",
+      "entityId": "isc_00000096-0096-4096-8096-000000000096",
+      "revisionId": "iscr_00000097-0097-4097-8097-000000000097",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "displayKey": "ISC-4",
+        "parentId": "isc_0000008c-008c-408c-808c-00000000008c",
+        "claimRole": "outcome",
+        "temporalMode": "recurring",
+        "scopeRole": "local",
+        "polarity": "must_hold",
+        "statement": "A purchased refill manifold fits the measured plumbing and operating envelope.",
+        "rationale": "Delivery is not complete without contract conformance.",
+        "anchors": [
+          {
+            "kind": "intent_facet",
+            "id": "ifc_22222222-2222-4222-8222-222222222222"
+          }
+        ],
+        "scope": "The versioned project deliverable in the declared test environment.",
+        "horizon": {
+          "mode": "recurring",
+          "startsAt": "2026-07-23T12:00:00.000Z",
+          "timezone": "UTC",
+          "calendar": "Gregorian",
+          "boundary": "closed",
+          "recurrenceRule": "Every closing shift for 30 consecutive observed operating days.",
+          "observationLatency": "One closing shift",
+          "clockSource": "calibrated shift timer"
+        },
+        "applicability": {
+          "kind": "conditional",
+          "languageVersion": "isa-applicability/1",
+          "expression": {
+            "op": "eq",
+            "path": "route.id",
+            "value": "route.buy-manifold"
+          },
+          "activationEventRequired": true,
+          "protectedObligationBypassReviewed": true
+        },
+        "resolutionRule": "Observed true only when the version-pinned contract probe exits zero; false when it produces a complete failing assertion; otherwise indeterminate.",
+        "adverseObservation": "The complete version-pinned probe reports a contract mismatch.",
+        "verificationPolicyRevisionId": "ivpr_00000099-0099-4099-8099-000000000099",
+        "authority": [
+          {
+            "authorityId": "authority.owner",
+            "role": "principal",
+            "scope": "project delivery",
+            "adjudicationMode": "explicit_approval"
+          }
+        ],
+        "obligationTier": "target",
+        "atomicity": {
+          "mode": "leaf",
+          "probes": [
+            {
+              "probeId": "contract-probe",
+              "predicate": "version-pinned contract probe exits zero",
+              "canFailIndependently": true
+            }
+          ]
+        },
+        "relationships": [],
+        "lifecycleState": "active",
+        "createdInVersion": 1,
+        "splitFrom": [],
+        "mergedFrom": [],
+        "protectedObligation": false
+      },
+      "componentHash": "isa-component-v1:8b9ffe76544452f7d0781bf9d9bcbdfed3359fe642a0591390cb5c31a56bb234"
+    },
+    {
+      "entityType": "criterion",
+      "entityId": "isc_33333333-3333-4333-8333-333333333333",
+      "revisionId": "iscr_33333333-3333-4333-8333-333333333334",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "displayKey": "ISC-1",
+        "claimRole": "outcome",
+        "temporalMode": "recurring",
+        "scopeRole": "local",
+        "polarity": "must_hold",
+        "statement": "The complete nightly refill process takes no more than 25 minutes.",
+        "rationale": "Delivery is not complete without contract conformance.",
+        "anchors": [
+          {
+            "kind": "intent_facet",
+            "id": "ifc_22222222-2222-4222-8222-222222222222"
+          }
+        ],
+        "scope": "The versioned project deliverable in the declared test environment.",
+        "horizon": {
+          "mode": "recurring",
+          "startsAt": "2026-07-23T12:00:00.000Z",
+          "timezone": "UTC",
+          "calendar": "Gregorian",
+          "boundary": "closed",
+          "recurrenceRule": "Every closing shift for 30 consecutive observed operating days.",
+          "observationLatency": "One closing shift",
+          "clockSource": "calibrated shift timer"
+        },
+        "applicability": {
+          "kind": "unconditional"
+        },
+        "resolutionRule": "Observed true only when the version-pinned contract probe exits zero; false when it produces a complete failing assertion; otherwise indeterminate.",
+        "adverseObservation": "The complete version-pinned probe reports a contract mismatch.",
+        "verificationPolicyRevisionId": "ivpr_44444444-4444-4444-8444-444444444445",
+        "authority": [
+          {
+            "authorityId": "authority.owner",
+            "role": "principal",
+            "scope": "project delivery",
+            "adjudicationMode": "explicit_approval"
+          }
+        ],
+        "obligationTier": "required",
+        "atomicity": {
+          "mode": "leaf",
+          "probes": [
+            {
+              "probeId": "contract-probe",
+              "predicate": "version-pinned contract probe exits zero",
+              "canFailIndependently": true
+            }
+          ]
+        },
+        "relationships": [],
+        "lifecycleState": "active",
+        "createdInVersion": 1,
+        "splitFrom": [],
+        "mergedFrom": [],
+        "protectedObligation": false
+      },
+      "componentHash": "isa-component-v1:9606b842f22b5c8173dbacc16d62bb4f7c8640cae79fa1973555865a28bf35be"
+    },
+    {
+      "entityType": "criterion",
+      "entityId": "isc_0000008c-008c-408c-808c-00000000008c",
+      "revisionId": "iscr_0000008d-008d-408d-808d-00000000008d",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "displayKey": "ISC-3",
+        "claimRole": "outcome",
+        "temporalMode": "recurring",
+        "scopeRole": "local",
+        "polarity": "must_hold",
+        "statement": "ISC-3 groups explicitly composed alternative or shared conditions.",
+        "rationale": "The container makes composition inspectable without pretending to carry evidence.",
+        "anchors": [
+          {
+            "kind": "intent_facet",
+            "id": "ifc_22222222-2222-4222-8222-222222222222"
+          }
+        ],
+        "scope": "The versioned project deliverable in the declared test environment.",
+        "horizon": {
+          "mode": "recurring",
+          "startsAt": "2026-07-23T12:00:00.000Z",
+          "timezone": "UTC",
+          "calendar": "Gregorian",
+          "boundary": "closed",
+          "recurrenceRule": "Every closing shift for 30 consecutive observed operating days.",
+          "observationLatency": "One closing shift",
+          "clockSource": "calibrated shift timer"
+        },
+        "applicability": {
+          "kind": "unconditional"
+        },
+        "resolutionRule": "Observed true only when the version-pinned contract probe exits zero; false when it produces a complete failing assertion; otherwise indeterminate.",
+        "adverseObservation": "The complete version-pinned probe reports a contract mismatch.",
+        "authority": [
+          {
+            "authorityId": "authority.owner",
+            "role": "principal",
+            "scope": "project delivery",
+            "adjudicationMode": "explicit_approval"
+          }
+        ],
+        "obligationTier": "target",
+        "compositionPolicy": {
+          "operator": "any"
+        },
+        "atomicity": {
+          "mode": "container",
+          "probes": []
+        },
+        "relationships": [],
+        "lifecycleState": "active",
+        "createdInVersion": 1,
+        "splitFrom": [],
+        "mergedFrom": [],
+        "protectedObligation": false
+      },
+      "componentHash": "isa-component-v1:a37e8e2fa96c234f7646fdc1763342201cd8317a06ab925d39fcc51f9b8af714"
+    }
+  ],
+  "verificationPolicies": [
+    {
+      "entityType": "verification_policy",
+      "entityId": "ivp_44444444-4444-4444-8444-444444444444",
+      "revisionId": "ivpr_44444444-4444-4444-8444-444444444445",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "criterionId": "isc_33333333-3333-4333-8333-333333333333",
+        "criterionRevisionHash": "isa-component-v1:9606b842f22b5c8173dbacc16d62bb4f7c8640cae79fa1973555865a28bf35be",
+        "owningArtifactVersion": 1,
+        "checks": [
+          {
+            "checkId": "contract-probe",
+            "type": "quantitative_threshold",
+            "procedure": "Time each complete refill from drain start through sanitation sign-off.",
+            "measurementDefinitionRevisionId": "imdr_00000065-0065-4065-8065-000000000065",
+            "threshold": {
+              "operator": "lte",
+              "values": [
+                25
+              ],
+              "unit": "minutes"
+            },
+            "scope": "Accepted deliverable and declared test environment.",
+            "samplingFrame": "All assertions in the version-pinned deterministic probe.",
+            "evaluationWindow": "One complete run after build and before approval.",
+            "observationCoverage": {
+              "required": false,
+              "missingOrCensoredIntervalsPolicy": "Not applicable to a finite deterministic probe.",
+              "lateArrivalPolicy": "A later run creates a new evaluation.",
+              "nonDetectionConclusion": "none"
+            },
+            "requiredEvidenceRoles": [
+              "resolves"
+            ],
+            "minimumQuality": "Complete stdout/stderr, exit status, code revision, and environment identity.",
+            "evaluatorCapabilityId": "deterministic-contract-probe/1",
+            "evaluatorAuthority": [
+              {
+                "authorityId": "authority.owner",
+                "role": "principal",
+                "scope": "project delivery",
+                "adjudicationMode": "explicit_approval"
+              }
+            ],
+            "independenceRequirement": "Probe implementation is reviewed separately from the result under test.",
+            "freshnessPolicy": "Result applies only to the exact code and contract revisions.",
+            "missingDataPolicy": "Missing output or interruption is indeterminate.",
+            "disputedResultPolicy": "Retain disputed and require authorized review.",
+            "falsePositiveRisk": "Probe omits a contract surface.",
+            "falseNegativeRisk": "Environment defect causes a non-product failure.",
+            "metricGamingRisk": "A narrow probe passes while user-visible behavior remains broken.",
+            "evaluationMode": "review_required",
+            "computationalBudget": {
+              "wallClockMs": 30000
+            },
+            "incompleteResultPolicy": "indeterminate"
+          }
+        ],
+        "combiner": {
+          "operator": "all"
+        },
+        "conflictRule": "Conflicting complete runs are disputed until environment and revision identity are reconciled.",
+        "policyEffectiveAt": "2026-07-23T12:00:00.000Z"
+      },
+      "componentHash": "isa-component-v1:4b64169263d00291581d3699ac5ad520e586a0a7d9599e61188c7710a09a2587"
+    },
+    {
+      "entityType": "verification_policy",
+      "entityId": "ivp_00000098-0098-4098-8098-000000000098",
+      "revisionId": "ivpr_00000099-0099-4099-8099-000000000099",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "criterionId": "isc_00000096-0096-4096-8096-000000000096",
+        "criterionRevisionHash": "isa-component-v1:8b9ffe76544452f7d0781bf9d9bcbdfed3359fe642a0591390cb5c31a56bb234",
+        "owningArtifactVersion": 1,
+        "checks": [
+          {
+            "checkId": "contract-probe",
+            "type": "quantitative_threshold",
+            "procedure": "Time each complete refill from drain start through sanitation sign-off.",
+            "measurementDefinitionRevisionId": "imdr_00000065-0065-4065-8065-000000000065",
+            "threshold": {
+              "operator": "lte",
+              "values": [
+                25
+              ],
+              "unit": "minutes"
+            },
+            "scope": "Accepted deliverable and declared test environment.",
+            "samplingFrame": "All assertions in the version-pinned deterministic probe.",
+            "evaluationWindow": "One complete run after build and before approval.",
+            "observationCoverage": {
+              "required": false,
+              "missingOrCensoredIntervalsPolicy": "Not applicable to a finite deterministic probe.",
+              "lateArrivalPolicy": "A later run creates a new evaluation.",
+              "nonDetectionConclusion": "none"
+            },
+            "requiredEvidenceRoles": [
+              "resolves"
+            ],
+            "minimumQuality": "Complete stdout/stderr, exit status, code revision, and environment identity.",
+            "evaluatorCapabilityId": "deterministic-contract-probe/1",
+            "evaluatorAuthority": [
+              {
+                "authorityId": "authority.owner",
+                "role": "principal",
+                "scope": "project delivery",
+                "adjudicationMode": "explicit_approval"
+              }
+            ],
+            "independenceRequirement": "Probe implementation is reviewed separately from the result under test.",
+            "freshnessPolicy": "Result applies only to the exact code and contract revisions.",
+            "missingDataPolicy": "Missing output or interruption is indeterminate.",
+            "disputedResultPolicy": "Retain disputed and require authorized review.",
+            "falsePositiveRisk": "Probe omits a contract surface.",
+            "falseNegativeRisk": "Environment defect causes a non-product failure.",
+            "metricGamingRisk": "A narrow probe passes while user-visible behavior remains broken.",
+            "evaluationMode": "review_required",
+            "computationalBudget": {
+              "wallClockMs": 30000
+            },
+            "incompleteResultPolicy": "indeterminate"
+          }
+        ],
+        "combiner": {
+          "operator": "all"
+        },
+        "conflictRule": "Conflicting complete runs are disputed until environment and revision identity are reconciled.",
+        "policyEffectiveAt": "2026-07-23T12:00:00.000Z"
+      },
+      "componentHash": "isa-component-v1:74f951c98f116945c277570d9b5479e4508aa44b10c52f15a721b1ea509cb9f6"
+    },
+    {
+      "entityType": "verification_policy",
+      "entityId": "ivp_000000c0-00c0-40c0-80c0-0000000000c0",
+      "revisionId": "ivpr_000000c1-00c1-40c1-80c1-0000000000c1",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "criterionId": "isc_000000be-00be-40be-80be-0000000000be",
+        "criterionRevisionHash": "isa-component-v1:26a57ae112dcb2f40681cf1af8021a438c772a96ce5a01b30f6ae88ee05f6c5e",
+        "owningArtifactVersion": 1,
+        "checks": [
+          {
+            "checkId": "contract-probe",
+            "type": "quantitative_threshold",
+            "procedure": "Time each complete refill from drain start through sanitation sign-off.",
+            "measurementDefinitionRevisionId": "imdr_00000065-0065-4065-8065-000000000065",
+            "threshold": {
+              "operator": "lte",
+              "values": [
+                25
+              ],
+              "unit": "minutes"
+            },
+            "scope": "Accepted deliverable and declared test environment.",
+            "samplingFrame": "All assertions in the version-pinned deterministic probe.",
+            "evaluationWindow": "One complete run after build and before approval.",
+            "observationCoverage": {
+              "required": false,
+              "missingOrCensoredIntervalsPolicy": "Not applicable to a finite deterministic probe.",
+              "lateArrivalPolicy": "A later run creates a new evaluation.",
+              "nonDetectionConclusion": "none"
+            },
+            "requiredEvidenceRoles": [
+              "resolves"
+            ],
+            "minimumQuality": "Complete stdout/stderr, exit status, code revision, and environment identity.",
+            "evaluatorCapabilityId": "deterministic-contract-probe/1",
+            "evaluatorAuthority": [
+              {
+                "authorityId": "authority.owner",
+                "role": "principal",
+                "scope": "project delivery",
+                "adjudicationMode": "explicit_approval"
+              }
+            ],
+            "independenceRequirement": "Probe implementation is reviewed separately from the result under test.",
+            "freshnessPolicy": "Result applies only to the exact code and contract revisions.",
+            "missingDataPolicy": "Missing output or interruption is indeterminate.",
+            "disputedResultPolicy": "Retain disputed and require authorized review.",
+            "falsePositiveRisk": "Probe omits a contract surface.",
+            "falseNegativeRisk": "Environment defect causes a non-product failure.",
+            "metricGamingRisk": "A narrow probe passes while user-visible behavior remains broken.",
+            "evaluationMode": "review_required",
+            "computationalBudget": {
+              "wallClockMs": 30000
+            },
+            "incompleteResultPolicy": "indeterminate"
+          }
+        ],
+        "combiner": {
+          "operator": "all"
+        },
+        "conflictRule": "Conflicting complete runs are disputed until environment and revision identity are reconciled.",
+        "policyEffectiveAt": "2026-07-23T12:00:00.000Z"
+      },
+      "componentHash": "isa-component-v1:8af05a2593d08a598861116a9acf84fc12a3fb9559cd51ffaf9c20c5341628ce"
+    },
+    {
+      "entityType": "verification_policy",
+      "entityId": "ivp_000000ac-00ac-40ac-80ac-0000000000ac",
+      "revisionId": "ivpr_000000ad-00ad-40ad-80ad-0000000000ad",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "criterionId": "isc_000000aa-00aa-40aa-80aa-0000000000aa",
+        "criterionRevisionHash": "isa-component-v1:46c2d98e80e7a0e6e45dc5c39654209fc37c0f092607b4df5d9005e40784e6ef",
+        "owningArtifactVersion": 1,
+        "checks": [
+          {
+            "checkId": "contract-probe",
+            "type": "quantitative_threshold",
+            "procedure": "Time each complete refill from drain start through sanitation sign-off.",
+            "measurementDefinitionRevisionId": "imdr_00000065-0065-4065-8065-000000000065",
+            "threshold": {
+              "operator": "lte",
+              "values": [
+                25
+              ],
+              "unit": "minutes"
+            },
+            "scope": "Accepted deliverable and declared test environment.",
+            "samplingFrame": "All assertions in the version-pinned deterministic probe.",
+            "evaluationWindow": "One complete run after build and before approval.",
+            "observationCoverage": {
+              "required": false,
+              "missingOrCensoredIntervalsPolicy": "Not applicable to a finite deterministic probe.",
+              "lateArrivalPolicy": "A later run creates a new evaluation.",
+              "nonDetectionConclusion": "none"
+            },
+            "requiredEvidenceRoles": [
+              "resolves"
+            ],
+            "minimumQuality": "Complete stdout/stderr, exit status, code revision, and environment identity.",
+            "evaluatorCapabilityId": "deterministic-contract-probe/1",
+            "evaluatorAuthority": [
+              {
+                "authorityId": "authority.owner",
+                "role": "principal",
+                "scope": "project delivery",
+                "adjudicationMode": "explicit_approval"
+              }
+            ],
+            "independenceRequirement": "Probe implementation is reviewed separately from the result under test.",
+            "freshnessPolicy": "Result applies only to the exact code and contract revisions.",
+            "missingDataPolicy": "Missing output or interruption is indeterminate.",
+            "disputedResultPolicy": "Retain disputed and require authorized review.",
+            "falsePositiveRisk": "Probe omits a contract surface.",
+            "falseNegativeRisk": "Environment defect causes a non-product failure.",
+            "metricGamingRisk": "A narrow probe passes while user-visible behavior remains broken.",
+            "evaluationMode": "review_required",
+            "computationalBudget": {
+              "wallClockMs": 30000
+            },
+            "incompleteResultPolicy": "indeterminate"
+          }
+        ],
+        "combiner": {
+          "operator": "all"
+        },
+        "conflictRule": "Conflicting complete runs are disputed until environment and revision identity are reconciled.",
+        "policyEffectiveAt": "2026-07-23T12:00:00.000Z"
+      },
+      "componentHash": "isa-component-v1:914be098359afc120df9230108f65470c8616868777f320ae54172a2ceba0923"
+    },
+    {
+      "entityType": "verification_policy",
+      "entityId": "ivp_0000007a-007a-407a-807a-00000000007a",
+      "revisionId": "ivpr_0000007b-007b-407b-807b-00000000007b",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "criterionId": "isc_00000078-0078-4078-8078-000000000078",
+        "criterionRevisionHash": "isa-component-v1:17e77dd93356f7f08032b3316d7cc033c29b4162e84a08d1f36aafef819db30f",
+        "owningArtifactVersion": 1,
+        "checks": [
+          {
+            "checkId": "contract-probe",
+            "type": "document_or_artifact_review",
+            "procedure": "Review complete sanitation records and monitoring gaps for every observed refill.",
+            "measurementDefinitionRevisionId": "imdr_00000065-0065-4065-8065-000000000065",
+            "threshold": {
+              "operator": "lte",
+              "values": [
+                25
+              ],
+              "unit": "minutes"
+            },
+            "scope": "Accepted deliverable and declared test environment.",
+            "samplingFrame": "All assertions in the version-pinned deterministic probe.",
+            "evaluationWindow": "One complete run after build and before approval.",
+            "observationCoverage": {
+              "required": true,
+              "opportunityModel": "One sanitation opportunity per refill event.",
+              "expectedOpportunitiesOrDuration": "All recorded refill events in the window.",
+              "observableOpportunitiesOrDuration": "Refills with an operational sanitation monitor.",
+              "monitoredPopulationOrTime": "Every plunge refill in the business space.",
+              "detectionSensitivity": 0.99,
+              "expectedLatency": "One closing shift",
+              "missingOrCensoredIntervalsPolicy": "Any monitoring gap makes the affected window partially observed.",
+              "lateArrivalPolicy": "Late records append a reevaluation; they do not rewrite prior knowledge.",
+              "minimumCoverage": 1,
+              "nonDetectionConclusion": "supports_absence_with_coverage"
+            },
+            "requiredEvidenceRoles": [
+              "resolves"
+            ],
+            "minimumQuality": "Complete stdout/stderr, exit status, code revision, and environment identity.",
+            "evaluatorCapabilityId": "deterministic-contract-probe/1",
+            "evaluatorAuthority": [
+              {
+                "authorityId": "authority.owner",
+                "role": "principal",
+                "scope": "project delivery",
+                "adjudicationMode": "explicit_approval"
+              }
+            ],
+            "independenceRequirement": "Probe implementation is reviewed separately from the result under test.",
+            "freshnessPolicy": "Result applies only to the exact code and contract revisions.",
+            "missingDataPolicy": "Missing output or interruption is indeterminate.",
+            "disputedResultPolicy": "Retain disputed and require authorized review.",
+            "falsePositiveRisk": "Probe omits a contract surface.",
+            "falseNegativeRisk": "Environment defect causes a non-product failure.",
+            "metricGamingRisk": "A narrow probe passes while user-visible behavior remains broken.",
+            "evaluationMode": "review_required",
+            "computationalBudget": {
+              "wallClockMs": 30000
+            },
+            "incompleteResultPolicy": "indeterminate"
+          }
+        ],
+        "combiner": {
+          "operator": "all"
+        },
+        "conflictRule": "Conflicting complete runs are disputed until environment and revision identity are reconciled.",
+        "policyEffectiveAt": "2026-07-23T12:00:00.000Z"
+      },
+      "componentHash": "isa-component-v1:b87dd76ba008db42147cd655fd974fd77dcc89620cf5de81aa4de8ed30447fa0"
+    }
+  ],
+  "fog": [],
+  "normativeTraceEdges": [
+    {
+      "entityType": "trace_edge",
+      "entityId": "ite_0000007c-007c-407c-807c-00000000007c",
+      "revisionId": "iter_0000007d-007d-407d-807d-00000000007d",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "sourceId": "ips_11111111-1111-4111-8111-111111111111",
+        "sourceRevisionHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1",
+        "targetId": "isc_00000078-0078-4078-8078-000000000078",
+        "targetRevisionHash": "isa-component-v1:17e77dd93356f7f08032b3316d7cc033c29b4162e84a08d1f36aafef819db30f",
+        "relation": "derived_from_statement",
+        "lifecycle": "approved",
+        "authoringSource": "human",
+        "validFrom": "2026-07-23T12:00:00.000Z",
+        "causalAssumptionIds": []
+      },
+      "componentHash": "isa-component-v1:9dc65f451811aa9b224f75406223ea7b08c344c3a2f47570cb3b8068657ba059"
+    },
+    {
+      "entityType": "trace_edge",
+      "entityId": "ite_0000008e-008e-408e-808e-00000000008e",
+      "revisionId": "iter_0000008f-008f-408f-808f-00000000008f",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "sourceId": "ips_11111111-1111-4111-8111-111111111111",
+        "sourceRevisionHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1",
+        "targetId": "isc_0000008c-008c-408c-808c-00000000008c",
+        "targetRevisionHash": "isa-component-v1:a37e8e2fa96c234f7646fdc1763342201cd8317a06ab925d39fcc51f9b8af714",
+        "relation": "derived_from_statement",
+        "lifecycle": "approved",
+        "authoringSource": "human",
+        "validFrom": "2026-07-23T12:00:00.000Z",
+        "causalAssumptionIds": []
+      },
+      "componentHash": "isa-component-v1:a5a12ada3cf48406559841f8496aefa361be1439f8aa7281a05562e6afd073b1"
+    },
+    {
+      "entityType": "trace_edge",
+      "entityId": "ite_000000ae-00ae-40ae-80ae-0000000000ae",
+      "revisionId": "iter_000000af-00af-40af-80af-0000000000af",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "sourceId": "ips_11111111-1111-4111-8111-111111111111",
+        "sourceRevisionHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1",
+        "targetId": "isc_000000aa-00aa-40aa-80aa-0000000000aa",
+        "targetRevisionHash": "isa-component-v1:46c2d98e80e7a0e6e45dc5c39654209fc37c0f092607b4df5d9005e40784e6ef",
+        "relation": "derived_from_statement",
+        "lifecycle": "approved",
+        "authoringSource": "human",
+        "validFrom": "2026-07-23T12:00:00.000Z",
+        "causalAssumptionIds": []
+      },
+      "componentHash": "isa-component-v1:b5974c1e3dcd933b9d9276f3f01e835682b79ace66198b83084f76db06acd223"
+    },
+    {
+      "entityType": "trace_edge",
+      "entityId": "ite_55555555-5555-4555-8555-555555555555",
+      "revisionId": "iter_55555555-5555-4555-8555-555555555556",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "sourceId": "ips_11111111-1111-4111-8111-111111111111",
+        "sourceRevisionHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1",
+        "targetId": "isc_33333333-3333-4333-8333-333333333333",
+        "targetRevisionHash": "isa-component-v1:9606b842f22b5c8173dbacc16d62bb4f7c8640cae79fa1973555865a28bf35be",
+        "relation": "derived_from_statement",
+        "lifecycle": "approved",
+        "authoringSource": "human",
+        "validFrom": "2026-07-23T12:00:00.000Z",
+        "causalAssumptionIds": []
+      },
+      "componentHash": "isa-component-v1:dda8b667e8aa7339a726d1b3f6e3367188541d19379011bd377b73b6d317f097"
+    },
+    {
+      "entityType": "trace_edge",
+      "entityId": "ite_0000009a-009a-409a-809a-00000000009a",
+      "revisionId": "iter_0000009b-009b-409b-809b-00000000009b",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "sourceId": "ips_11111111-1111-4111-8111-111111111111",
+        "sourceRevisionHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1",
+        "targetId": "isc_00000096-0096-4096-8096-000000000096",
+        "targetRevisionHash": "isa-component-v1:8b9ffe76544452f7d0781bf9d9bcbdfed3359fe642a0591390cb5c31a56bb234",
+        "relation": "derived_from_statement",
+        "lifecycle": "approved",
+        "authoringSource": "human",
+        "validFrom": "2026-07-23T12:00:00.000Z",
+        "causalAssumptionIds": []
+      },
+      "componentHash": "isa-component-v1:df833ff0bfbc3fbaa7f9de0f100b262a103ad790866ac964b29dfcea98b0fcb6"
+    },
+    {
+      "entityType": "trace_edge",
+      "entityId": "ite_000000c2-00c2-40c2-80c2-0000000000c2",
+      "revisionId": "iter_000000c3-00c3-40c3-80c3-0000000000c3",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "sourceId": "ips_11111111-1111-4111-8111-111111111111",
+        "sourceRevisionHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1",
+        "targetId": "isc_000000be-00be-40be-80be-0000000000be",
+        "targetRevisionHash": "isa-component-v1:26a57ae112dcb2f40681cf1af8021a438c772a96ce5a01b30f6ae88ee05f6c5e",
+        "relation": "derived_from_statement",
+        "lifecycle": "approved",
+        "authoringSource": "human",
+        "validFrom": "2026-07-23T12:00:00.000Z",
+        "causalAssumptionIds": []
+      },
+      "componentHash": "isa-component-v1:e01428a564616c1e2ba2da886c414d73e19e13624e7529e79ec45419f822cc3b"
+    }
+  ]
+}

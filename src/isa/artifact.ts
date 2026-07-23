@@ -188,7 +188,10 @@ export function rehashIdealStateBundle(input: unknown): IdealStateBundle {
       targetRevisionHash: hashByEntity.get(edge.content.targetId) ?? edge.content.targetRevisionHash
     }
   }));
-  const withComponents = idealStateBundleSchema.parse({ ...base, verificationPolicies, normativeTraceEdges });
+  // Component hashes participate in the canonical ordering of revision sets. Normalize
+  // once more after resolving all cross-revision hashes so the returned aggregate is
+  // already at its fixed point rather than requiring a second rehash pass to reorder it.
+  const withComponents = normalizeIdealStateBundle({ ...base, verificationPolicies, normativeTraceEdges });
   const semanticRootHash = idealStateSemanticRoot(withComponents);
   const withRoot = idealStateBundleSchema.parse({
     ...withComponents,

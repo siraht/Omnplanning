@@ -31,6 +31,8 @@
     "build": "npm run build:server && npm run build:web",
     "contracts:generate": "tsx scripts/generate-contracts.ts",
     "contracts:check": "tsx scripts/generate-contracts.ts --check",
+    "isa:fixtures:generate": "tsx scripts/generate-isa-fixtures.ts",
+    "isa:fixtures:check": "tsx scripts/generate-isa-fixtures.ts --check",
     "dogfood:projects:generate": "node scripts/generate-project-dogfood-corpus.mjs",
     "dogfood:projects:analyze": "npm run --silent cli -- project-analyze --input examples/project-dogfood-corpus.json",
     "dogfood:life-goals:generate": "node scripts/generate-life-goal-dogfood-corpus.mjs",

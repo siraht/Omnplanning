@@ -1,0 +1,463 @@
+{
+  "artifact": {
+    "id": "isa_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "schemaVersion": 1,
+    "version": 1,
+    "revisionId": "isar_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+    "scopeType": "project",
+    "scopeId": "project.model-research-decision",
+    "title": "Leakage-safe model selection research decision",
+    "governanceProfile": "standard",
+    "problemRevisionId": "ipbr_12121212-1212-4212-8212-121212121212",
+    "visionRevisionId": "ivsr_13131313-1313-4313-8313-131313131313",
+    "goalRevisionId": "iglr_14141414-1414-4414-8414-141414141414",
+    "principalStatementRevisionIds": [
+      "ipsr_11111111-1111-4111-8111-111111111112"
+    ],
+    "intentFacetRevisionIds": [
+      "ifcr_22222222-2222-4222-8222-222222222223"
+    ],
+    "stakeholderRevisionIds": [],
+    "stakeholderTensionRevisionIds": [],
+    "principleRevisionIds": [],
+    "constraintRevisionIds": [],
+    "outOfScopeRevisionIds": [],
+    "criterionRevisionIds": [
+      "iscr_33333333-3333-4333-8333-333333333334"
+    ],
+    "fogRevisionIds": [],
+    "normativeAssumptionRevisionIds": [
+      "iasr_000000f1-00f1-40f1-80f1-0000000000f1"
+    ],
+    "normativeMeasurementDefinitionRevisionIds": [
+      "imdr_000000dd-00dd-40dd-80dd-0000000000dd"
+    ],
+    "dependencyRevisionIds": [],
+    "ownedHierarchyMembershipRevisionIds": [],
+    "normativeTraceEdgeRevisionIds": [
+      "iter_55555555-5555-4555-8555-555555555556"
+    ],
+    "reviewCadence": "Review at delivery and after material intent change.",
+    "sensitivity": "internal",
+    "retentionPolicy": "Retain approved versions and append-only decisions until explicit artifact deletion.",
+    "createdAt": "2026-07-23T12:00:00.000Z",
+    "approvedAt": "2026-07-23T12:00:00.000Z",
+    "actorSource": {
+      "actorId": "actor-owner",
+      "actorType": "user",
+      "source": "test fixture"
+    },
+    "semanticRootHash": "isa-sem-v1:08914d5739bd5feb197e956cfbbc5b5efd241aa2cfcf0173d71e8ef9f0bba2b3",
+    "manifestEnvelopeHash": "isa-env-v1:ac080d309929806b1b2df610d4b1bd83c2dddadbbdcf726daf01b62ffc66e90c"
+  },
+  "principalStatements": [
+    {
+      "entityType": "principal_statement",
+      "entityId": "ips_11111111-1111-4111-8111-111111111111",
+      "revisionId": "ipsr_11111111-1111-4111-8111-111111111112",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "verbatimText": "I need the shipped result to satisfy its accepted contract.",
+        "speakerOrSource": "artifact owner",
+        "authorityScope": "project delivery intent",
+        "capturedAt": "2026-07-23T12:00:00.000Z",
+        "consent": "implicit_for_self",
+        "sensitivity": "internal",
+        "clarificationOfIds": [],
+        "supersedesIds": []
+      },
+      "componentHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1"
+    }
+  ],
+  "intentFacets": [
+    {
+      "entityType": "intent_facet",
+      "entityId": "ifc_22222222-2222-4222-8222-222222222222",
+      "revisionId": "ifcr_22222222-2222-4222-8222-222222222223",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "label": "Accepted contract is satisfied",
+        "surface": "goal",
+        "sourceStatementIds": [
+          "ips_11111111-1111-4111-8111-111111111111"
+        ],
+        "sourceSpans": [
+          {
+            "statementId": "ips_11111111-1111-4111-8111-111111111111",
+            "start": 0,
+            "end": 63
+          }
+        ],
+        "derivationType": "direct_restatement",
+        "rationale": "This is the load-bearing desired outcome.",
+        "materiality": "load_bearing",
+        "reviewState": "reviewed"
+      },
+      "componentHash": "isa-component-v1:5af9894c065d6389278a96360093d52d7d52baa79a7c45abdf3a48cf555e3d3a"
+    }
+  ],
+  "problem": {
+    "entityType": "problem",
+    "entityId": "ipb_12121212-1212-4212-8212-121212121211",
+    "revisionId": "ipbr_12121212-1212-4212-8212-121212121212",
+    "schemaVersion": 1,
+    "createdAt": "2026-07-23T12:00:00.000Z",
+    "actorSource": {
+      "actorId": "actor-owner",
+      "actorType": "user",
+      "source": "test fixture"
+    },
+    "provenance": [],
+    "content": {
+      "statement": "Delivery can be declared complete without durable contract evidence.",
+      "whyItMatters": "Activity must not be confused with the desired result.",
+      "sourceStatementIds": [
+        "ips_11111111-1111-4111-8111-111111111111"
+      ]
+    },
+    "componentHash": "isa-component-v1:897b6b7e29cde5320d8ffe86194a9f0a723db987e73198f3e6197173ec6cff10"
+  },
+  "vision": {
+    "entityType": "vision",
+    "entityId": "ivs_13131313-1313-4313-8313-131313131312",
+    "revisionId": "ivsr_13131313-1313-4313-8313-131313131313",
+    "schemaVersion": 1,
+    "createdAt": "2026-07-23T12:00:00.000Z",
+    "actorSource": {
+      "actorId": "actor-owner",
+      "actorType": "user",
+      "source": "test fixture"
+    },
+    "provenance": [],
+    "content": {
+      "experientialDescription": "The owner can inspect why delivery is accepted and resume from durable evidence.",
+      "boundaries": [
+        "No task checkbox substitutes for outcome evidence."
+      ],
+      "sourceStatementIds": [
+        "ips_11111111-1111-4111-8111-111111111111"
+      ]
+    },
+    "componentHash": "isa-component-v1:0bba8ea0809db4ab58ee12100fc769a3852d5891125381581d187c6f823d5317"
+  },
+  "goal": {
+    "entityType": "goal",
+    "entityId": "igl_14141414-1414-4414-8414-141414141413",
+    "revisionId": "iglr_14141414-1414-4414-8414-141414141414",
+    "schemaVersion": 1,
+    "createdAt": "2026-07-23T12:00:00.000Z",
+    "actorSource": {
+      "actorId": "actor-owner",
+      "actorType": "user",
+      "source": "test fixture"
+    },
+    "provenance": [],
+    "content": {
+      "statement": "Ship a deliverable that satisfies the accepted contract.",
+      "scope": "The declared project deliverable.",
+      "horizon": "By 2026-08-23T12:00:00.000Z.",
+      "sourceStatementIds": [
+        "ips_11111111-1111-4111-8111-111111111111"
+      ]
+    },
+    "componentHash": "isa-component-v1:658b8107e36fbd4be8c5d2851dfdb314a4476efdbc6819cc4ca38dfc4e552b11"
+  },
+  "stakeholders": [],
+  "stakeholderTensions": [],
+  "principles": [],
+  "constraints": [],
+  "outOfScope": [],
+  "assumptions": [
+    {
+      "entityType": "assumption",
+      "entityId": "ias_000000f0-00f0-40f0-80f0-0000000000f0",
+      "revisionId": "iasr_000000f1-00f1-40f1-80f1-0000000000f1",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "fixture-author",
+        "actorType": "system",
+        "source": "deterministic ISA fixture generator"
+      },
+      "provenance": [
+        "research protocol review"
+      ],
+      "content": {
+        "label": "Temporal cohort represents intended use",
+        "statement": "The frozen future-time cohort is informative for the named deployment context.",
+        "semanticScope": "Model-quality comparison only.",
+        "origin": "Research design review.",
+        "use": "measurement",
+        "reviewState": "accepted_provisional",
+        "adverseEvidenceOrReviewMethod": "Distribution-shift diagnostics and use-context review.",
+        "evidenceIds": [],
+        "owner": "research lead",
+        "affectedEntityIds": [
+          "isc_33333333-3333-4333-8333-333333333333"
+        ],
+        "normative": true
+      },
+      "componentHash": "isa-component-v1:2b5f37f4f93f90ee43dedcb415f652e1439cc3ab87bcb3caffdff373e694ba28"
+    }
+  ],
+  "measurementDefinitions": [
+    {
+      "entityType": "measurement_definition",
+      "entityId": "imd_000000dc-00dc-40dc-80dc-0000000000dc",
+      "revisionId": "imdr_000000dd-00dd-40dd-80dd-0000000000dd",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "fixture-author",
+        "actorType": "system",
+        "source": "deterministic ISA fixture generator"
+      },
+      "provenance": [
+        "synthetic analytic fixture"
+      ],
+      "content": {
+        "label": "Blocked-time Brier score",
+        "purpose": "Evaluate Blocked-time Brier score under a frozen operational definition.",
+        "estimandOrQuantity": "Blocked-time Brier score",
+        "population": "All declared units in the fixture scope.",
+        "inclusionRules": [
+          "Records available by the frozen cutoff."
+        ],
+        "exclusionRules": [
+          "Test, duplicate, and revoked records."
+        ],
+        "samplingFrame": "The complete declared operational ledger for the evaluation window.",
+        "unit": "score",
+        "scale": "ratio",
+        "direction": "lower_better",
+        "validRange": [
+          0,
+          100000
+        ],
+        "timezone": "UTC",
+        "clock": "monotonic runtime plus synchronized UTC event time",
+        "window": "Frozen criterion evaluation window.",
+        "aggregation": "Predeclared arithmetic mean and stated percentile when required.",
+        "roundingRule": "Round only display values; compare unrounded values.",
+        "dataSource": "Accepted fixture observations.",
+        "missingDataTreatment": "Missing required records produce indeterminate status.",
+        "outlierPolicy": "Retain valid extremes; correct only provenance-backed data errors.",
+        "qualityGates": [
+          "Complete provenance",
+          "Frozen information cutoff"
+        ],
+        "unitConversionProvenance": [],
+        "calculationId": "fixture.blocked-time_brier_score.v1",
+        "proxyLimitations": [
+          "Synthetic records do not establish real-world validity."
+        ],
+        "gamingRisks": [
+          "Optimizing the metric could sacrifice an unmeasured protected condition."
+        ],
+        "compatibility": "Breaking semantic changes require a new revision.",
+        "normative": true
+      },
+      "componentHash": "isa-component-v1:680a17c8db3d7afe1be95c35e4e5833e3fd8a0e32f60b8bf55811f9af96ef932"
+    }
+  ],
+  "criteria": [
+    {
+      "entityType": "criterion",
+      "entityId": "isc_33333333-3333-4333-8333-333333333333",
+      "revisionId": "iscr_33333333-3333-4333-8333-333333333334",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "displayKey": "ISC-1",
+        "claimRole": "model_quality",
+        "temporalMode": "deadline",
+        "scopeRole": "local",
+        "polarity": "must_hold",
+        "statement": "The candidate forecast model improves blocked-time Brier score over the frozen baseline by at least 0.02.",
+        "rationale": "Delivery is not complete without contract conformance.",
+        "anchors": [
+          {
+            "kind": "intent_facet",
+            "id": "ifc_22222222-2222-4222-8222-222222222222"
+          }
+        ],
+        "scope": "The versioned project deliverable in the declared test environment.",
+        "horizon": {
+          "mode": "deadline",
+          "endsAt": "2026-08-23T12:00:00.000Z",
+          "timezone": "UTC",
+          "calendar": "Gregorian",
+          "boundary": "closed",
+          "clockSource": "system UTC synchronized before evaluation"
+        },
+        "applicability": {
+          "kind": "unconditional"
+        },
+        "resolutionRule": "Observed true only from the preregistered blocked-time cohort and complete fixed-sample protocol; false when the complete interval excludes the margin; otherwise indeterminate.",
+        "adverseObservation": "The complete version-pinned probe reports a contract mismatch.",
+        "verificationPolicyRevisionId": "ivpr_44444444-4444-4444-8444-444444444445",
+        "authority": [
+          {
+            "authorityId": "authority.owner",
+            "role": "principal",
+            "scope": "project delivery",
+            "adjudicationMode": "explicit_approval"
+          }
+        ],
+        "obligationTier": "required",
+        "atomicity": {
+          "mode": "leaf",
+          "probes": [
+            {
+              "probeId": "contract-probe",
+              "predicate": "version-pinned contract probe exits zero",
+              "canFailIndependently": true
+            }
+          ]
+        },
+        "relationships": [],
+        "lifecycleState": "active",
+        "createdInVersion": 1,
+        "splitFrom": [],
+        "mergedFrom": [],
+        "protectedObligation": false
+      },
+      "componentHash": "isa-component-v1:0e8e23cc6860ad4972996448cdf607937246fa6ab441df633930e6383e349350"
+    }
+  ],
+  "verificationPolicies": [
+    {
+      "entityType": "verification_policy",
+      "entityId": "ivp_44444444-4444-4444-8444-444444444444",
+      "revisionId": "ivpr_44444444-4444-4444-8444-444444444445",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "criterionId": "isc_33333333-3333-4333-8333-333333333333",
+        "criterionRevisionHash": "isa-component-v1:0e8e23cc6860ad4972996448cdf607937246fa6ab441df633930e6383e349350",
+        "owningArtifactVersion": 1,
+        "checks": [
+          {
+            "checkId": "contract-probe",
+            "type": "statistical_model_evaluation",
+            "procedure": "Run the preregistered leakage-safe blocked-time comparison once on the frozen cohort.",
+            "measurementDefinitionRevisionId": "imdr_000000dd-00dd-40dd-80dd-0000000000dd",
+            "scope": "Accepted deliverable and declared test environment.",
+            "samplingFrame": "All assertions in the version-pinned deterministic probe.",
+            "evaluationWindow": "One complete run after build and before approval.",
+            "observationCoverage": {
+              "required": false,
+              "missingOrCensoredIntervalsPolicy": "Not applicable to a finite deterministic probe.",
+              "lateArrivalPolicy": "A later run creates a new evaluation.",
+              "nonDetectionConclusion": "none"
+            },
+            "requiredEvidenceRoles": [
+              "resolves"
+            ],
+            "minimumQuality": "Complete stdout/stderr, exit status, code revision, and environment identity.",
+            "evaluatorCapabilityId": "deterministic-contract-probe/1",
+            "evaluatorAuthority": [
+              {
+                "authorityId": "authority.owner",
+                "role": "principal",
+                "scope": "project delivery",
+                "adjudicationMode": "explicit_approval"
+              }
+            ],
+            "independenceRequirement": "Probe implementation is reviewed separately from the result under test.",
+            "freshnessPolicy": "Result applies only to the exact code and contract revisions.",
+            "missingDataPolicy": "Missing output or interruption is indeterminate.",
+            "disputedResultPolicy": "Retain disputed and require authorized review.",
+            "falsePositiveRisk": "Probe omits a contract surface.",
+            "falseNegativeRisk": "Environment defect causes a non-product failure.",
+            "metricGamingRisk": "A narrow probe passes while user-visible behavior remains broken.",
+            "statisticalProtocol": {
+              "framework": "frequentist",
+              "profile": "fixed_sample/1",
+              "estimand": "Mean paired Brier-score difference on the frozen future-time cohort.",
+              "uncertaintyOutput": "95% paired bootstrap interval with practical effect size.",
+              "errorOrLossCriterion": "One-sided alpha 0.025 and minimum practical improvement 0.02.",
+              "minimumEffectiveInformation": "At least 200 independently resolved forecast targets across four time blocks.",
+              "stoppingRule": "Evaluate once after the frozen sample is complete.",
+              "multiplicityProfile": "holm/1",
+              "missingnessProfile": "complete_case_assumption/1 with bounds_mnar/1 sensitivity",
+              "dependenceTreatment": "Cluster bootstrap by resolution period.",
+              "robustnessAndSensitivity": [
+                "Alternative block boundaries",
+                "baseline specification",
+                "MNAR bounds"
+              ],
+              "distributionShiftProfile": "temporal_holdout/1",
+              "preregistered": true
+            },
+            "evaluationMode": "review_required",
+            "computationalBudget": {
+              "wallClockMs": 30000
+            },
+            "incompleteResultPolicy": "indeterminate"
+          }
+        ],
+        "combiner": {
+          "operator": "all"
+        },
+        "conflictRule": "Conflicting complete runs are disputed until environment and revision identity are reconciled.",
+        "policyEffectiveAt": "2026-07-23T12:00:00.000Z"
+      },
+      "componentHash": "isa-component-v1:4851453e8ffe0fe63a8cea577a8428f72c1abebae28d832c89e2e85921c46564"
+    }
+  ],
+  "fog": [],
+  "normativeTraceEdges": [
+    {
+      "entityType": "trace_edge",
+      "entityId": "ite_55555555-5555-4555-8555-555555555555",
+      "revisionId": "iter_55555555-5555-4555-8555-555555555556",
+      "schemaVersion": 1,
+      "createdAt": "2026-07-23T12:00:00.000Z",
+      "actorSource": {
+        "actorId": "actor-owner",
+        "actorType": "user",
+        "source": "test fixture"
+      },
+      "provenance": [],
+      "content": {
+        "sourceId": "ips_11111111-1111-4111-8111-111111111111",
+        "sourceRevisionHash": "isa-component-v1:f7581a953ff3b8b0b6b06c16cabdc2114bc094142279b9edad4976e24f8360a1",
+        "targetId": "isc_33333333-3333-4333-8333-333333333333",
+        "targetRevisionHash": "isa-component-v1:0e8e23cc6860ad4972996448cdf607937246fa6ab441df633930e6383e349350",
+        "relation": "derived_from_statement",
+        "lifecycle": "approved",
+        "authoringSource": "human",
+        "validFrom": "2026-07-23T12:00:00.000Z",
+        "causalAssumptionIds": []
+      },
+      "componentHash": "isa-component-v1:971cdc522d84435eeffd21d7331bf7684c9aaade20e4eee63803ecd07bd2bea3"
+    }
+  ]
+}
