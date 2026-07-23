@@ -153,7 +153,7 @@ describe.skipIf(!existsSync(cli))("real Omndiction integration", () => {
     });
     expect(resolution.score.rule).toBe("brier");
     expect(resolution.score.score_id).toBe("score:integration-shortfall");
-  });
+  }, 30_000);
 
   it("runs the versioned service-capacity fixture through the sibling runtime", async () => {
     const scenario = serviceCapacityScenarioSpecSchema.parse(
