@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "artifactId": {
+      "type": "string",
+      "pattern": "^isa_[0-9a-f-]{36}$"
+    },
+    "startIds": {
+      "minItems": 1,
+      "maxItems": 250,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "direction": {
+      "type": "string",
+      "enum": [
+        "forward",
+        "reverse",
+        "both"
+      ]
+    },
+    "relations": {
+      "default": [],
+      "maxItems": 30,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "derived_from_statement",
+          "derived_from_principle",
+          "enforces_constraint",
+          "protects_criterion",
+          "pursues_criterion",
+          "causal_hypothesis_for_criterion",
+          "measures_criterion",
+          "threatens_criterion",
+          "requires_criterion",
+          "informs_decision",
+          "resolves_fog",
+          "forecast_for_criterion",
+          "evidence_for_criterion",
+          "monitor_for_criterion",
+          "invalidates_if_changed",
+          "bridges_to_criterion"
+        ]
+      }
+    },
+    "maxNodes": {
+      "default": 250,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50000
+    },
+    "maxEdges": {
+      "default": 1000,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500000
+    },
+    "maxDepth": {
+      "default": 8,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "cutoffSequence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "asOf": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "approvedOnly": {
+      "default": true,
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "artifactId",
+    "startIds",
+    "direction"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/trace-traversal-v1.schema.json",
+  "title": "Omnplanning TraceTraversalRequest v1"
+}

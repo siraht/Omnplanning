@@ -19,6 +19,8 @@ import {
 } from "../src/isa/domain.js";
 import { analysisPurposeSliceSchema } from "../src/isa/interoperability.js";
 import { isaAuthoringRequestSchema } from "../src/isa/authoring.js";
+import { isaScopePackageSchema, isaScopeProposalSchema } from "../src/isa/scopePackage.js";
+import { operationalTraceInputSchema, traceTraversalRequestSchema } from "../src/isa/trace.js";
 
 type JsonSchema = Record<string, unknown> & { allOf?: unknown[] };
 
@@ -69,7 +71,11 @@ const isaContracts = [
   ["gap-assessment", "GapAssessment", gapAssessmentSchema],
   ["learning-record", "LearningRecord", learningRecordSchema],
   ["criterion-evaluation", "CriterionEvaluationRecord", criterionEvaluationRecordSchema],
-  ["trace-edge", "TraceEdgeRevision", traceEdgeRevisionSchema]
+  ["trace-edge", "TraceEdgeRevision", traceEdgeRevisionSchema],
+  ["operational-trace", "OperationalTraceInput", operationalTraceInputSchema],
+  ["trace-traversal", "TraceTraversalRequest", traceTraversalRequestSchema],
+  ["scope-package", "ISAScopePackage", isaScopePackageSchema],
+  ["scope-proposal", "ISAScopeProposal", isaScopeProposalSchema]
 ] as const;
 
 /** Generate a named public ISA contract directly from its authoritative Zod schema. */

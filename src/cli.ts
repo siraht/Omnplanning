@@ -47,6 +47,7 @@ import {
   showISA
 } from "./isa/operations.js";
 import { ISARepository } from "./isa/repository.js";
+import { auditCriterionAwareProject } from "./isa/planningIntegration.js";
 
 const program = new Command();
 
@@ -755,6 +756,81 @@ idealState
     process.stdout.write(JSON.stringify(options.pattern && options.artifact
       ? { committed: false, proposal: proposeISAPattern(options.pattern, options.artifact) }
       : { contractVersion: "isa-patterns/1", patterns: isaPatternCatalog }, null, 2) + "\n");
+  });
+
+idealState
+  .command("trace-append")
+  .description("Append one exact-base reviewed operational intent-to-pursuit edge.")
+  .requiredOption("--input <path>", "operational trace JSON")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify({ committed: true, trace: new ISARepository(storage.db).appendOperationalTrace(JSON.parse(readFileSync(options.input, "utf8"))) }, null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("trace")
+  .description("Traverse the recorded operational graph with explicit completeness and budget receipt.")
+  .requiredOption("--input <path>", "trace traversal request JSON")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(new ISARepository(storage.db).traverseOperationalTraces(JSON.parse(readFileSync(options.input, "utf8"))), null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("coverage")
+  .description("Report untraced work and uncovered required criteria without asserting outcome satisfaction.")
+  .requiredOption("--artifact <id>", "approved ISA artifact id")
+  .requiredOption("--work <path>", "JSON array of {id, revisionHash} records")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { artifact: string; work: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(new ISARepository(storage.db).pursuitCoverage(options.artifact, JSON.parse(readFileSync(options.work, "utf8"))), null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("scope-create")
+  .description("Issue a hash-bound minimum-disclosure assignment package from an approved ISA.")
+  .requiredOption("--input <path>", "scope package request JSON")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(new ISARepository(storage.db).createScopePackage(JSON.parse(readFileSync(options.input, "utf8"))), null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("scope-reconcile")
+  .description("Reconcile a scope proposal, refusing stale, expired, oversized, or conflicting work.")
+  .requiredOption("--input <path>", "sealed scope proposal JSON")
+  .option("--at <datetime>", "reconciliation timestamp", () => new Date().toISOString())
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; at: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(new ISARepository(storage.db).reconcileScopeProposal({ proposal: JSON.parse(readFileSync(options.input, "utf8")), reconciledAt: options.at }), null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("planning-audit")
+  .description("Preview explicit project-to-criterion links and fail closed on any action or required-criterion gap.")
+  .requiredOption("--input <path>", "JSON object containing project, bundle, links, actorSource, createdAt, and linkIds")
+  .action((options: { input: string }) => {
+    const input = JSON.parse(readFileSync(options.input, "utf8")) as Record<string, any>;
+    const linkIds = Array.isArray(input.linkIds) ? input.linkIds as string[] : [];
+    process.stdout.write(JSON.stringify({ committed: false, ...auditCriterionAwareProject({
+      project: input.project, bundle: input.bundle, links: input.links, actorSource: input.actorSource,
+      createdAt: input.createdAt, idForLink: (_link, index) => linkIds[index]
+    }) }, null, 2) + "\n");
   });
 
 async function run(): Promise<void> {

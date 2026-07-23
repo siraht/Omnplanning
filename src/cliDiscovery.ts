@@ -13,6 +13,8 @@ import { planningPortfolioRequestSchema } from "./planning/portfolio.js";
 import { findPackageRoot } from "./runtimePaths.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 import { isaAuthoringRequestSchema } from "./isa/authoring.js";
+import { isaScopePackageSchema, isaScopeProposalSchema } from "./isa/scopePackage.js";
+import { operationalTraceInputSchema, traceTraversalRequestSchema } from "./isa/trace.js";
 
 export const CLI_CONTRACT_VERSION = "1.0.0";
 
@@ -22,6 +24,10 @@ const contractSchemas = {
   "debt-payoff": debtPayoffInputSchema,
   "debt-payoff-approval": debtPayoffApprovalRequestSchema,
   "ideal-state-authoring": isaAuthoringRequestSchema,
+  "ideal-state-operational-trace": operationalTraceInputSchema,
+  "ideal-state-trace-traversal": traceTraversalRequestSchema,
+  "ideal-state-scope-package": isaScopePackageSchema,
+  "ideal-state-scope-proposal": isaScopeProposalSchema,
   "planning-methods": planningMethodRequestSchema,
   "method-task-proposal": methodTaskProposalRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
@@ -113,7 +119,13 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       { name: "ideal-state approve", kind: "write", mutates: true, exactApprovalHash: true, output: "json" },
       { name: "ideal-state export", kind: "read", mutates: false, output: "selected format" },
       { name: "ideal-state import-preview", kind: "compute", mutates: false, output: "json" },
-      { name: "ideal-state patterns", kind: "compute", mutates: false, output: "json" }
+      { name: "ideal-state patterns", kind: "compute", mutates: false, output: "json" },
+      { name: "ideal-state trace-append", kind: "write", mutates: true, exactBase: true, output: "json" },
+      { name: "ideal-state trace", kind: "read", mutates: false, bounded: true, output: "json" },
+      { name: "ideal-state coverage", kind: "diagnostic", mutates: false, output: "json" },
+      { name: "ideal-state scope-create", kind: "write", mutates: true, exactBase: true, output: "json" },
+      { name: "ideal-state scope-reconcile", kind: "write", mutates: true, failClosed: true, output: "json" },
+      { name: "ideal-state planning-audit", kind: "compute", mutates: false, output: "json" }
     ],
     contracts: contractNames().map((name) => ({ name, command: `omnplan-v2 schema ${name}` })),
     output: {

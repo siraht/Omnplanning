@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "artifactId": {
+      "type": "string",
+      "pattern": "^isa_[0-9a-f-]{36}$"
+    },
+    "expectedArtifactVersion": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "expectedManifestRevisionId": {
+      "type": "string",
+      "pattern": "^isar_[0-9a-f-]{36}$"
+    },
+    "expectedSemanticRootHash": {
+      "type": "string",
+      "pattern": "^isa-sem-v1:[a-f0-9]{64}$"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "principal_statement",
+            "intent_facet",
+            "principle",
+            "constraint",
+            "criterion",
+            "fog",
+            "project",
+            "route",
+            "task",
+            "decision",
+            "risk",
+            "stop_loss",
+            "monitor",
+            "evidence",
+            "forecast",
+            "evaluation",
+            "measurement",
+            "assumption",
+            "dependency",
+            "operating_guide",
+            "analysis",
+            "external_record"
+          ]
+        },
+        "revisionHash": {
+          "type": "string",
+          "pattern": "^(?:isa-component-v1|sha256):[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "revisionHash"
+      ],
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "principal_statement",
+            "intent_facet",
+            "principle",
+            "constraint",
+            "criterion",
+            "fog",
+            "project",
+            "route",
+            "task",
+            "decision",
+            "risk",
+            "stop_loss",
+            "monitor",
+            "evidence",
+            "forecast",
+            "evaluation",
+            "measurement",
+            "assumption",
+            "dependency",
+            "operating_guide",
+            "analysis",
+            "external_record"
+          ]
+        },
+        "revisionHash": {
+          "type": "string",
+          "pattern": "^(?:isa-component-v1|sha256):[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "revisionHash"
+      ],
+      "additionalProperties": false
+    },
+    "relation": {
+      "type": "string",
+      "enum": [
+        "derived_from_statement",
+        "derived_from_principle",
+        "enforces_constraint",
+        "protects_criterion",
+        "pursues_criterion",
+        "causal_hypothesis_for_criterion",
+        "measures_criterion",
+        "threatens_criterion",
+        "requires_criterion",
+        "informs_decision",
+        "resolves_fog",
+        "forecast_for_criterion",
+        "evidence_for_criterion",
+        "monitor_for_criterion",
+        "invalidates_if_changed",
+        "bridges_to_criterion"
+      ]
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lifecycle": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "review_needed",
+        "approved",
+        "retired"
+      ]
+    },
+    "authoringSource": {
+      "type": "string",
+      "enum": [
+        "human",
+        "assistant",
+        "deterministic_derivation",
+        "import"
+      ]
+    },
+    "validFrom": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "validUntil": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    }
+  },
+  "required": [
+    "id",
+    "artifactId",
+    "expectedArtifactVersion",
+    "expectedManifestRevisionId",
+    "expectedSemanticRootHash",
+    "source",
+    "target",
+    "relation",
+    "lifecycle",
+    "authoringSource",
+    "validFrom",
+    "actorSource",
+    "createdAt"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/operational-trace-v1.schema.json",
+  "title": "Omnplanning OperationalTraceInput v1"
+}

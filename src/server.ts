@@ -101,6 +101,7 @@ import {
   showISA
 } from "./isa/operations.js";
 import { ISARepository } from "./isa/repository.js";
+import { auditCriterionAwareProject } from "./isa/planningIntegration.js";
 
 type ActorSource = {
   actorId: string;
@@ -2980,6 +2981,67 @@ export function createApp(dependencies: AppDependencies = {}): Express {
       response.json({ committed: false, proposal: proposeISAPattern(request.params.patternId, String(request.body.artifactId ?? "")) });
     } catch (error) {
       response.status(400).json({ error: { code: "isa_pattern_invalid", message: validationErrorMessage(error, "ISA pattern proposal is invalid") } });
+    }
+  });
+
+  app.post("/api/ideal-states/:artifactId/traces", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-states/:artifactId/traces", () => {
+      try {
+        if (request.body.trace?.artifactId !== request.params.artifactId) throw new TypeError("trace artifactId must match the route artifactId");
+        return { status: 201, body: { committed: true, trace: isaRepository.appendOperationalTrace(request.body.trace) } };
+      } catch (error) {
+        const code = typeof error === "object" && error && "code" in error ? String(error.code) : "isa_trace_invalid";
+        return { status: code === "isa_concurrency_conflict" ? 409 : 400, body: { error: { code, message: validationErrorMessage(error, "ISA trace is invalid") } } };
+      }
+    });
+  });
+
+  app.post("/api/ideal-states/:artifactId/trace-traversals", (request, response) => {
+    try {
+      response.json(isaRepository.traverseOperationalTraces({ ...request.body, artifactId: request.params.artifactId }));
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_traversal_invalid", message: validationErrorMessage(error, "ISA traversal is invalid") } });
+    }
+  });
+
+  app.post("/api/ideal-states/:artifactId/pursuit-coverage", (request, response) => {
+    try {
+      response.json(isaRepository.pursuitCoverage(request.params.artifactId, request.body.work));
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_coverage_invalid", message: validationErrorMessage(error, "ISA coverage request is invalid") } });
+    }
+  });
+
+  app.post("/api/ideal-states/:artifactId/scope-packages", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-states/:artifactId/scope-packages", () => {
+      try {
+        return { status: 201, body: isaRepository.createScopePackage({ ...request.body, artifactId: request.params.artifactId }) };
+      } catch (error) {
+        return { status: 400, body: { error: { code: "isa_scope_package_invalid", message: validationErrorMessage(error, "ISA scope package is invalid") } } };
+      }
+    });
+  });
+
+  app.post("/api/ideal-state-scope-proposals/reconcile", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-state-scope-proposals/reconcile", () => {
+      try {
+        return { status: 200, body: isaRepository.reconcileScopeProposal({ proposal: request.body.proposal, reconciledAt: String(request.body.reconciledAt ?? new Date().toISOString()) }) };
+      } catch (error) {
+        return { status: 400, body: { error: { code: "isa_scope_reconciliation_invalid", message: validationErrorMessage(error, "ISA scope reconciliation is invalid") } } };
+      }
+    });
+  });
+
+  app.post("/api/ideal-state-planning-audits", (request, response) => {
+    try {
+      const linkIds = Array.isArray(request.body.linkIds) ? request.body.linkIds as string[] : [];
+      response.json({ committed: false, ...auditCriterionAwareProject({
+        project: request.body.project, bundle: request.body.bundle, links: request.body.links,
+        actorSource: request.body.actorSource, createdAt: request.body.createdAt,
+        idForLink: (_link, index) => linkIds[index]
+      }) });
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_planning_audit_invalid", message: validationErrorMessage(error, "ISA planning audit is invalid") } });
     }
   });
 
