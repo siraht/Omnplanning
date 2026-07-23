@@ -590,6 +590,7 @@ export const idealStateBundleSchema = z.object({
 }).strict();
 
 export type IdealStateArtifact = z.infer<typeof idealStateArtifactSchema>;
+export type GovernanceProfile = z.infer<typeof governanceProfileSchema>;
 export type IdealStateBundle = z.infer<typeof idealStateBundleSchema>;
 export type IdealStateCriterionRevision = z.infer<typeof criterionRevisionSchema>;
 export type VerificationPolicyRevision = z.infer<typeof verificationPolicyRevisionSchema>;
