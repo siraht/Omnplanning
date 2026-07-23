@@ -4,6 +4,7 @@ import { hashJson } from "../domain/validation.js";
 import { evidenceProposalSchema } from "../evidence/review.js";
 import { notificationSchema } from "../notifications/outbox.js";
 import { planningPortfolioRequestSchema } from "../planning/portfolio.js";
+import { isaArchiveSchema, type ISAArchive } from "../isa/archive.js";
 
 const nonEmpty = z.string().trim().min(1);
 const isoDate = z.string().datetime({ offset: true });
@@ -188,10 +189,11 @@ export function sealPortfolioArchive(body: PortfolioArchiveBody): PortfolioArchi
 }
 
 const workspaceBackupBodySchema = z.object({
-  contractVersion: z.enum(["1.0", "1.1"]),
+  contractVersion: z.enum(["1.0", "1.1", "1.2"]),
   exportedAt: isoDate,
   cases: z.array(caseArchiveSchema),
-  portfolios: z.array(portfolioArchiveSchema).optional()
+  portfolios: z.array(portfolioArchiveSchema).optional(),
+  idealStates: z.array(isaArchiveSchema).optional()
 });
 
 export const workspaceBackupSchema = workspaceBackupBodySchema.extend({ backupHash: nonEmpty }).superRefine((backup, context) => {
@@ -209,11 +211,23 @@ export const workspaceBackupSchema = workspaceBackupBodySchema.extend({ backupHa
   for (const [portfolioIndex, portfolio] of (backup.portfolios ?? []).entries()) for (const [memberIndex, member] of portfolio.request.cases.entries()) {
     if (!caseIds.has(member.caseId)) context.addIssue({ code: "custom", path: ["portfolios", portfolioIndex, "request", "cases", memberIndex], message: `portfolio member case is absent from workspace backup: ${member.caseId}` });
   }
+  const artifactIds = (backup.idealStates ?? []).map((archive) => archive.artifactId);
+  if (new Set(artifactIds).size !== artifactIds.length) context.addIssue({ code: "custom", path: ["idealStates"], message: "workspace backup contains duplicate ISA artifact IDs" });
+  for (const [index, artifact] of (backup.idealStates ?? []).entries()) {
+    if (artifact.scopeType === "case" && !caseIds.has(artifact.scopeId)) {
+      context.addIssue({ code: "custom", path: ["idealStates", index, "scopeId"], message: `case-scoped ISA is missing its case archive: ${artifact.scopeId}` });
+    }
+  }
 });
 
 export type WorkspaceBackup = z.infer<typeof workspaceBackupSchema>;
 
-export function sealWorkspaceBackup(cases: CaseArchive[], exportedAt = new Date().toISOString(), portfolios: PortfolioArchive[] = []): WorkspaceBackup {
-  const body = workspaceBackupBodySchema.parse({ contractVersion: "1.1", exportedAt, cases, portfolios });
+export function sealWorkspaceBackup(
+  cases: CaseArchive[],
+  exportedAt = new Date().toISOString(),
+  portfolios: PortfolioArchive[] = [],
+  idealStates: ISAArchive[] = []
+): WorkspaceBackup {
+  const body = workspaceBackupBodySchema.parse({ contractVersion: "1.2", exportedAt, cases, portfolios, idealStates });
   return workspaceBackupSchema.parse({ ...body, backupHash: hashJson(body) });
 }

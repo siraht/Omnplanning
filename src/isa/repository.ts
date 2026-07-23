@@ -141,6 +141,10 @@ function diffSummary(diff: ISADiff): ISAThreeWayReconciliation["candidateChanges
 export class ISARepository {
   constructor(readonly db: Database.Database) {}
 
+  listArtifactIds(): string[] {
+    return (this.db.prepare("SELECT id FROM isa_artifacts ORDER BY id").all() as Array<{ id: string }>).map((row) => row.id);
+  }
+
   currentBase(artifactId: string): ISABaseIdentity | null {
     const row = this.db.prepare(
       `SELECT current_approved_version, current_manifest_revision_id, current_semantic_root_hash,

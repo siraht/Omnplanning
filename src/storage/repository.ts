@@ -36,6 +36,7 @@ import {
   type PlanningPortfolioAnalysis,
   type PlanningPortfolioRequest
 } from "../planning/portfolio.js";
+import { ISARepository } from "../isa/repository.js";
 
 const CURRENT_EVENT_VERSION = 1;
 const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
@@ -827,14 +828,16 @@ export class PlanningRepository {
 
   exportWorkspaceBackup(now = new Date()): WorkspaceBackup {
     const exportedAt = now.toISOString();
+    const isa = new ISARepository(this.db);
     return sealWorkspaceBackup(
       this.listCases().map((record) => this.exportCaseArchive(record.id, now)),
       exportedAt,
-      this.listPortfolios().map((portfolio) => this.exportPortfolioArchive(portfolio.id, now))
+      this.listPortfolios().map((portfolio) => this.exportPortfolioArchive(portfolio.id, now)),
+      isa.listArtifactIds().map((artifactId) => isa.exportArchive(artifactId, exportedAt))
     );
   }
 
-  importWorkspaceBackup(input: unknown): { importedCaseIds: string[]; importedPortfolioIds: string[]; backupHash: string } {
+  importWorkspaceBackup(input: unknown): { importedCaseIds: string[]; importedPortfolioIds: string[]; importedArtifactIds: string[]; backupHash: string } {
     const backup = workspaceBackupSchema.parse(input);
     for (const archive of backup.cases) {
       if (this.db.prepare("SELECT 1 FROM planning_cases WHERE id = ?").get(archive.caseId)) {
@@ -842,13 +845,17 @@ export class PlanningRepository {
       }
     }
     for (const archive of backup.portfolios ?? []) if (this.db.prepare("SELECT 1 FROM planning_portfolios WHERE id = ?").get(archive.portfolioId)) throw new Error(`portfolio already exists: ${archive.portfolioId}`);
+    for (const archive of backup.idealStates ?? []) if (this.db.prepare("SELECT 1 FROM isa_artifacts WHERE id = ?").get(archive.artifactId)) throw new Error(`ISA artifact already exists: ${archive.artifactId}`);
     this.db.transaction(() => {
       for (const archive of backup.cases) this.insertArchivedCase(archive);
       for (const archive of backup.portfolios ?? []) this.insertArchivedPortfolio(archive);
+      const isa = new ISARepository(this.db);
+      for (const archive of backup.idealStates ?? []) isa.importArchive(archive);
     })();
     return {
       importedCaseIds: backup.cases.map((archive) => archive.caseId),
       importedPortfolioIds: (backup.portfolios ?? []).map((archive) => archive.portfolioId),
+      importedArtifactIds: (backup.idealStates ?? []).map((archive) => archive.artifactId),
       backupHash: backup.backupHash
     };
   }

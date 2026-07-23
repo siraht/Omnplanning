@@ -9,11 +9,15 @@ import { buildSampleWorld } from "../src/fixtures/sampleWorld.js";
 import { startInterview } from "../src/interview/workflow.js";
 import { analyzePlanningPortfolio, planningPortfolioRequestSchema } from "../src/planning/portfolio.js";
 import { seedWorldFromTemplate } from "../src/templates/templates.js";
+import { rehashIdealStateBundle } from "../src/isa/artifact.js";
+import { ISARepository } from "../src/isa/repository.js";
+import { isaCandidateApprovalHash } from "../src/isa/versioning.js";
 import {
   IdempotencyConflictError,
   LedgerIntegrityError,
   PlanningRepository
 } from "../src/storage/repository.js";
+import { validISABundle } from "./helpers/isaFixture.js";
 
 function withRepository(run: (repo: PlanningRepository) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "omnplanning-v2-"));
@@ -49,7 +53,7 @@ describe("repository and exports", () => {
   it("applies ordered migrations and enables foreign keys", () => {
     withRepository((repo) => {
       const versions = repo.db.prepare("SELECT version FROM schema_migrations ORDER BY version").all();
-      expect(versions).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }]);
+      expect(versions).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }]);
       expect(repo.db.pragma("foreign_keys", { simple: true })).toBe(1);
       expect(() =>
         repo.appendAuditEvent({
@@ -108,7 +112,7 @@ describe("repository and exports", () => {
       process.chdir(dir);
       const repo = new PlanningRepository(join(dir, "nested", "test.db"));
       try {
-        expect(repo.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get()).toEqual({ count: 6 });
+        expect(repo.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get()).toEqual({ count: 7 });
       } finally {
         repo.close();
       }
@@ -279,22 +283,29 @@ describe("repository and exports", () => {
       const analysis = analyzePlanningPortfolio(request);
       const previewHash = hashJson({ requestHash: analysis.requestHash, analysisHash: hashJson(analysis), memberSnapshots: draft.memberSnapshots });
       const approved = repo.approvePortfolio(request, analysis, draft.memberSnapshots, previewHash, "Approve portable program.", actor);
+      const isa = new ISARepository(repo.db);
+      const idealState = rehashIdealStateBundle(validISABundle());
+      const isaCandidate = isa.createCandidate({ bundle: idealState, expectedBase: null, actorSource: actor, createdAt: "2026-07-17T13:50:00.000Z" });
+      isa.approveCandidate({ candidateRevisionId: isaCandidate.envelope.candidateRevisionId, approvalHash: isaCandidateApprovalHash(isaCandidate.envelope), actorSource: actor, approvedAt: "2026-07-17T13:51:00.000Z" });
       const backup = repo.exportWorkspaceBackup(new Date("2026-07-17T14:00:00.000Z"));
-      expect(backup.contractVersion).toBe("1.1");
+      expect(backup.contractVersion).toBe("1.2");
       expect(backup.cases.map((item) => item.caseId).sort()).toEqual([first.case.id, second.case.id].sort());
       expect(backup.portfolios).toEqual([expect.objectContaining({ portfolioId: request.portfolioId, currentVersionId: approved.id, versions: [expect.objectContaining({ id: approved.id })] })]);
+      expect(backup.idealStates).toEqual([expect.objectContaining({ artifactId: idealState.artifact.id })]);
 
       const target = new PlanningRepository(":memory:");
       try {
         expect(target.importWorkspaceBackup(backup)).toMatchObject({
           importedCaseIds: expect.arrayContaining([first.case.id, second.case.id]),
           importedPortfolioIds: [request.portfolioId],
+          importedArtifactIds: [idealState.artifact.id],
           backupHash: backup.backupHash
         });
         expect(target.getWorld(first.case.id)).toEqual(first);
         expect(target.getPortfolio(request.portfolioId)).toMatchObject({ status: "approved", currentVersionId: approved.id, request });
         expect(target.listPortfolioVersions(request.portfolioId)).toEqual(repo.listPortfolioVersions(request.portfolioId));
         expect(target.listPortfolioLedger(request.portfolioId).map((entry) => entry.eventType)).toEqual(["portfolio_draft_saved", "portfolio_focus_set_approved"]);
+        expect(new ISARepository(target.db).exportArchive(idealState.artifact.id, backup.exportedAt)).toEqual(backup.idealStates?.[0]);
         expect(() => target.importWorkspaceBackup(backup)).toThrow(/case already exists/);
         expect(target.listCases()).toHaveLength(2);
       } finally {
@@ -303,6 +314,7 @@ describe("repository and exports", () => {
 
       const legacy = structuredClone(backup) as any;
       delete legacy.portfolios;
+      delete legacy.idealStates;
       legacy.contractVersion = "1.0";
       const { backupHash: _legacyHash, ...legacyBody } = legacy;
       legacy.backupHash = hashJson(legacyBody);
