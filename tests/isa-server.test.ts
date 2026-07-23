@@ -1,0 +1,87 @@
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createApp, type EngineGateway } from "../src/server.js";
+import { PlanningRepository } from "../src/storage/repository.js";
+
+const request = JSON.parse(readFileSync("examples/isa/authoring-website-launch.json", "utf8"));
+const engine: EngineGateway = {
+  async ping() { return { id: "ping", schemaVersion: 1, result: { ok: true } }; },
+  async request() { return { id: "request", schemaVersion: 1, result: {} }; }
+};
+
+describe("ideal-state HTTP lifecycle", () => {
+  let repository: PlanningRepository;
+  let server: Server;
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    repository = new PlanningRepository(":memory:");
+    server = createApp({ repository, engine }).listen(0);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    repository.close();
+  });
+
+  const headers = (key: string) => ({
+    "content-type": "application/json",
+    "idempotency-key": key,
+    "x-actor-id": "api-operator",
+    "x-actor-type": "user",
+    "x-actor-source": "ISA API acceptance test"
+  });
+
+  it("previews without writes and completes an idempotent candidate approval lifecycle", async () => {
+    const preview = await fetch(`${baseUrl}/api/ideal-states/preview`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ request })
+    });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({ committed: false, approvable: true });
+    expect(repository.db.prepare("SELECT COUNT(*) AS count FROM isa_artifacts").get()).toEqual({ count: 0 });
+
+    const create = () => fetch(`${baseUrl}/api/ideal-states`, {
+      method: "POST", headers: headers("create-website-isa"), body: JSON.stringify({ request })
+    });
+    const createdResponse = await create();
+    expect(createdResponse.status).toBe(201);
+    const created = await createdResponse.json() as any;
+    const replay = await create();
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual(created);
+
+    const revisionId = created.candidate.envelope.candidateRevisionId;
+    const artifactId = created.candidate.bundle.artifact.id;
+    expect(await (await fetch(`${baseUrl}/api/ideal-state-candidates/${revisionId}/audit`)).json()).toMatchObject({ coverage: expect.any(Object) });
+    expect(await (await fetch(`${baseUrl}/api/ideal-state-candidates/${revisionId}/diff`)).json()).toMatchObject({ base: null });
+    const approve = await fetch(`${baseUrl}/api/ideal-state-candidates/${revisionId}/approve`, {
+      method: "POST", headers: headers("approve-website-isa"),
+      body: JSON.stringify({ approvalHash: created.candidate.approvalHash, approvedAt: "2026-07-23T21:01:00.000Z" })
+    });
+    expect(approve.status).toBe(200);
+    expect(await approve.json()).toMatchObject({ candidate: { status: "approved", approvedVersion: 1 } });
+    const portable = await fetch(`${baseUrl}/api/ideal-states/${artifactId}/export?profile=portable&format=markdown&freshnessCutoff=2026-07-23T21:01:00.000Z`);
+    expect(portable.headers.get("content-type")).toContain("text/markdown");
+    const markdown = await portable.text();
+    const imported = await fetch(`${baseUrl}/api/ideal-states/import-preview`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ markdown })
+    });
+    expect(await imported.json()).toMatchObject({ committed: false, replacementEligible: true, bundle: { artifact: { id: artifactId } } });
+  });
+
+  it("rejects an approval hash that does not bind the candidate", async () => {
+    const created = await (await fetch(`${baseUrl}/api/ideal-states`, {
+      method: "POST", headers: headers("create-for-invalid-approval"), body: JSON.stringify({ request })
+    })).json() as any;
+    const response = await fetch(`${baseUrl}/api/ideal-state-candidates/${created.candidate.envelope.candidateRevisionId}/approve`, {
+      method: "POST", headers: headers("invalid-approval"),
+      body: JSON.stringify({ approvalHash: "isa-approval-v1:" + "0".repeat(64), approvedAt: "2026-07-23T21:01:00.000Z" })
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: "isa_integrity_error" } });
+  });
+});

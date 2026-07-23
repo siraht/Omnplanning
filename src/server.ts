@@ -91,6 +91,16 @@ import {
   previewPlanningPortfolio,
   restorePortfolioVersionToDraft
 } from "./planning/portfolioService.js";
+import { auditISAReadiness, compileISAAuthoringRequest } from "./isa/authoring.js";
+import { isaExportProfileSchema, previewISAMarkdownImport } from "./isa/export.js";
+import {
+  approveISACandidate,
+  createAuthoredISACandidate,
+  diffISACandidate,
+  exportApprovedISA,
+  showISA
+} from "./isa/operations.js";
+import { ISARepository } from "./isa/repository.js";
 
 type ActorSource = {
   actorId: string;
@@ -239,6 +249,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   const repository = dependencies.repository ?? new PlanningRepository(process.env.OMNPLANNING_DB);
   const engine = dependencies.engine ?? new EngineClient();
   const omndiction = dependencies.omndiction ?? new OmndictionClient();
+  const isaRepository = new ISARepository(repository.db);
   const assistantProvider = dependencies.assistantProvider;
   const pendingMutations = new Map<string, PendingMutation>();
   app.disable("x-powered-by");
@@ -2843,6 +2854,121 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     void executeMutation(request, response, "POST:/api/compute/:id/cancel", () =>
       unavailable("computation_cancellation", "Phase 3+ durable compute jobs")
     );
+  });
+
+  app.post("/api/ideal-states/preview", (request, response) => {
+    try {
+      const compiled = compileISAAuthoringRequest(request.body.request);
+      response.json({
+        committed: false,
+        operation: "ideal-state.create",
+        approvable: compiled.approvable,
+        governance: compiled.governance,
+        audit: auditISAReadiness(compiled.bundle),
+        bundle: compiled.bundle,
+        currentState: compiled.currentState
+      });
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_authoring_invalid", message: validationErrorMessage(error, "ISA authoring request is invalid") } });
+    }
+  });
+
+  app.post("/api/ideal-states", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-states", (actorSource) => {
+      try {
+        return {
+          status: 201,
+          body: createAuthoredISACandidate({
+            repository: isaRepository,
+            request: request.body.request,
+            actorSource,
+            ...(request.body.expiresAt ? { expiresAt: String(request.body.expiresAt) } : {})
+          })
+        };
+      } catch (error) {
+        return { status: 400, body: { error: { code: "isa_candidate_invalid", message: validationErrorMessage(error, "ISA candidate is invalid") } } };
+      }
+    });
+  });
+
+  app.get("/api/ideal-states/:artifactId", (request, response) => {
+    try {
+      response.json(showISA(isaRepository, { artifactId: request.params.artifactId }));
+    } catch (error) {
+      response.status(404).json({ error: { code: "isa_not_found", message: validationErrorMessage(error, "ISA not found") } });
+    }
+  });
+
+  app.get("/api/ideal-state-scopes/:scopeId", (request, response) => {
+    try {
+      response.json(showISA(isaRepository, { scopeId: request.params.scopeId }));
+    } catch (error) {
+      response.status(404).json({ error: { code: "isa_not_found", message: validationErrorMessage(error, "ISA not found") } });
+    }
+  });
+
+  app.get("/api/ideal-state-candidates/:revisionId/audit", (request, response) => {
+    const candidate = isaRepository.getCandidate(request.params.revisionId);
+    if (!candidate) {
+      response.status(404).json({ error: { code: "isa_candidate_not_found", message: "ISA candidate not found" } });
+      return;
+    }
+    response.json({ candidateRevisionId: request.params.revisionId, ...auditISAReadiness(candidate.bundle) });
+  });
+
+  app.get("/api/ideal-state-candidates/:revisionId/diff", (request, response) => {
+    try {
+      response.json(diffISACandidate(isaRepository, request.params.revisionId));
+    } catch (error) {
+      response.status(404).json({ error: { code: "isa_candidate_not_found", message: validationErrorMessage(error, "ISA candidate not found") } });
+    }
+  });
+
+  app.post("/api/ideal-state-candidates/:revisionId/approve", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-state-candidates/:revisionId/approve", (actorSource) => {
+      try {
+        return {
+          status: 200,
+          body: approveISACandidate({
+            repository: isaRepository,
+            candidateRevisionId: request.params.revisionId,
+            approvalHash: String(request.body.approvalHash ?? ""),
+            actorSource,
+            approvedAt: String(request.body.approvedAt ?? new Date().toISOString())
+          })
+        };
+      } catch (error) {
+        const code = typeof error === "object" && error && "code" in error ? String(error.code) : "isa_approval_invalid";
+        return { status: code === "isa_concurrency_conflict" ? 409 : 400, body: { error: { code, message: validationErrorMessage(error, "ISA approval is invalid") } } };
+      }
+    });
+  });
+
+  app.get("/api/ideal-states/:artifactId/export", (request, response) => {
+    try {
+      const profile = isaExportProfileSchema.parse(String(request.query.profile ?? "human"));
+      const format = String(request.query.format ?? "json");
+      if (format !== "json" && format !== "markdown") throw new TypeError("format must be json or markdown");
+      const exported = exportApprovedISA({
+        repository: isaRepository,
+        artifactId: request.params.artifactId,
+        profile,
+        format,
+        ...(request.query.freshnessCutoff ? { freshnessCutoff: String(request.query.freshnessCutoff) } : {})
+      });
+      if (typeof exported === "string") response.type("text/markdown").send(exported);
+      else response.json(exported);
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_export_invalid", message: validationErrorMessage(error, "ISA export is invalid") } });
+    }
+  });
+
+  app.post("/api/ideal-states/import-preview", (request, response) => {
+    if (typeof request.body.markdown !== "string") {
+      response.status(400).json({ error: { code: "isa_markdown_required", message: "markdown is required" } });
+      return;
+    }
+    response.json({ committed: false, ...previewISAMarkdownImport(request.body.markdown) });
   });
 
   const webDistribution = resolve(findPackageRoot(import.meta.url), "web-dist");
