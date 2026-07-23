@@ -111,6 +111,8 @@ import { sealCurrentStateSnapshot } from "./isa/assessment.js";
 import { previewAnalysisPurposeSlice } from "./isa/purpose.js";
 import { analysisPurposeSliceSchema, type AnalysisReceipt } from "./isa/interoperability.js";
 import { evaluateLongitudinalEvidenceHealth, projectDirectionPortfolioHealth } from "./isa/longitudinal.js";
+import { ISAJobRepository } from "./isa/jobs.js";
+import { ISAJobRunner } from "./isa/jobRunner.js";
 
 type ActorSource = {
   actorId: string;
@@ -269,6 +271,9 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   const engine = dependencies.engine ?? new EngineClient();
   const omndiction = dependencies.omndiction ?? new OmndictionClient();
   const isaRepository = new ISARepository(repository.db);
+  const isaJobs = new ISAJobRepository(repository.db);
+  isaJobs.recoverInterrupted();
+  const isaJobRunner = new ISAJobRunner(repository.db, isaJobs);
   const assistantProvider = dependencies.assistantProvider;
   const pendingMutations = new Map<string, PendingMutation>();
 
@@ -3038,6 +3043,45 @@ export function createApp(dependencies: AppDependencies = {}): Express {
 
   app.get("/api/ideal-state-hierarchy", (request, response) => {
     response.json({ memberships: isaRepository.listHierarchyMemberships(request.query.artifact ? String(request.query.artifact) : undefined) });
+  });
+
+  app.post("/api/ideal-state-jobs", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-state-jobs", () => {
+      try {
+        const queued = isaJobs.create({ operation: request.body.operation, input: request.body.input, budget: request.body.budget });
+        return { status: 202, body: { committed: true, job: isaJobRunner.start(queued.id) } };
+      } catch (error) {
+        return { status: 400, body: { error: { code: "isa_job_invalid", message: validationErrorMessage(error, "ISA job request is invalid") } } };
+      }
+    });
+  });
+
+  app.get("/api/ideal-state-jobs/:jobId", (request, response) => {
+    const job = isaJobs.get(request.params.jobId);
+    if (!job) response.status(404).json({ error: { code: "isa_job_not_found", message: "ISA job not found" } });
+    else response.json({ job });
+  });
+
+  app.post("/api/ideal-state-jobs/:jobId/cancel", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-state-jobs/:jobId/cancel", async () => {
+      try {
+        return { status: 200, body: { committed: true, job: await isaJobRunner.cancel(request.params.jobId) } };
+      } catch (error) {
+        return { status: 404, body: { error: { code: "isa_job_not_found", message: validationErrorMessage(error, "ISA job not found") } } };
+      }
+    });
+  });
+
+  app.post("/api/ideal-state-jobs/:jobId/retry", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-state-jobs/:jobId/retry", () => {
+      try {
+        const queued = isaJobs.retry(request.params.jobId);
+        return { status: 202, body: { committed: true, job: isaJobRunner.start(queued.id) } };
+      } catch (error) {
+        const missing = /not found/.test(validationErrorMessage(error, ""));
+        return { status: missing ? 404 : 409, body: { error: { code: missing ? "isa_job_not_found" : "isa_job_not_retryable", message: validationErrorMessage(error, "ISA job cannot be retried") } } };
+      }
+    });
   });
 
   app.post("/api/ideal-state-hierarchy/memberships", (request, response) => {

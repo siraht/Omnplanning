@@ -1,0 +1,10 @@
+{
+  "operation": "hierarchy",
+  "input": {
+    "cursor": 0
+  },
+  "budget": {
+    "maxItems": 250,
+    "maxOutputBytes": 1048576
+  }
+}

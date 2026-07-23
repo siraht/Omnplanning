@@ -56,6 +56,8 @@ import { analysisPurposeSliceSchema } from "./isa/interoperability.js";
 import { OmndictionClient } from "./omndiction/client.js";
 import { omndictionScenarioSpecSchema, serviceCapacityScenarioSpecSchema } from "./omndiction/contracts.js";
 import { evaluateLongitudinalEvidenceHealth, projectDirectionPortfolioHealth } from "./isa/longitudinal.js";
+import { ISAJobRepository, isaJobRequestSchema, type ISAJobRecord } from "./isa/jobs.js";
+import { ISAJobRunner } from "./isa/jobRunner.js";
 
 const program = new Command();
 
@@ -1051,6 +1053,71 @@ idealState
   .description("Project recorded monitor, expiry, recurrence, consent, or revision signals into reopen actions.")
   .requiredOption("--input <path>", "reevaluation request JSON")
   .action((options: { input: string }) => { process.stdout.write(JSON.stringify(assessReevaluation(JSON.parse(readFileSync(options.input, "utf8"))), null, 2) + "\n"); });
+
+const jobs = program.command("job").description("Run and control durable bounded ISA batch operations.");
+
+async function waitForISAJob(repository: ISAJobRepository, id: string, timeoutMs = 60_000): Promise<ISAJobRecord> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const job = repository.getRequired(id);
+    if (["completed", "partial", "failed", "cancelled", "interrupted"].includes(job.status)) return job;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`ISA job ${id} did not reach a terminal state within ${timeoutMs}ms`);
+}
+
+jobs.command("submit")
+  .description("Persist and execute one frozen audit, impact, export, or hierarchy request.")
+  .requiredOption("--input <path>", "ideal-state-job request JSON")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action(async (options: { input: string; db: string }) => {
+    const request = isaJobRequestSchema.parse(JSON.parse(readFileSync(options.input, "utf8")));
+    const storage = new PlanningRepository(options.db);
+    try {
+      const repository = new ISAJobRepository(storage.db);
+      const queued = repository.create(request);
+      new ISAJobRunner(storage.db, repository).start(queued.id);
+      const job = await waitForISAJob(repository, queued.id);
+      process.stdout.write(JSON.stringify({ committed: true, job }, null, 2) + "\n");
+      if (job.status === "failed" || job.status === "interrupted") process.exitCode = 1;
+    } finally { storage.close(); }
+  });
+
+jobs.command("show")
+  .description("Show progress, completeness, diagnostics, and any atomic result for one ISA job.")
+  .requiredOption("--job <id>", "ISA job id")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { job: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try { process.stdout.write(JSON.stringify({ job: new ISAJobRepository(storage.db).getRequired(options.job) }, null, 2) + "\n"); }
+    finally { storage.close(); }
+  });
+
+jobs.command("cancel")
+  .description("Durably request cancellation; queued work stops immediately and partial output is never published.")
+  .requiredOption("--job <id>", "ISA job id")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { job: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try { process.stdout.write(JSON.stringify({ committed: true, job: new ISAJobRepository(storage.db).requestCancellation(options.job) }, null, 2) + "\n"); }
+    finally { storage.close(); }
+  });
+
+jobs.command("retry")
+  .description("Execute a new job from the exact immutable inputs and budget of a terminal job.")
+  .requiredOption("--job <id>", "terminal ISA job id")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action(async (options: { job: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      const repository = new ISAJobRepository(storage.db);
+      const queued = repository.retry(options.job);
+      new ISAJobRunner(storage.db, repository).start(queued.id);
+      const job = await waitForISAJob(repository, queued.id);
+      process.stdout.write(JSON.stringify({ committed: true, job }, null, 2) + "\n");
+      if (job.status === "failed" || job.status === "interrupted") process.exitCode = 1;
+    } finally { storage.close(); }
+  });
 
 async function run(): Promise<void> {
   if (process.argv.length === 2) {

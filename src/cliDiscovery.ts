@@ -20,6 +20,7 @@ import { reevaluationSignalSchema } from "./isa/evaluationLifecycle.js";
 import { directionHealthInputSchema, longitudinalMonitorInputSchema } from "./isa/longitudinal.js";
 import { hierarchyMembershipSchema } from "./isa/hierarchy.js";
 import { revisionImpactRequestSchema } from "./isa/revisionImpact.js";
+import { isaJobRequestSchema } from "./isa/jobs.js";
 
 export const CLI_CONTRACT_VERSION = "1.0.0";
 
@@ -39,6 +40,7 @@ const contractSchemas = {
   "ideal-state-direction-health": directionHealthInputSchema,
   "ideal-state-hierarchy-membership": hierarchyMembershipSchema,
   "ideal-state-revision-impact": revisionImpactRequestSchema,
+  "ideal-state-job": isaJobRequestSchema,
   "planning-methods": planningMethodRequestSchema,
   "method-task-proposal": methodTaskProposalRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
@@ -151,6 +153,10 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       ,{ name: "ideal-state hierarchy-approve", kind: "write", mutates: true, exactBase: true, output: "json" }
       ,{ name: "ideal-state longitudinal-health", kind: "compute", mutates: false, output: "json" }
       ,{ name: "ideal-state direction-health", kind: "compute", mutates: false, output: "json" }
+      ,{ name: "job submit", kind: "compute-and-write", mutates: true, bounded: true, cancellable: true, output: "json" }
+      ,{ name: "job show", kind: "read", mutates: false, output: "json" }
+      ,{ name: "job cancel", kind: "write", mutates: true, output: "json" }
+      ,{ name: "job retry", kind: "compute-and-write", mutates: true, exactInputs: true, output: "json" }
     ],
     contracts: contractNames().map((name) => ({ name, command: `omnplan-v2 schema ${name}` })),
     output: {

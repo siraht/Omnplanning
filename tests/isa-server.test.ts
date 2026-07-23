@@ -135,6 +135,40 @@ describe("ideal-state HTTP lifecycle", () => {
     expect(repository.db.prepare("SELECT COUNT(*) AS count FROM isa_artifacts").get()).toEqual({ count: 0 });
   });
 
+  it("runs, inspects, and exactly retries a persisted ISA batch job", async () => {
+    const created = await (await fetch(`${baseUrl}/api/ideal-states`, {
+      method: "POST", headers: headers("create-for-job"), body: JSON.stringify({ request })
+    })).json() as any;
+    const submitted = await fetch(`${baseUrl}/api/ideal-state-jobs`, {
+      method: "POST", headers: headers("submit-audit-job"), body: JSON.stringify({
+        operation: "audit", input: { candidateRevisionId: created.candidate.envelope.candidateRevisionId },
+        budget: { maxOutputBytes: 1_000_000 }
+      })
+    });
+    expect(submitted.status).toBe(202);
+    const first = (await submitted.json() as any).job;
+    let shown: any;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      shown = await (await fetch(`${baseUrl}/api/ideal-state-jobs/${first.id}`)).json();
+      if (["completed", "partial", "failed"].includes(shown.job.status)) break;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(shown).toMatchObject({ job: { status: "completed", inputHash: first.inputHash, output: { semanticRootHash: created.candidate.bundle.artifact.semanticRootHash } } });
+
+    const retried = await fetch(`${baseUrl}/api/ideal-state-jobs/${first.id}/retry`, {
+      method: "POST", headers: headers("retry-audit-job"), body: "{}"
+    });
+    expect(retried.status).toBe(202);
+    const retryBody = await retried.json() as any;
+    expect(retryBody).toMatchObject({ committed: true, job: { status: "running", parentJobId: first.id, inputHash: first.inputHash } });
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const retryStatus = await (await fetch(`${baseUrl}/api/ideal-state-jobs/${retryBody.job.id}`)).json() as any;
+      if (retryStatus.job.status === "completed") break;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect((await (await fetch(`${baseUrl}/api/ideal-state-jobs/${retryBody.job.id}`)).json() as any).job.status).toBe("completed");
+  });
+
   it("serves non-mutating longitudinal and direction-health projections with honest boundaries", async () => {
     const longitudinal = await fetch(`${baseUrl}/api/ideal-state-health/longitudinal`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({

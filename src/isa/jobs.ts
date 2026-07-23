@@ -24,6 +24,12 @@ export const isaJobBudgetSchema = z.object({
 }).default({ maxNodes: 50_000, maxEdges: 500_000, maxDepth: 32, maxItems: 50_000, maxOutputBytes: 5 * 1024 * 1024 });
 export type ISAJobBudget = z.infer<typeof isaJobBudgetSchema>;
 
+export const isaJobRequestSchema = z.object({
+  operation: isaJobOperationSchema,
+  input: z.unknown(),
+  budget: isaJobBudgetSchema.optional()
+});
+
 const progressSchema = z.object({
   phase: z.string().min(1),
   completedUnits: z.number().int().nonnegative(),

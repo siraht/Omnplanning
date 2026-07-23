@@ -65,6 +65,13 @@ describe.sequential("ideal-state CLI lifecycle", () => {
     const approved = run(["ideal-state", "approve", "--candidate", candidateId, "--approve-hash", approvalHash, "--approved-at", "2026-07-23T21:01:00.000Z", "--db", database]);
     expect(approved.status, approved.stderr).toBe(0);
     expect(JSON.parse(approved.stdout)).toMatchObject({ committed: true, candidate: { status: "approved", approvedVersion: 1 } });
+    const jobRequest = join(directory, "audit-job.json");
+    writeFileSync(jobRequest, JSON.stringify({ operation: "audit", input: { artifactId }, budget: { maxOutputBytes: 1_000_000 } }));
+    const job = run(["job", "submit", "--input", jobRequest, "--db", database]);
+    expect(job.status, job.stderr).toBe(0);
+    const jobBody = JSON.parse(job.stdout);
+    expect(jobBody).toMatchObject({ committed: true, job: { status: "completed", output: { semanticRootHash: created.candidate.bundle.artifact.semanticRootHash } } });
+    expect(JSON.parse(run(["job", "show", "--job", jobBody.job.id, "--db", database]).stdout)).toMatchObject({ job: { outputHash: jobBody.job.outputHash } });
     const markdown = run(["ideal-state", "export", "--artifact", artifactId, "--profile", "portable", "--format", "markdown", "--freshness-cutoff", "2026-07-23T21:01:00.000Z", "--db", database]);
     expect(markdown.status, markdown.stderr).toBe(0);
     const markdownPath = join(directory, "portable.md");
