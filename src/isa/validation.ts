@@ -104,6 +104,9 @@ function allRevisionIds(bundle: IdealStateBundle): Set<string> {
   return new Set([
     ...bundle.principalStatements,
     ...bundle.intentFacets,
+    bundle.problem,
+    bundle.vision,
+    bundle.goal,
     ...bundle.stakeholders,
     ...bundle.stakeholderTensions,
     ...bundle.principles,
@@ -141,6 +144,9 @@ export function validateIdealStateBundle(input: unknown): ISAValidationResult {
   const diagnostics: ISADiagnostic[] = [];
   const allRevisions = allRevisionIds(bundle);
   const manifestRefs = [
+    bundle.artifact.problemRevisionId,
+    bundle.artifact.visionRevisionId,
+    bundle.artifact.goalRevisionId,
     ...bundle.artifact.principalStatementRevisionIds,
     ...bundle.artifact.intentFacetRevisionIds,
     ...bundle.artifact.stakeholderRevisionIds,
@@ -172,6 +178,9 @@ export function validateIdealStateBundle(input: unknown): ISAValidationResult {
   const everyRevision = [
     ...bundle.principalStatements,
     ...bundle.intentFacets,
+    bundle.problem,
+    bundle.vision,
+    bundle.goal,
     ...bundle.stakeholders,
     ...bundle.stakeholderTensions,
     ...bundle.principles,

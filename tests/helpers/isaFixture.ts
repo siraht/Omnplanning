@@ -26,9 +26,9 @@ export function validISABundle(): IdealStateBundle {
       scopeId: "project.test",
       title: "A small testable ideal state",
       governanceProfile: "essential",
-      problemRevisionId: "problem-r1",
-      visionRevisionId: "vision-r1",
-      goalRevisionId: "goal-r1",
+      problemRevisionId: "ipbr_12121212-1212-4212-8212-121212121212",
+      visionRevisionId: "ivsr_13131313-1313-4313-8313-131313131313",
+      goalRevisionId: "iglr_14141414-1414-4414-8414-141414141414",
       principalStatementRevisionIds: [principalRevisionId],
       intentFacetRevisionIds: [facetRevisionId],
       stakeholderRevisionIds: [],
@@ -92,6 +92,52 @@ export function validISABundle(): IdealStateBundle {
       },
       componentHash: component("b")
     }],
+    problem: {
+      entityType: "problem",
+      entityId: "ipb_12121212-1212-4212-8212-121212121211",
+      revisionId: "ipbr_12121212-1212-4212-8212-121212121212",
+      schemaVersion: 1,
+      createdAt: at,
+      actorSource,
+      provenance: [],
+      content: {
+        statement: "Delivery can be declared complete without durable contract evidence.",
+        whyItMatters: "Activity must not be confused with the desired result.",
+        sourceStatementIds: [principalId]
+      },
+      componentHash: component("1")
+    },
+    vision: {
+      entityType: "vision",
+      entityId: "ivs_13131313-1313-4313-8313-131313131312",
+      revisionId: "ivsr_13131313-1313-4313-8313-131313131313",
+      schemaVersion: 1,
+      createdAt: at,
+      actorSource,
+      provenance: [],
+      content: {
+        experientialDescription: "The owner can inspect why delivery is accepted and resume from durable evidence.",
+        boundaries: ["No task checkbox substitutes for outcome evidence."],
+        sourceStatementIds: [principalId]
+      },
+      componentHash: component("2")
+    },
+    goal: {
+      entityType: "goal",
+      entityId: "igl_14141414-1414-4414-8414-141414141413",
+      revisionId: "iglr_14141414-1414-4414-8414-141414141414",
+      schemaVersion: 1,
+      createdAt: at,
+      actorSource,
+      provenance: [],
+      content: {
+        statement: "Ship a deliverable that satisfies the accepted contract.",
+        scope: "The declared project deliverable.",
+        horizon: "By 2026-08-23T12:00:00.000Z.",
+        sourceStatementIds: [principalId]
+      },
+      componentHash: component("3")
+    },
     stakeholders: [],
     stakeholderTensions: [],
     principles: [],

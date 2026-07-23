@@ -64,6 +64,25 @@ export const intentFacetRevisionSchema = revisionEnvelope("intent_facet", "ifc",
   reviewState: z.enum(["proposed", "reviewed", "rejected"])
 }).strict());
 
+export const problemRevisionSchema = revisionEnvelope("problem", "ipb", z.object({
+  statement: nonEmpty,
+  whyItMatters: nonEmpty,
+  sourceStatementIds: z.array(machineId("ips")).min(1)
+}).strict());
+
+export const visionRevisionSchema = revisionEnvelope("vision", "ivs", z.object({
+  experientialDescription: nonEmpty,
+  boundaries: z.array(nonEmpty),
+  sourceStatementIds: z.array(machineId("ips")).min(1)
+}).strict());
+
+export const goalRevisionSchema = revisionEnvelope("goal", "igl", z.object({
+  statement: nonEmpty,
+  scope: nonEmpty,
+  horizon: nonEmpty,
+  sourceStatementIds: z.array(machineId("ips")).min(1)
+}).strict());
+
 export const stakeholderRevisionSchema = revisionEnvelope("stakeholder", "ist", z.object({
   identityOrRole: nonEmpty,
   affectedAreas: z.array(nonEmpty).min(1),
@@ -521,9 +540,9 @@ export const idealStateArtifactSchema = z.object({
   scopeId: nonEmpty,
   title: nonEmpty,
   governanceProfile: governanceProfileSchema,
-  problemRevisionId: nonEmpty,
-  visionRevisionId: nonEmpty,
-  goalRevisionId: nonEmpty,
+  problemRevisionId: revisionId("ipb"),
+  visionRevisionId: revisionId("ivs"),
+  goalRevisionId: revisionId("igl"),
   principalStatementRevisionIds: z.array(revisionId("ips")).min(1),
   intentFacetRevisionIds: z.array(revisionId("ifc")).min(1),
   stakeholderRevisionIds: z.array(revisionId("ist")),
@@ -554,6 +573,9 @@ export const idealStateBundleSchema = z.object({
   artifact: idealStateArtifactSchema,
   principalStatements: z.array(principalStatementRevisionSchema),
   intentFacets: z.array(intentFacetRevisionSchema),
+  problem: problemRevisionSchema,
+  vision: visionRevisionSchema,
+  goal: goalRevisionSchema,
   stakeholders: z.array(stakeholderRevisionSchema),
   stakeholderTensions: z.array(stakeholderTensionRevisionSchema),
   principles: z.array(principleRevisionSchema),
