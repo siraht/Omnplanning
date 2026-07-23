@@ -18,7 +18,7 @@ const contracts = [
   ["learning-record", learningRecordSchema]
 ] as const;
 
-const readJson = (path: string): unknown => JSON.parse(readFileSync(resolve(path), "utf8"));
+const readJson = (path: string): Record<string, unknown> => JSON.parse(readFileSync(resolve(path), "utf8"));
 
 describe("generated ISA public contracts", () => {
   for (const [slug, zodSchema] of contracts) {
@@ -32,16 +32,16 @@ describe("generated ISA public contracts", () => {
   }
 
   it("keeps mutable assessment claims outside the approved ideal-state artifact", () => {
-    const bundle = readJson("contracts/isa/ideal-state-bundle-v1.example.json") as Record<string, unknown>;
-    const snapshot = readJson("contracts/isa/current-state-v1.example.json") as Record<string, unknown>;
+    const bundle = readJson("contracts/isa/ideal-state-bundle-v1.example.json");
+    const snapshot = readJson("contracts/isa/current-state-v1.example.json");
     const artifact = bundle.artifact as Record<string, unknown>;
     expect(idealStateBundleSchema.safeParse({ ...bundle, artifact: { ...artifact, currentClaimIds: snapshot.currentClaimIds } }).success).toBe(false);
     expect(currentStateSnapshotSchema.safeParse({ ...snapshot, criterionRevisionIds: artifact.criterionRevisionIds }).success).toBe(false);
   });
 
   it("requires evaluations and gaps to bind exact immutable inputs", () => {
-    const evaluation = readJson("contracts/isa/criterion-evaluation-v1.example.json") as Record<string, unknown>;
-    const gap = readJson("contracts/isa/gap-assessment-v1.example.json") as Record<string, unknown>;
+    const evaluation = readJson("contracts/isa/criterion-evaluation-v1.example.json");
+    const gap = readJson("contracts/isa/gap-assessment-v1.example.json");
     const missingPolicyHash = { ...evaluation };
     delete missingPolicyHash.verificationPolicyHash;
     expect(criterionEvaluationRecordSchema.safeParse(missingPolicyHash).success).toBe(false);

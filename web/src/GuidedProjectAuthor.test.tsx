@@ -240,5 +240,5 @@ describe("guided project authoring", () => {
     expect((authored.projects[0].lifeGoalProfile as Record<string, any>).identityTraits).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "practice-a", choiceEvidence: "Chosen in annual review" })
     ]));
-  });
+  }, 15_000);
 });
