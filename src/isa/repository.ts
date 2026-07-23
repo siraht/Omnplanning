@@ -339,6 +339,42 @@ export class ISARepository {
     })();
   }
 
+  restoreApprovedVersionAsCandidate(input: {
+    artifactId: string;
+    sourceVersion: number;
+    expectedBase: ISABaseIdentity;
+    candidateRevisionId: string;
+    actorSource: Record<string, unknown>;
+    createdAt: string;
+  }): StoredISACandidate {
+    const current = this.currentBase(input.artifactId);
+    if (!current || !sameBase(current, input.expectedBase)) {
+      const source = this.getApprovedBundle(input.artifactId, input.sourceVersion);
+      if (!source) throw new Error(`approved ISA version not found: ${input.artifactId}@${input.sourceVersion}`);
+      throw new ISAConcurrencyError(this.reconcileUnstoredCandidate(source, input.expectedBase, current, input.candidateRevisionId));
+    }
+    const source = this.getApprovedBundle(input.artifactId, input.sourceVersion);
+    if (!source) throw new Error(`approved ISA version not found: ${input.artifactId}@${input.sourceVersion}`);
+    const restored = structuredClone(source);
+    restored.artifact.version = current.version + 1;
+    restored.artifact.revisionId = input.candidateRevisionId;
+    restored.artifact.approvedAt = input.createdAt;
+    return this.db.transaction(() => {
+      const candidate = this.createCandidate({
+        bundle: restored,
+        expectedBase: current,
+        actorSource: input.actorSource,
+        createdAt: input.createdAt
+      });
+      this.appendEvent(input.artifactId, "isa_version_restore_staged", {
+        sourceVersion: input.sourceVersion,
+        candidateRevisionId: candidate.envelope.candidateRevisionId,
+        sourceSemanticRootHash: source.artifact.semanticRootHash
+      }, input.actorSource, input.createdAt);
+      return candidate;
+    })();
+  }
+
   appendCurrentState(input: unknown): CurrentStateSnapshot {
     const snapshot = currentStateSnapshotSchema.parse(input);
     const { snapshotHash, ...body } = snapshot;
