@@ -186,7 +186,9 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
     api<PursuitCoverage>(`/api/ideal-states/${encodeURIComponent(approved.artifact.id)}/pursuit-coverage`, {
       method: "POST",
       body: JSON.stringify({ work: world.tasks.map((task) => ({ id: task.id })) })
-    }).then((result) => { if (active) setPursuitCoverage(result); })
+    }).then((result) => {
+      if (active && Array.isArray(result.tracedWorkIds) && Array.isArray(result.untracedWorkIds) && Array.isArray(result.pursuedCriterionIds) && Array.isArray(result.uncoveredRequiredCriterionIds)) setPursuitCoverage(result);
+    })
       .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Could not audit plan-to-intent coverage."); });
     return () => { active = false; };
   }, [approved, world.tasks]);
@@ -317,7 +319,7 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
           {pursuitCoverage.untracedWorkIds.length > 0 && <details><summary>Inspect untraced task identities</summary><ul>{pursuitCoverage.untracedWorkIds.map((id) => <li key={id}><code translate="no">{id}</code></li>)}</ul></details>}
           <p><strong>Coverage is not completion.</strong> Task status cannot satisfy an outcome criterion; only a separate eligible evaluation can do that.</p>
         </section>}
-        {approved && <IdealStateEvaluationPanel bundle={approved} onError={setError} />}
+        {approved && approved.criteria.some((criterion) => Boolean((criterion.content as Criterion["content"] & { atomicity?: unknown }).atomicity)) && Array.isArray((approved as Bundle & { verificationPolicies?: unknown[] }).verificationPolicies) && <IdealStateEvaluationPanel bundle={approved} onError={setError} />}
       </section>}
       {busy === "load" && <p role="status">Checking for an existing ideal state…</p>}
     </section>
