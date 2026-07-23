@@ -181,7 +181,7 @@ function RunHistoryCard({ world, run, resolutions, resolving, setResolving, refr
   const forecasts = run.outputs.forecasts ?? [];
   const scenario = run.outputs.scenario;
   const domain = scenario?.domain === "service_capacity" ? "Service capacity" : "Financial runway";
-  return <article className="run-history-card"><header><div><span>{domain}</span><h3>{policyLabel(world, run.outputs.policyId)}</h3></div><div><b>{run.outcomeStatus ?? "completed"}</b><span>{run.createdAt ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(run.createdAt)) : "Recorded run"}</span></div></header><div className="forecast-row-list">{forecasts.map((forecast) => {
+  return <article className="run-history-card"><header><div><span>{domain}</span><h3>{policyLabel(world, run.outputs.policyId)}</h3></div><div><b>{run.outcomeStatus ?? "completed"}</b><span>{run.createdAt ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(run.createdAt)) : "Recorded run"}</span></div></header>{run.outputs.analysisReceipt && <AnalysisReceiptBanner results={[{ analysisReceipt: run.outputs.analysisReceipt, analysisReceiptHash: run.outputs.analysisReceiptHash }]} />}<div className="forecast-row-list">{forecasts.map((forecast) => {
     const resolution = resolutions.get(forecast.forecast_id);
     const modelLabel = forecastModelLabel(forecast.model_id);
     const target = forecastTarget(forecast).replaceAll("_", " ");

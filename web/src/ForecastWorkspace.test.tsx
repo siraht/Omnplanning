@@ -17,6 +17,14 @@ function worldFixture(withRun = false): PlanningWorld {
     id: "computation-1", createdAt: "2026-07-17T12:00:00.000Z", methodUsed: "omndiction:financial_runway", inputsHash: "input-hash-1234567890", codeModelVersion: "1.2.0", randomSeed: 17,
     outputs: {
       scenarioHash: "scenario-hash-1234567890", sourceWorldVersionId: "version-1", policyId: "route-pilot", evidenceSnapshotIds: ["evidence-ledger"],
+      analysisPurposeSliceId: "aps_reviewed",
+      analysisReceiptHash: "ar-v1:receipt-hash",
+      analysisReceipt: {
+        receiptId: "ar_reviewed",
+        request: { machineValidatedPurposeClaims: ["recipient", "capability"], humanAttestedPurposeClaims: ["criterion relevance"] },
+        outputs: { resultRole: "analytical_context" },
+        forecastLifecycle: { criterionEvaluationCreated: false }
+      },
       scenario: { domain: "financial_runway", assumptions: ["No outside financing."], resolution: { resolution_date: "2026-09-29" } },
       forecasts: [{
         forecast_id: "forecast:pilot:shortfall", scenario_id: "scenario-1", scenario_hash: "scenario-hash-1234567890", model_id: "financial_runway_monte_carlo", model_version: "1.2.0", reference_policy_id: "reference:case-forecast", intervention_policy_id: "route-pilot", event_id: "cash_shortfall", prediction: { prediction_type: "binary", probability: 0.2 }, calibration_status: "insufficient_history", diagnostics: ["Synthetic history is not calibration."]
@@ -74,6 +82,8 @@ describe("forecast workspace", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /Run history/ }));
     expect(screen.getByText("20% event probability")).toBeInTheDocument();
+    expect(screen.getByText("Analytical context · criterion unchanged")).toBeInTheDocument();
+    expect(screen.getByText("Receipt ar_reviewed · no criterion evaluation created")).toBeInTheDocument();
     expect(screen.getByText("Monte Carlo forecast · model 1.2.0")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Frozen inputs, hashes, and diagnostics"));
     expect(screen.getByText("input-hash-1…")).toBeInTheDocument();

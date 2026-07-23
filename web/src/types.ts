@@ -444,6 +444,9 @@ export type ComputationRun = {
     observation?: Record<string, unknown>;
     resolution?: Record<string, unknown>;
     score?: ForecastScore;
+    analysisPurposeSliceId?: string;
+    analysisReceipt?: AnalysisReceiptSummary;
+    analysisReceiptHash?: string;
     [key: string]: unknown;
   };
   diagnostics?: string[];
