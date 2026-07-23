@@ -245,6 +245,10 @@ export class ISARepository {
       ...(input.expiresAt ? { expiresAt: input.expiresAt } : {})
     });
     this.db.transaction(() => {
+      const lockedBase = this.currentBase(bundle.artifact.id);
+      if (!sameBase(lockedBase, input.expectedBase)) {
+        throw new ISAConcurrencyError(this.reconcileUnstoredCandidate(bundle, input.expectedBase, lockedBase));
+      }
       this.ensureArtifact(bundle, input.createdAt);
       this.insertComponentRevisions(bundle);
       this.db.prepare(
@@ -732,6 +736,10 @@ export class ISARepository {
   deleteArtifact(artifactId: string, deletedAt = new Date().toISOString()): ISADeletionReceipt {
     if (!this.db.prepare("SELECT 1 FROM isa_artifacts WHERE id = ?").get(artifactId)) throw new Error(`ISA artifact not found: ${artifactId}`);
     const count = (table: string): number => Number((this.db.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE artifact_id = ?`).get(artifactId) as { count: number }).count);
+    const selectedRevisionIds = (this.db.prepare(
+      `SELECT DISTINCT revision_id FROM isa_manifest_components WHERE manifest_revision_id IN
+       (SELECT revision_id FROM isa_manifests WHERE artifact_id = ?) ORDER BY revision_id`
+    ).all(artifactId) as Array<{ revision_id: string }>).map((row) => row.revision_id);
     const deleted: ISADeletionReceipt["deleted"] = {
       migrationReceipts: count("isa_migration_receipts"),
       learningRecords: count("isa_learning_records"),
@@ -755,10 +763,10 @@ export class ISARepository {
       ).all(artifactId) as Array<{ id: string }>;
       for (const evaluation of evaluations) this.db.prepare("DELETE FROM isa_criterion_evaluations WHERE id = ?").run(evaluation.id);
       deleted.artifacts = this.db.prepare("DELETE FROM isa_artifacts WHERE id = ?").run(artifactId).changes;
-      deleted.unreferencedComponentRevisions = this.db.prepare(
-        `DELETE FROM isa_component_revisions WHERE revision_id NOT IN
-         (SELECT DISTINCT revision_id FROM isa_manifest_components)`
-      ).run().changes;
+      if (selectedRevisionIds.length > 0) deleted.unreferencedComponentRevisions = this.db.prepare(
+        `DELETE FROM isa_component_revisions WHERE revision_id IN (${selectedRevisionIds.map(() => "?").join(",")})
+         AND revision_id NOT IN (SELECT DISTINCT revision_id FROM isa_manifest_components)`
+      ).run(...selectedRevisionIds).changes;
     })();
     return { artifactId, deletedAt, deleted };
   }
