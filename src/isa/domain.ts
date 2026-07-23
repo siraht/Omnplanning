@@ -598,3 +598,4 @@ export type TraceEdgeRevision = z.infer<typeof traceEdgeRevisionSchema>;
 export type CurrentStateSnapshot = z.infer<typeof currentStateSnapshotSchema>;
 export type GapAssessment = z.infer<typeof gapAssessmentSchema>;
 export type CriterionEvaluationRecord = z.infer<typeof criterionEvaluationRecordSchema>;
+export type LearningRecord = z.infer<typeof learningRecordSchema>;

@@ -2,11 +2,27 @@ import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { canonicalJson, domainSeparatedHash } from "./canonical.js";
 import {
+  criterionEvaluationHash,
+  currentStateSnapshotHash,
+  gapAssessmentHash
+} from "./assessment.js";
+import {
   diffIdealStateBundles,
   finalizeIdealStateBundle,
   type ISADiff
 } from "./artifact.js";
-import { idealStateBundleSchema, type IdealStateBundle } from "./domain.js";
+import {
+  criterionEvaluationRecordSchema,
+  currentStateSnapshotSchema,
+  gapAssessmentSchema,
+  idealStateBundleSchema,
+  learningRecordSchema,
+  type CriterionEvaluationRecord,
+  type CurrentStateSnapshot,
+  type GapAssessment,
+  type IdealStateBundle,
+  type LearningRecord
+} from "./domain.js";
 import {
   isaCandidateApprovalHash,
   isaCandidateEnvelopeSchema,
@@ -299,6 +315,136 @@ export class ISARepository {
       const candidate = this.getCandidate(candidateRevisionId)!;
       this.appendEvent(candidate.envelope.artifactId, "isa_candidate_abandoned", { candidateRevisionId }, actorSource, abandonedAt);
     })();
+  }
+
+  appendCurrentState(input: unknown): CurrentStateSnapshot {
+    const snapshot = currentStateSnapshotSchema.parse(input);
+    const { snapshotHash, ...body } = snapshot;
+    if (currentStateSnapshotHash(body) !== snapshotHash) throw new ISAIntegrityError("current-state snapshot hash mismatch");
+    const manifest = this.db.prepare(
+      `SELECT 1 FROM isa_manifests WHERE artifact_id = ? AND candidate_semantic_root_hash = ?
+       AND approved_version IS NOT NULL`
+    ).get(snapshot.artifactId, snapshot.artifactSemanticRootHash);
+    if (!manifest) throw new ISAIntegrityError("current-state snapshot references an unapproved ISA semantic root");
+    this.db.transaction(() => {
+      this.db.prepare(
+        `INSERT INTO isa_current_state_snapshots(id, artifact_id, snapshot_hash, snapshot_json,
+           information_cutoff, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(snapshot.id, snapshot.artifactId, snapshot.snapshotHash, JSON.stringify(snapshot), snapshot.informationCutoff, snapshot.createdAt);
+      this.appendEvent(snapshot.artifactId, "isa_current_state_recorded", {
+        snapshotId: snapshot.id,
+        snapshotHash: snapshot.snapshotHash,
+        informationCutoff: snapshot.informationCutoff
+      }, snapshot.actorSource, snapshot.createdAt);
+    })();
+    return snapshot;
+  }
+
+  getCurrentState(snapshotId: string): CurrentStateSnapshot | undefined {
+    const row = this.db.prepare("SELECT snapshot_json FROM isa_current_state_snapshots WHERE id = ?").get(snapshotId) as { snapshot_json: string } | undefined;
+    return row ? currentStateSnapshotSchema.parse(JSON.parse(row.snapshot_json)) : undefined;
+  }
+
+  appendCriterionEvaluation(input: unknown): CriterionEvaluationRecord {
+    const evaluation = criterionEvaluationRecordSchema.parse(input);
+    const { resultHash, ...body } = evaluation;
+    if (criterionEvaluationHash(body) !== resultHash) throw new ISAIntegrityError("criterion evaluation hash mismatch");
+    const approved = this.getApprovedBundle(evaluation.artifactId, evaluation.artifactVersion);
+    if (!approved) throw new ISAIntegrityError("criterion evaluation references an unapproved artifact version");
+    const criterion = approved.criteria.find((item) => item.entityId === evaluation.criterionId);
+    const policy = approved.verificationPolicies.find((item) => item.revisionId === evaluation.verificationPolicyRevisionId);
+    if (!criterion || criterion.componentHash !== evaluation.criterionRevisionHash) {
+      throw new ISAIntegrityError("criterion evaluation references the wrong criterion revision hash");
+    }
+    if (!policy || policy.componentHash !== evaluation.verificationPolicyHash || policy.content.criterionId !== criterion.entityId) {
+      throw new ISAIntegrityError("criterion evaluation references the wrong verification policy revision");
+    }
+    const snapshot = this.getCurrentState(evaluation.currentStateSnapshotId);
+    if (!snapshot || snapshot.artifactId !== evaluation.artifactId) {
+      throw new ISAIntegrityError("criterion evaluation references a missing current-state snapshot");
+    }
+    const allowedAssumptions = new Set(approved.assumptions.map((item) => item.revisionId));
+    const allowedMeasurements = new Set(approved.measurementDefinitions.map((item) => item.revisionId));
+    if (evaluation.assumptionRevisionIds.some((id) => !allowedAssumptions.has(id))) {
+      throw new ISAIntegrityError("criterion evaluation references an assumption outside the approved manifest");
+    }
+    if (evaluation.measurementDefinitionRevisionIds.some((id) => !allowedMeasurements.has(id))) {
+      throw new ISAIntegrityError("criterion evaluation references a measurement outside the approved manifest");
+    }
+    const existing = this.db.prepare(
+      `SELECT evaluation_json, result_hash FROM isa_criterion_evaluations
+       WHERE artifact_id = ? AND idempotency_key = ?`
+    ).get(evaluation.artifactId, evaluation.idempotencyKey) as { evaluation_json: string; result_hash: string } | undefined;
+    if (existing) {
+      if (existing.result_hash !== evaluation.resultHash) throw new ISAIntegrityError("evaluation idempotency key was reused for a different result");
+      return criterionEvaluationRecordSchema.parse(JSON.parse(existing.evaluation_json));
+    }
+    if (evaluation.supersedesEvaluationId) {
+      const prior = this.db.prepare(
+        `SELECT criterion_id FROM isa_criterion_evaluations WHERE id = ? AND artifact_id = ?`
+      ).get(evaluation.supersedesEvaluationId, evaluation.artifactId) as { criterion_id: string } | undefined;
+      if (!prior || prior.criterion_id !== evaluation.criterionId) throw new ISAIntegrityError("evaluation supersession must reference the same artifact and criterion");
+    }
+    this.db.transaction(() => {
+      this.db.prepare(
+        `INSERT INTO isa_criterion_evaluations(id, artifact_id, criterion_id, artifact_version,
+           result_hash, idempotency_key, evaluation_json, evaluated_at, supersedes_evaluation_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        evaluation.id, evaluation.artifactId, evaluation.criterionId, evaluation.artifactVersion,
+        evaluation.resultHash, evaluation.idempotencyKey, JSON.stringify(evaluation), evaluation.evaluatedAt,
+        evaluation.supersedesEvaluationId ?? null
+      );
+      this.appendEvent(evaluation.artifactId, "isa_criterion_evaluated", {
+        evaluationId: evaluation.id,
+        criterionId: evaluation.criterionId,
+        resultHash: evaluation.resultHash,
+        supersedesEvaluationId: evaluation.supersedesEvaluationId ?? null
+      }, { actorId: evaluation.evaluator, actorType: "engine", source: evaluation.methodProvenance }, evaluation.evaluatedAt);
+    })();
+    return evaluation;
+  }
+
+  appendGapAssessment(input: unknown): GapAssessment {
+    const assessment = gapAssessmentSchema.parse(input);
+    const { assessmentHash, ...body } = assessment;
+    if (gapAssessmentHash(body) !== assessmentHash) throw new ISAIntegrityError("gap assessment hash mismatch");
+    const manifest = this.db.prepare(
+      `SELECT 1 FROM isa_manifests WHERE artifact_id = ? AND candidate_semantic_root_hash = ?
+       AND approved_version IS NOT NULL`
+    ).get(assessment.artifactId, assessment.artifactSemanticRootHash);
+    if (!manifest) throw new ISAIntegrityError("gap assessment references an unapproved ISA semantic root");
+    const snapshot = this.db.prepare(
+      `SELECT id FROM isa_current_state_snapshots WHERE artifact_id = ? AND snapshot_hash = ?`
+    ).get(assessment.artifactId, assessment.currentStateSnapshotHash);
+    if (!snapshot) throw new ISAIntegrityError("gap assessment references a missing current-state snapshot hash");
+    const evaluations = assessment.evaluationIds.length === 0 ? [] : this.db.prepare(
+      `SELECT id FROM isa_criterion_evaluations WHERE artifact_id = ? AND id IN (${assessment.evaluationIds.map(() => "?").join(",")})`
+    ).all(assessment.artifactId, ...assessment.evaluationIds) as Array<{ id: string }>;
+    if (evaluations.length !== new Set(assessment.evaluationIds).size) throw new ISAIntegrityError("gap assessment references missing evaluations");
+    this.db.prepare(
+      `INSERT INTO isa_gap_assessments(id, artifact_id, assessment_hash, assessment_json, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(assessment.id, assessment.artifactId, assessment.assessmentHash, JSON.stringify(assessment), assessment.createdAt);
+    return assessment;
+  }
+
+  appendLearningRecord(input: unknown): LearningRecord {
+    const record = learningRecordSchema.parse(input);
+    if (!this.getApprovedBundle(record.artifactId, record.artifactVersion)) {
+      throw new ISAIntegrityError("learning record references an unapproved artifact version");
+    }
+    this.db.transaction(() => {
+      this.db.prepare(
+        `INSERT INTO isa_learning_records(id, artifact_id, record_json, recorded_at) VALUES (?, ?, ?, ?)`
+      ).run(record.id, record.artifactId, JSON.stringify(record), record.recordedAt);
+      this.appendEvent(record.artifactId, "isa_learning_appended", {
+        learningRecordId: record.id,
+        artifactVersion: record.artifactVersion,
+        affectedCriterionIds: record.affectedCriterionIds
+      }, record.actorSource, record.recordedAt);
+    })();
+    return record;
   }
 
   reconcileCandidate(candidate: StoredISACandidate): ISAThreeWayReconciliation {
