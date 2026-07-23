@@ -22,6 +22,14 @@ export const longitudinalMonitorInputSchema = z.object({
   }).strict().optional()
 }).strict();
 
+export const longitudinalHealthRequestSchema = z.object({
+  evaluatedAt: isoDateTime,
+  monitors: z.array(longitudinalMonitorInputSchema).max(10_000)
+}).strict().superRefine((request, context) => {
+  const ids = request.monitors.map((item) => item.monitorId);
+  if (new Set(ids).size !== ids.length) context.addIssue({ code: "custom", path: ["monitors"], message: "monitor IDs must be unique" });
+});
+
 export type LongitudinalMonitorInput = z.infer<typeof longitudinalMonitorInputSchema>;
 export type LongitudinalMonitorState = {
   monitorId: string;
@@ -60,9 +68,10 @@ export function evaluateLongitudinalEvidenceHealth(raw: {
   evaluatedAt: string;
   monitors: unknown[];
 }): LongitudinalEvidenceHealth {
-  const evaluatedAt = isoDateTime.parse(raw.evaluatedAt);
+  const request = longitudinalHealthRequestSchema.parse(raw);
+  const evaluatedAt = request.evaluatedAt;
   const now = Date.parse(evaluatedAt);
-  const monitors = raw.monitors.map((item) => longitudinalMonitorInputSchema.parse(item));
+  const monitors = request.monitors;
   const states = monitors.map((monitor): LongitudinalMonitorState => {
     const protectedCondition = ["guardrail", "anti", "authority"].includes(monitor.criterionRole);
     const observation = monitor.latestObservation?.accepted ? monitor.latestObservation : undefined;
@@ -112,14 +121,15 @@ export const directionHealthInputSchema = z.object({
     role: z.enum(["outcome", "guardrail", "anti", "authority", "process_integrity", "epistemic", "antecedent", "model_quality"]),
     state: z.enum(["holds", "does_not_hold", "indeterminate", "stale", "disputed", "not_evaluated"]),
     reviewDue: z.boolean().default(false)
-  }).strict()),
-  unresolvedTradeoffIds: z.array(nonEmpty).default([]),
+  }).strict()).max(5_000),
+  unresolvedTradeoffIds: z.array(nonEmpty).max(1_000).default([]),
   seasonOrHorizon: nonEmpty.optional()
 }).strict();
 
 /** Preserve portfolio and life-direction health as a multidimensional ledger, never a task-derived score. */
 export function projectDirectionPortfolioHealth(raw: unknown[]) {
-  const directions = raw.map((item) => directionHealthInputSchema.parse(item)).sort((a, b) => a.artifactId.localeCompare(b.artifactId));
+  const directions = z.array(directionHealthInputSchema).max(1_000).parse(raw).sort((a, b) => a.artifactId.localeCompare(b.artifactId));
+  if (new Set(directions.map((item) => item.artifactId)).size !== directions.length) throw new TypeError("direction health requires one state per artifact");
   const byScope = Object.fromEntries(["project", "program", "portfolio", "life_direction"].map((scopeType) => [scopeType, directions.filter((item) => item.scopeType === scopeType).length]));
   const protectedAtRisk = directions.flatMap((direction) => direction.criterionStates
     .filter((criterion) => ["guardrail", "anti", "authority"].includes(criterion.role) && criterion.state !== "holds")

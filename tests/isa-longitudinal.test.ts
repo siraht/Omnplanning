@@ -36,6 +36,13 @@ describe("ISA longitudinal evidence health", () => {
     expect(result.states.find((item) => item.monitorId === "m-late")?.state).toBe("detection_overdue");
     expect(result.states.find((item) => item.monitorId === "m-due")?.state).toBe("review_due");
   });
+
+  it("rejects duplicate monitor and direction identities before ambiguous aggregation", () => {
+    const monitor = { ...base, monitorId: "duplicate", criterionId: "criterion" };
+    expect(() => evaluateLongitudinalEvidenceHealth({ evaluatedAt: "2026-07-23T12:00:00.000Z", monitors: [monitor, monitor] })).toThrow(/monitor IDs must be unique/);
+    const direction = { artifactId: "same", scopeType: "project", title: "Same", allocationState: "unknown", criterionStates: [] };
+    expect(() => projectDirectionPortfolioHealth([direction, direction])).toThrow(/one state per artifact/);
+  });
 });
 
 describe("ISA portfolio and life-direction health", () => {
