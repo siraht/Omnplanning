@@ -89,6 +89,18 @@ omnplan-v2 ideal-state hierarchy-approve --input membership.json --expected-prio
 
 Hierarchy approval is atomic. A child has at most one active primary parent. Memberships pin exact roots and parent-owned constraint revisions. Stale pins, cycles, multiple parents, and inherited conflicts block. A bridge criterion remains independently evaluated; child completion alone cannot close it.
 
+Run large work through the durable control plane:
+
+```bash
+omnplan-v2 schema ideal-state-job
+omnplan-v2 job submit --input examples/isa/job-hierarchy.json --db plan.db
+omnplan-v2 job show --job <job-id> --db plan.db
+omnplan-v2 job cancel --job <job-id> --db plan.db
+omnplan-v2 job retry --job <job-id> --db plan.db
+```
+
+Audit, impact, export, and hierarchy jobs freeze their exact inputs, capability version, and budgets. They persist progress, enforce output ceilings, publish only an atomic complete or explicitly partial result, and never publish abandoned work. Cancellation is durable; an isolated API/CLI worker cannot commit after cancellation. A restart marks orphaned work `interrupted`, and retry creates a new job linked to the old job while preserving the same input hash.
+
 ## HTTP API
 
 The browser uses the same contracts. JSON mutations require `content-type: application/json`, an `idempotency-key`, and local actor headers (`x-actor-id`, `x-actor-type`, `x-actor-source`). Main routes are:
@@ -97,6 +109,7 @@ The browser uses the same contracts. JSON mutations require `content-type: appli
 |---|---|
 | Compile/create | `POST /api/ideal-states/preview`, `POST /api/ideal-states` |
 | Inspect | `GET /api/ideal-states/:artifactId`, `GET /api/ideal-state-scopes/:scopeId` |
+| Bounded criterion browse | `GET /api/ideal-states/:artifactId/criteria?query=&parent=&cursor=&limit=`, `GET /api/ideal-states/:artifactId/criteria/:criterionId` |
 | Audit/diff/impact | `GET /api/ideal-state-candidates/:revisionId/{audit,diff,impact}` |
 | Exact approval | `POST /api/ideal-state-candidates/:revisionId/approve` |
 | Export/import preview | `GET /api/ideal-states/:artifactId/export`, `POST /api/ideal-states/import-preview` |
@@ -105,6 +118,7 @@ The browser uses the same contracts. JSON mutations require `content-type: appli
 | Long-horizon health | `POST /api/ideal-state-health/longitudinal`, `POST /api/ideal-state-health/directions` |
 | Purpose/receipts | purpose preview, analysis run, receipt ingestion/listing under `/api/ideal-states/:artifactId` |
 | Assessment | current-state, evaluation preview/approval, gap, and reevaluation routes under `/api/ideal-states/:artifactId` |
+| Durable jobs | `POST /api/ideal-state-jobs`, `GET /api/ideal-state-jobs/:jobId`, `POST .../{cancel,retry}` |
 
 Validation errors use stable codes. Preview routes do not mutate. Mutations are idempotent or use exact base/approval hashes. Cancellation or Omndiction failure commits no partial receipt or evaluation.
 
@@ -117,15 +131,15 @@ Longitudinal health only surfaces accepted ingested observations. It distinguish
 ## Storage, privacy, and recovery
 
 - SQLite keeps immutable revisions, manifests, events, traces, assessments, purpose receipts, impact receipts, and hierarchy contexts.
-- Workspace backup `1.3` includes ISA archives and the cross-artifact hierarchy ledger. Restore imports every artifact before hierarchy memberships and validates participant revisions.
-- ISA deletion removes histories, traces, receipts, memberships, and every frozen context touched by it.
+- Workspace backup `1.4` includes ISA archives, the cross-artifact hierarchy ledger, and hash-validated job history. Restore imports every artifact before hierarchy memberships and interrupts any formerly active worker rather than inventing a result.
+- ISA deletion removes histories, traces, receipts, memberships, artifact-scoped jobs, and every frozen context touched by it.
 - The server binds loopback only and has no remote authentication contract.
 - Purpose slices name selected, redacted, retained, and omitted fields. A receipt can attest configured handling, not deletion by an external party.
 - Human/resume exports are not backups. Use portable export or workspace backup.
 
 ## Scale and truthful limits
 
-Traversal and impact requests carry node/edge/depth budgets and return `complete_recorded_graph` or `bounded_partial` with a frontier. Completeness describes recorded dependencies, not every consequence. Graph visualization is never the only navigation path.
+Traversal and impact requests carry node/edge/depth budgets and return `complete_recorded_graph` or `bounded_partial` with a frontier. Completeness describes recorded dependencies, not every consequence. Graph visualization is never the only navigation path. Approved criteria also have an indexed, semantic-root-ETagged API with stable filter-bound cursors and 250-row ceilings; selecting one criterion loads its immutable detail. The browser keeps at most 100 criterion rows in the DOM at once and progressively reveals more.
 
 `benchmarks/isa-m8-release.json` covers 100/1,000, 10,000/100,000, and 50,000/500,000 criterion/trace tiers plus 50,000 criteria across 100 artifacts. It records runtime, cache conditions, indexes, budgets, and limitations. `benchmarks/isa-m8-corpus-audit.json` covers 20 projects and 20 life goals as synthetic declared dogfood; none is approved intent, field evidence, or advice.
 
@@ -134,6 +148,7 @@ Traversal and impact requests carry node/edge/depth budgets and return `complete
 - `candidate base changed`: inspect reconciliation and deliberately rebase or abandon.
 - `relevant dependency changed after impact preview`: recreate the candidate and review its new receipt.
 - `bounded_partial`: raise the budget or accept conservative staleness; never relabel it complete.
+- `interrupted` job: inspect diagnostics, then use `job retry` to preserve the frozen input while creating a new execution identity.
 - stale hierarchy pin or inherited conflict: resolve it and approve a new atomic context.
 - no approved ISA in a forecast lab: unlinked analysis remains allowed and explicitly unlinked.
 - Omndiction unavailable: verify executable allowlisting, capability negotiation, limits, and local runtime path. No synthetic fallback is produced.

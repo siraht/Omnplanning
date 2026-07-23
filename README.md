@@ -69,6 +69,7 @@ Tasks can pursue criteria but cannot satisfy them. Forecasts can inform decision
 ```bash
 npm run cli -- ideal-state create --input examples/isa/authoring-website-launch.json --dry-run
 npm run cli -- ideal-state patterns
+npm run cli -- job submit --input examples/isa/job-hierarchy.json --db plan.db
 npm run dogfood:isa:corpora:check
 npm run benchmark:isa:m8
 ```
