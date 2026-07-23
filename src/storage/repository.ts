@@ -37,6 +37,7 @@ import {
   type PlanningPortfolioRequest
 } from "../planning/portfolio.js";
 import { ISARepository } from "../isa/repository.js";
+import { ISAJobRepository } from "../isa/jobs.js";
 
 const CURRENT_EVENT_VERSION = 1;
 const migrationsDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "../../migrations");
@@ -834,7 +835,8 @@ export class PlanningRepository {
       exportedAt,
       this.listPortfolios().map((portfolio) => this.exportPortfolioArchive(portfolio.id, now)),
       isa.listArtifactIds().map((artifactId) => isa.exportArchive(artifactId, exportedAt)),
-      isa.exportHierarchyWorkspace()
+      isa.exportHierarchyWorkspace(),
+      new ISAJobRepository(this.db).list()
     );
   }
 
@@ -853,6 +855,7 @@ export class PlanningRepository {
       const isa = new ISARepository(this.db);
       for (const archive of backup.idealStates ?? []) isa.importArchive(archive);
       if (backup.idealStateHierarchy) isa.importHierarchyWorkspace(backup.idealStateHierarchy);
+      if (backup.idealStateJobs) new ISAJobRepository(this.db).import(backup.idealStateJobs, backup.exportedAt);
     })();
     return {
       importedCaseIds: backup.cases.map((archive) => archive.caseId),

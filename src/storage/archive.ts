@@ -6,6 +6,7 @@ import { notificationSchema } from "../notifications/outbox.js";
 import { planningPortfolioRequestSchema } from "../planning/portfolio.js";
 import { isaArchiveSchema, type ISAArchive } from "../isa/archive.js";
 import { hierarchyWorkspaceArchiveSchema, type HierarchyWorkspaceArchive } from "../isa/hierarchy.js";
+import { isaJobRecordSchema, type ISAJobRecord } from "../isa/jobs.js";
 
 const nonEmpty = z.string().trim().min(1);
 const isoDate = z.string().datetime({ offset: true });
@@ -190,12 +191,13 @@ export function sealPortfolioArchive(body: PortfolioArchiveBody): PortfolioArchi
 }
 
 const workspaceBackupBodySchema = z.object({
-  contractVersion: z.enum(["1.0", "1.1", "1.2", "1.3"]),
+  contractVersion: z.enum(["1.0", "1.1", "1.2", "1.3", "1.4"]),
   exportedAt: isoDate,
   cases: z.array(caseArchiveSchema),
   portfolios: z.array(portfolioArchiveSchema).optional(),
   idealStates: z.array(isaArchiveSchema).optional(),
-  idealStateHierarchy: hierarchyWorkspaceArchiveSchema.optional()
+  idealStateHierarchy: hierarchyWorkspaceArchiveSchema.optional(),
+  idealStateJobs: z.array(isaJobRecordSchema).optional()
 });
 
 export const workspaceBackupSchema = workspaceBackupBodySchema.extend({ backupHash: nonEmpty }).superRefine((backup, context) => {
@@ -235,8 +237,9 @@ export function sealWorkspaceBackup(
   exportedAt = new Date().toISOString(),
   portfolios: PortfolioArchive[] = [],
   idealStates: ISAArchive[] = [],
-  idealStateHierarchy: HierarchyWorkspaceArchive = { memberships: [], contexts: [] }
+  idealStateHierarchy: HierarchyWorkspaceArchive = { memberships: [], contexts: [] },
+  idealStateJobs: ISAJobRecord[] = []
 ): WorkspaceBackup {
-  const body = workspaceBackupBodySchema.parse({ contractVersion: "1.3", exportedAt, cases, portfolios, idealStates, idealStateHierarchy });
+  const body = workspaceBackupBodySchema.parse({ contractVersion: "1.4", exportedAt, cases, portfolios, idealStates, idealStateHierarchy, idealStateJobs });
   return workspaceBackupSchema.parse({ ...body, backupHash: hashJson(body) });
 }

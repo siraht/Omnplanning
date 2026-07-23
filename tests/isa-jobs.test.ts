@@ -59,4 +59,12 @@ describe("persisted ISA jobs", () => {
     expect(result).toMatchObject({ completeness: "complete", output: { page: { returned: 0, nextCursor: null }, completeness: "complete_recorded_forest" } });
     expect(jobs.complete(job.id, result).status).toBe("completed");
   }));
+
+  it("includes artifact-scoped jobs in complete deletion", () => withRepositories((_storage, isa, jobs) => {
+    const bundle = rehashIdealStateBundle(validISABundle());
+    const candidate = isa.createCandidate({ bundle, expectedBase: null, actorSource: { actorId: "job-test", actorType: "user", source: "deletion" }, createdAt: "2026-07-23T21:00:00.000Z" });
+    jobs.create({ operation: "audit", input: { candidateRevisionId: candidate.envelope.candidateRevisionId } });
+    expect(isa.deleteArtifact(bundle.artifact.id).deleted.jobs).toBe(1);
+    expect(jobs.list()).toEqual([]);
+  }));
 });

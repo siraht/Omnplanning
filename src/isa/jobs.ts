@@ -39,25 +39,25 @@ const progressSchema = z.object({
 
 export type ISAJobProgress = z.infer<typeof progressSchema>;
 
-export type ISAJobRecord = {
-  id: string;
-  parentJobId: string | null;
-  operation: ISAJobOperation;
-  operationVersion: "isa-job/1";
-  status: ISAJobStatus;
-  inputHash: string;
-  input: unknown;
-  budget: ISAJobBudget;
-  progress: ISAJobProgress;
-  outputHash: string | null;
-  output: unknown | null;
-  diagnostics: Array<{ code: string; message: string }>;
-  cancellationRequestedAt: string | null;
-  createdAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-  updatedAt: string;
-};
+export const isaJobRecordSchema = z.object({
+  id: z.string().min(1), parentJobId: z.string().min(1).nullable(), operation: isaJobOperationSchema,
+  operationVersion: z.literal("isa-job/1"), status: isaJobStatusSchema, inputHash: z.string().min(1),
+  input: z.unknown(), budget: isaJobBudgetSchema, progress: progressSchema,
+  outputHash: z.string().min(1).nullable(), output: z.unknown().nullable(),
+  diagnostics: z.array(z.object({ code: z.string().min(1), message: z.string().min(1) })),
+  cancellationRequestedAt: z.string().datetime().nullable(), createdAt: z.string().datetime(),
+  startedAt: z.string().datetime().nullable(), finishedAt: z.string().datetime().nullable(), updatedAt: z.string().datetime()
+}).superRefine((job, context) => {
+  const expectedInputHash = domainSeparatedHash("omnplanning:isa-job-input:v1\0", "isa-job-input-v1:", {
+    operation: job.operation, operationVersion: job.operationVersion, input: job.input, budget: job.budget
+  });
+  if (job.inputHash !== expectedInputHash) context.addIssue({ code: "custom", path: ["inputHash"], message: "job input hash mismatch" });
+  const expectedOutputHash = job.output === null ? null : domainSeparatedHash("omnplanning:isa-job-output:v1\0", "isa-job-output-v1:", job.output);
+  if (job.outputHash !== expectedOutputHash) context.addIssue({ code: "custom", path: ["outputHash"], message: "job output hash mismatch" });
+  if (["completed", "partial"].includes(job.status) && job.output === null) context.addIssue({ code: "custom", path: ["output"], message: "published job status requires output" });
+  if (!["completed", "partial"].includes(job.status) && job.output !== null) context.addIssue({ code: "custom", path: ["output"], message: "non-published job status cannot contain output" });
+});
+export type ISAJobRecord = z.infer<typeof isaJobRecordSchema>;
 
 type JobRow = {
   id: string; parent_job_id: string | null; operation: string; operation_version: string; status: string;
@@ -68,7 +68,7 @@ type JobRow = {
 };
 
 function parseRow(row: JobRow): ISAJobRecord {
-  return {
+  return isaJobRecordSchema.parse({
     id: row.id,
     parentJobId: row.parent_job_id,
     operation: isaJobOperationSchema.parse(row.operation),
@@ -86,7 +86,7 @@ function parseRow(row: JobRow): ISAJobRecord {
     startedAt: row.started_at,
     finishedAt: row.finished_at,
     updatedAt: row.updated_at
-  };
+  });
 }
 
 /** Durable control plane for bounded ISA batch work. Semantic artifacts never depend on a job row. */
@@ -126,6 +126,34 @@ export class ISAJobRepository {
     const job = this.get(id);
     if (!job) throw new Error(`ISA job not found: ${id}`);
     return job;
+  }
+
+  list(): ISAJobRecord[] {
+    return (this.db.prepare("SELECT * FROM isa_jobs ORDER BY created_at, id").all() as JobRow[]).map(parseRow);
+  }
+
+  /** Restore diagnostic job history; non-terminal workers are conservatively interrupted. */
+  import(records: unknown, at = new Date().toISOString()): ISAJobRecord[] {
+    const parsed = z.array(isaJobRecordSchema).parse(records);
+    if (this.db.prepare("SELECT 1 FROM isa_jobs LIMIT 1").get()) throw new Error("cannot import ISA jobs into a workspace that already contains job history");
+    const insert = this.db.prepare(
+      `INSERT INTO isa_jobs(id, parent_job_id, operation, operation_version, status, input_hash, input_json,
+       budget_json, progress_json, output_hash, output_json, diagnostics_json, cancellation_requested_at,
+       created_at, started_at, finished_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    this.db.transaction(() => {
+      for (const job of parsed) {
+        const wasActive = ["queued", "running", "cancellation_requested"].includes(job.status);
+        const status = wasActive ? "interrupted" : job.status;
+        const progress = wasActive ? { phase: "interrupted", completedUnits: 0, totalUnits: null, message: "Backup restore cannot resume a former worker; retry the exact frozen inputs explicitly." } : job.progress;
+        const diagnostics = wasActive ? [...job.diagnostics, { code: "worker_not_restored", message: "The backup contained non-terminal work; no partial result was restored." }] : job.diagnostics;
+        insert.run(job.id, job.parentJobId, job.operation, job.operationVersion, status, job.inputHash,
+          canonicalJson(job.input), canonicalJson(job.budget), canonicalJson(progress), job.outputHash,
+          job.output === null ? null : canonicalJson(job.output), canonicalJson(diagnostics), job.cancellationRequestedAt,
+          job.createdAt, job.startedAt, wasActive ? at : job.finishedAt, wasActive ? at : job.updatedAt);
+      }
+    })();
+    return this.list();
   }
 
   claim(id: string, at = new Date().toISOString()): ISAJobRecord {

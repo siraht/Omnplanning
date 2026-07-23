@@ -104,7 +104,7 @@ export type ISADeletionReceipt = {
     "migrationReceipts" | "analysisReceipts" | "learningRecords" | "gapAssessments" | "criterionEvaluations" | "currentStateSnapshots"
     | "traceProjections" | "criterionProjections" | "events" | "manifestComponents" | "manifests"
     | "operationalTraces" | "scopePackages" | "scopeReconciliationReceipts" | "hierarchyMemberships" | "hierarchyContexts"
-    | "artifacts" | "unreferencedComponentRevisions",
+    | "jobs" | "artifacts" | "unreferencedComponentRevisions",
     number
   >;
 };
@@ -1146,6 +1146,10 @@ export class ISARepository {
       hierarchyContexts: Number((this.db.prepare(
         "SELECT COUNT(*) AS count FROM isa_hierarchy_context_artifacts WHERE artifact_id = ?"
       ).get(artifactId) as { count: number }).count),
+      jobs: Number((this.db.prepare(
+        `SELECT COUNT(*) AS count FROM isa_jobs WHERE json_extract(input_json, '$.artifactId') = ?
+         OR json_extract(input_json, '$.candidateRevisionId') IN (SELECT revision_id FROM isa_manifests WHERE artifact_id = ?)`
+      ).get(artifactId, artifactId) as { count: number }).count),
       learningRecords: count("isa_learning_records"),
       gapAssessments: count("isa_gap_assessments"),
       criterionEvaluations: count("isa_criterion_evaluations"),
@@ -1162,6 +1166,10 @@ export class ISARepository {
       unreferencedComponentRevisions: 0
     };
     this.db.transaction(() => {
+      this.db.prepare(
+        `DELETE FROM isa_jobs WHERE json_extract(input_json, '$.artifactId') = ?
+         OR json_extract(input_json, '$.candidateRevisionId') IN (SELECT revision_id FROM isa_manifests WHERE artifact_id = ?)`
+      ).run(artifactId, artifactId);
       this.db.prepare(
         `DELETE FROM isa_hierarchy_contexts WHERE context_hash IN
          (SELECT context_hash FROM isa_hierarchy_context_artifacts WHERE artifact_id = ?)`

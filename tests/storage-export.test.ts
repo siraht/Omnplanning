@@ -12,6 +12,7 @@ import { seedWorldFromTemplate } from "../src/templates/templates.js";
 import { rehashIdealStateBundle } from "../src/isa/artifact.js";
 import { ISARepository } from "../src/isa/repository.js";
 import { isaCandidateApprovalHash } from "../src/isa/versioning.js";
+import { executeISAJobOperation, ISAJobRepository } from "../src/isa/jobs.js";
 import {
   IdempotencyConflictError,
   LedgerIntegrityError,
@@ -53,7 +54,7 @@ describe("repository and exports", () => {
   it("applies ordered migrations and enables foreign keys", () => {
     withRepository((repo) => {
       const versions = repo.db.prepare("SELECT version FROM schema_migrations ORDER BY version").all();
-      expect(versions).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }]);
+      expect(versions).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }]);
       expect(repo.db.pragma("foreign_keys", { simple: true })).toBe(1);
       expect(() =>
         repo.appendAuditEvent({
@@ -112,7 +113,7 @@ describe("repository and exports", () => {
       process.chdir(dir);
       const repo = new PlanningRepository(join(dir, "nested", "test.db"));
       try {
-        expect(repo.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get()).toEqual({ count: 11 });
+        expect(repo.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get()).toEqual({ count: 12 });
       } finally {
         repo.close();
       }
@@ -287,11 +288,15 @@ describe("repository and exports", () => {
       const idealState = rehashIdealStateBundle(validISABundle());
       const isaCandidate = isa.createCandidate({ bundle: idealState, expectedBase: null, actorSource: actor, createdAt: "2026-07-17T13:50:00.000Z" });
       isa.approveCandidate({ candidateRevisionId: isaCandidate.envelope.candidateRevisionId, approvalHash: isaCandidateApprovalHash(isaCandidate.envelope), actorSource: actor, approvedAt: "2026-07-17T13:51:00.000Z" });
+      const jobRepository = new ISAJobRepository(repo.db);
+      const job = jobRepository.create({ operation: "audit", input: { artifactId: idealState.artifact.id }, createdAt: "2026-07-17T13:52:00.000Z" });
+      jobRepository.complete(job.id, executeISAJobOperation(isa, jobRepository.claim(job.id), undefined), "2026-07-17T13:53:00.000Z");
       const backup = repo.exportWorkspaceBackup(new Date("2026-07-17T14:00:00.000Z"));
-      expect(backup.contractVersion).toBe("1.3");
+      expect(backup.contractVersion).toBe("1.4");
       expect(backup.cases.map((item) => item.caseId).sort()).toEqual([first.case.id, second.case.id].sort());
       expect(backup.portfolios).toEqual([expect.objectContaining({ portfolioId: request.portfolioId, currentVersionId: approved.id, versions: [expect.objectContaining({ id: approved.id })] })]);
       expect(backup.idealStates).toEqual([expect.objectContaining({ artifactId: idealState.artifact.id })]);
+      expect(backup.idealStateJobs).toEqual([expect.objectContaining({ id: job.id, status: "completed" })]);
 
       const target = new PlanningRepository(":memory:");
       try {
@@ -306,6 +311,7 @@ describe("repository and exports", () => {
         expect(target.listPortfolioVersions(request.portfolioId)).toEqual(repo.listPortfolioVersions(request.portfolioId));
         expect(target.listPortfolioLedger(request.portfolioId).map((entry) => entry.eventType)).toEqual(["portfolio_draft_saved", "portfolio_focus_set_approved"]);
         expect(new ISARepository(target.db).exportArchive(idealState.artifact.id, backup.exportedAt)).toEqual(backup.idealStates?.[0]);
+        expect(new ISAJobRepository(target.db).list()).toEqual(backup.idealStateJobs);
         expect(() => target.importWorkspaceBackup(backup)).toThrow(/case already exists/);
         expect(target.listCases()).toHaveLength(2);
       } finally {
