@@ -40,6 +40,7 @@
     "benchmark:isa:m0": "tsx scripts/benchmark-isa-storage.ts",
     "benchmark:isa:m2": "tsx scripts/benchmark-isa-sqlite.ts",
     "dogfood:isa:m4": "tsx scripts/dogfood-isa-m4.ts",
+    "dogfood:isa:m6": "tsx scripts/dogfood-isa-m6.ts",
     "prepack": "npm run build",
     "verify:production": "node scripts/production-smoke.mjs",
     "verify:clean-install": "node scripts/clean-install-smoke.mjs",
