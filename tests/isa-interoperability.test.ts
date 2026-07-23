@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { analysisPurposeSliceHash } from "../src/isa/canonical.js";
 import { analysisPurposeSliceSchema, analysisReceiptSchema } from "../src/isa/interoperability.js";
@@ -13,6 +14,20 @@ describe("ISA analysis-purpose slice v1", () => {
     expect(parsed.disclosureManifest.fieldsOmitted).toContain("evidenceBodies");
     expect(analysisPurposeSliceHash(parsed)).toMatch(/^aps-v1:[a-f0-9]{64}$/);
     expect(analysisPurposeSliceHash({ ...parsed })).toBe(analysisPurposeSliceHash(parsed));
+  });
+
+  it("publishes byte-identical fixtures and the Omnplanning-owned schema to both repositories", () => {
+    expect(readFileSync(fixturePath, "utf8")).toBe(
+      readFileSync(resolve("../Omndiction/contracts/fixtures/omnplanning-analysis-purpose-slice-v1.json"), "utf8")
+    );
+    const schemaPath = resolve("contracts/isa/analysis-purpose-slice-v1.schema.json");
+    expect(readFileSync(schemaPath, "utf8")).toBe(
+      readFileSync(resolve("../Omndiction/contracts/schemas/analysis-purpose-slice-v1.schema.json"), "utf8")
+    );
+    const validate = new Ajv2020({ allErrors: true, strict: false, validateFormats: false }).compile(
+      JSON.parse(readFileSync(schemaPath, "utf8"))
+    );
+    expect(validate(JSON.parse(readFileSync(fixturePath, "utf8"))), JSON.stringify(validate.errors)).toBe(true);
   });
 
   it("fails closed on semantic fields outside the extension namespace", () => {
@@ -41,6 +56,20 @@ describe("Omndiction analysis receipt v1", () => {
     expect(receipt.purpose.sliceHash).toBe(analysisPurposeSliceHash(purpose));
     expect(receipt.forecastLifecycle.criterionEvaluationCreated).toBe(false);
     expect(receipt.outputs.resultRole).toBe("analytical_context");
+  });
+
+  it("publishes byte-identical fixtures and the Omndiction-owned schema to both repositories", () => {
+    expect(readFileSync(receiptPath, "utf8")).toBe(
+      readFileSync(resolve("../Omndiction/contracts/fixtures/omndiction-analysis-receipt-v1.json"), "utf8")
+    );
+    const schemaPath = resolve("contracts/omndiction/analysis-receipt-v1.schema.json");
+    expect(readFileSync(schemaPath, "utf8")).toBe(
+      readFileSync(resolve("../Omndiction/contracts/schemas/analysis-receipt-v1.schema.json"), "utf8")
+    );
+    const validate = new Ajv2020({ allErrors: true, strict: false, validateFormats: false }).compile(
+      JSON.parse(readFileSync(schemaPath, "utf8"))
+    );
+    expect(validate(JSON.parse(readFileSync(receiptPath, "utf8"))), JSON.stringify(validate.errors)).toBe(true);
   });
 
   it("refuses to present incomplete output as actionable without a certificate", () => {

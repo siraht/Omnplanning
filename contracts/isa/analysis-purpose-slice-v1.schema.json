@@ -1,0 +1,506 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "schemaName": {
+      "type": "string",
+      "const": "omnplanning.analysis-purpose-slice"
+    },
+    "sliceId": {
+      "type": "string",
+      "pattern": "^aps_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "recipient": {
+      "type": "object",
+      "properties": {
+        "runtimeId": {
+          "type": "string",
+          "const": "omndiction"
+        },
+        "capabilityId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "trustBoundary": {
+          "type": "string",
+          "enum": [
+            "local_account",
+            "authenticated_remote"
+          ]
+        }
+      },
+      "required": [
+        "runtimeId",
+        "capabilityId",
+        "trustBoundary"
+      ],
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "type": "string",
+          "pattern": "^isa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "artifactVersion": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "artifactRevisionId": {
+          "type": "string",
+          "pattern": "^isar_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "semanticRootHash": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*:([a-f0-9]{64})$"
+        }
+      },
+      "required": [
+        "artifactId",
+        "artifactVersion",
+        "artifactRevisionId",
+        "semanticRootHash"
+      ],
+      "additionalProperties": false
+    },
+    "purpose": {
+      "type": "object",
+      "properties": {
+        "analysisKind": {
+          "type": "string",
+          "enum": [
+            "forecast",
+            "decision",
+            "experiment",
+            "evaluation",
+            "causal_analysis",
+            "model_analysis"
+          ]
+        },
+        "criterionLinks": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "criterionId": {
+                "type": "string",
+                "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "criterionRevisionId": {
+                "type": "string",
+                "pattern": "^iscr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "statement": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "scope": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "horizon": {
+                "type": "object",
+                "properties": {
+                  "startsAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "endsAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "temporalMode": {
+                    "type": "string",
+                    "enum": [
+                      "point",
+                      "deadline",
+                      "interval",
+                      "recurring",
+                      "continuous_guard",
+                      "persistent"
+                    ]
+                  }
+                },
+                "required": [
+                  "endsAt",
+                  "timezone",
+                  "temporalMode"
+                ],
+                "additionalProperties": false
+              },
+              "relationship": {
+                "type": "string",
+                "enum": [
+                  "informs_decision",
+                  "protects_criterion",
+                  "evaluates_criterion",
+                  "clarifies_fog"
+                ]
+              },
+              "authority": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "approved",
+                      "provisional",
+                      "insufficient",
+                      "disputed",
+                      "revoked"
+                    ]
+                  },
+                  "authorityIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                    }
+                  },
+                  "humanAttested": {
+                    "type": "boolean"
+                  },
+                  "machineValidated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "status",
+                  "authorityIds",
+                  "humanAttested",
+                  "machineValidated"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "criterionId",
+              "criterionRevisionId",
+              "statement",
+              "scope",
+              "horizon",
+              "relationship",
+              "authority"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "fogIds": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^ifg_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        },
+        "decision": {
+          "type": "object",
+          "properties": {
+            "decisionId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "actionIds": {
+              "minItems": 2,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              }
+            },
+            "resultWouldChangeDecision": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "decisionRuleProfile": {
+              "type": "string",
+              "enum": [
+                "expected_utility/1",
+                "maximin/1",
+                "minimax_regret/1",
+                "satisficing/1",
+                "robust_expected_utility/1",
+                "value_of_information/1"
+              ]
+            }
+          },
+          "required": [
+            "decisionId",
+            "question",
+            "actionIds",
+            "resultWouldChangeDecision",
+            "decisionRuleProfile"
+          ],
+          "additionalProperties": false
+        },
+        "measurements": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "measurementDefinitionId": {
+                "type": "string",
+                "pattern": "^imd_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "quantity": {
+                "type": "string",
+                "minLength": 1
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              },
+              "population": {
+                "type": "string",
+                "minLength": 1
+              },
+              "window": {
+                "type": "string",
+                "minLength": 1
+              },
+              "calculationId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              "knownLimitations": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "measurementDefinitionId",
+              "revisionId",
+              "label",
+              "quantity",
+              "unit",
+              "population",
+              "window",
+              "calculationId",
+              "knownLimitations"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "analysisKind",
+        "criterionLinks",
+        "fogIds",
+        "measurements"
+      ],
+      "additionalProperties": false
+    },
+    "informationCutoff": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "requestedContract": {
+      "type": "object",
+      "properties": {
+        "capabilityId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "contractVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "querySemantics": {
+          "type": "string",
+          "enum": [
+            "descriptive",
+            "passive_forecast",
+            "action_conditioned_scenario",
+            "causal_effect",
+            "decision_analysis",
+            "model_evaluation"
+          ]
+        }
+      },
+      "required": [
+        "capabilityId",
+        "contractVersion",
+        "querySemantics"
+      ],
+      "additionalProperties": false
+    },
+    "prohibitedUses": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "authority": {
+      "type": "object",
+      "properties": {
+        "reviewedBy": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "disclosureApproved": {
+          "type": "boolean",
+          "const": true
+        },
+        "actionAuthority": {
+          "type": "string",
+          "enum": [
+            "not_requested",
+            "approved",
+            "provisional",
+            "insufficient",
+            "disputed"
+          ]
+        }
+      },
+      "required": [
+        "reviewedBy",
+        "reviewedAt",
+        "disclosureApproved",
+        "actionAuthority"
+      ],
+      "additionalProperties": false
+    },
+    "disclosureManifest": {
+      "type": "object",
+      "properties": {
+        "fieldsDisclosed": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "fieldsRedacted": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "fieldsOmitted": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "sensitivity": {
+          "type": "string",
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ]
+        },
+        "containsPersonalData": {
+          "type": "boolean"
+        },
+        "reviewState": {
+          "type": "string",
+          "const": "human_approved"
+        }
+      },
+      "required": [
+        "fieldsDisclosed",
+        "fieldsRedacted",
+        "fieldsOmitted",
+        "sensitivity",
+        "containsPersonalData",
+        "reviewState"
+      ],
+      "additionalProperties": false
+    },
+    "reconciliationToken": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "extensions": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
+  "required": [
+    "contractVersion",
+    "schemaName",
+    "sliceId",
+    "createdAt",
+    "expiresAt",
+    "recipient",
+    "source",
+    "purpose",
+    "informationCutoff",
+    "requestedContract",
+    "prohibitedUses",
+    "authority",
+    "disclosureManifest",
+    "reconciliationToken"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/analysis-purpose-slice-v1.schema.json",
+  "title": "Omnplanning AnalysisPurposeSlice v1",
+  "description": "Reviewed, expiring, minimum-necessary intent context for one Omndiction operation. Runtime semantic validation additionally enforces chronology, decision purpose, and recipient capability bindings."
+}

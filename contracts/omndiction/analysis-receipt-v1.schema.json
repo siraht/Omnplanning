@@ -1,0 +1,750 @@
+{
+  "$defs": {
+    "AnalysisCompleteness": {
+      "additionalProperties": false,
+      "description": "Honest completion guarantee and examined frontier.",
+      "properties": {
+        "anytimeCertificate": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anytimecertificate"
+        },
+        "budget": {
+          "$ref": "#/$defs/ExecutionBudget"
+        },
+        "examined": {
+          "minimum": 0,
+          "title": "Examined",
+          "type": "integer"
+        },
+        "guarantee": {
+          "enum": [
+            "complete_for_recorded_inputs",
+            "partial",
+            "unknown"
+          ],
+          "title": "Guarantee",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "budget_ended"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "unexamined": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unexamined"
+        }
+      },
+      "required": [
+        "status",
+        "guarantee",
+        "budget",
+        "examined"
+      ],
+      "title": "AnalysisCompleteness",
+      "type": "object"
+    },
+    "CausalIdentificationReceipt": {
+      "additionalProperties": false,
+      "description": "Estimand and assumptions that authorize a causal interpretation.",
+      "properties": {
+        "assumptions": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "estimand": {
+          "minLength": 1,
+          "title": "Estimand",
+          "type": "string"
+        },
+        "profile": {
+          "minLength": 1,
+          "title": "Profile",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "identified",
+            "partially_identified",
+            "not_identified"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile",
+        "estimand",
+        "assumptions",
+        "status"
+      ],
+      "title": "CausalIdentificationReceipt",
+      "type": "object"
+    },
+    "ExecutionBudget": {
+      "additionalProperties": false,
+      "description": "Declared resource ceiling for one bounded analysis.",
+      "properties": {
+        "iterations": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iterations"
+        },
+        "memoryBytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memorybytes"
+        },
+        "samples": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Samples"
+        },
+        "wallClockMs": {
+          "minimum": 0,
+          "title": "Wallclockms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wallClockMs"
+      ],
+      "title": "ExecutionBudget",
+      "type": "object"
+    },
+    "ForecastLifecycleReceipt": {
+      "additionalProperties": false,
+      "description": "Forecast resolution and score links kept separate from criterion evaluation.",
+      "properties": {
+        "criterionEvaluationCreated": {
+          "const": false,
+          "default": false,
+          "title": "Criterionevaluationcreated",
+          "type": "boolean"
+        },
+        "resolutionRuleId": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolutionruleid"
+        },
+        "resolvedOutcomeId": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolvedoutcomeid"
+        },
+        "scoreRecordId": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scorerecordid"
+        },
+        "scoringPlanId": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scoringplanid"
+        }
+      },
+      "title": "ForecastLifecycleReceipt",
+      "type": "object"
+    },
+    "ProhibitedUseCheck": {
+      "additionalProperties": false,
+      "description": "One prohibited use and the runtime's enforcement posture.",
+      "properties": {
+        "status": {
+          "enum": [
+            "passed",
+            "refused",
+            "not_applicable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "use": {
+          "minLength": 1,
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "use",
+        "status"
+      ],
+      "title": "ProhibitedUseCheck",
+      "type": "object"
+    },
+    "ReceiptMethod": {
+      "additionalProperties": false,
+      "description": "Model, protocol, uncertainty, determinism, and causal provenance.",
+      "properties": {
+        "assumptionIds": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "type": "string"
+          },
+          "title": "Assumptionids",
+          "type": "array"
+        },
+        "capabilityId": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Capabilityid",
+          "type": "string"
+        },
+        "capabilityVersion": {
+          "minLength": 1,
+          "title": "Capabilityversion",
+          "type": "string"
+        },
+        "causalIdentification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CausalIdentificationReceipt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "decisionRule": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decisionrule"
+        },
+        "executionDeterminism": {
+          "enum": [
+            "bitwise",
+            "seeded_environment_bound",
+            "statistical",
+            "deterministic"
+          ],
+          "title": "Executiondeterminism",
+          "type": "string"
+        },
+        "modelIds": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "type": "string"
+          },
+          "title": "Modelids",
+          "type": "array"
+        },
+        "protocolProfiles": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Protocolprofiles",
+          "type": "array"
+        },
+        "querySemantics": {
+          "enum": [
+            "descriptive",
+            "passive_forecast",
+            "action_conditioned_scenario",
+            "causal_effect",
+            "decision_analysis",
+            "model_evaluation"
+          ],
+          "title": "Querysemantics",
+          "type": "string"
+        },
+        "uncertaintyRepresentation": {
+          "minLength": 1,
+          "title": "Uncertaintyrepresentation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "capabilityId",
+        "capabilityVersion",
+        "querySemantics",
+        "uncertaintyRepresentation",
+        "executionDeterminism"
+      ],
+      "title": "ReceiptMethod",
+      "type": "object"
+    },
+    "ReceiptOutputs": {
+      "additionalProperties": false,
+      "description": "Result hash, ledger linkage, role, actionability, and bounded explanation.",
+      "properties": {
+        "actionability": {
+          "enum": [
+            "actionable",
+            "informational",
+            "insufficient"
+          ],
+          "title": "Actionability",
+          "type": "string"
+        },
+        "decisionChangeInterpretation": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decisionchangeinterpretation"
+        },
+        "ledgerReferences": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "type": "string"
+          },
+          "title": "Ledgerreferences",
+          "type": "array"
+        },
+        "resultHash": {
+          "pattern": "^[a-z][a-z0-9-]*:[a-f0-9]{64}$",
+          "title": "Resulthash",
+          "type": "string"
+        },
+        "resultRole": {
+          "enum": [
+            "analytical_context",
+            "candidate_evidence",
+            "model_quality_evidence",
+            "resolution_record",
+            "score_record"
+          ],
+          "title": "Resultrole",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resultHash",
+        "resultRole",
+        "actionability",
+        "summary"
+      ],
+      "title": "ReceiptOutputs",
+      "type": "object"
+    },
+    "ReceiptPurpose": {
+      "additionalProperties": false,
+      "description": "Exact purpose-slice identity echoed by an analysis receipt.",
+      "properties": {
+        "sliceHash": {
+          "pattern": "^aps-v1:[a-f0-9]{64}$",
+          "title": "Slicehash",
+          "type": "string"
+        },
+        "sliceId": {
+          "pattern": "^aps_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Sliceid",
+          "type": "string"
+        },
+        "sourceArtifactId": {
+          "pattern": "^isa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Sourceartifactid",
+          "type": "string"
+        },
+        "sourceArtifactVersion": {
+          "exclusiveMinimum": 0,
+          "title": "Sourceartifactversion",
+          "type": "integer"
+        },
+        "sourceSemanticRootHash": {
+          "pattern": "^[a-z][a-z0-9-]*:[a-f0-9]{64}$",
+          "title": "Sourcesemanticroothash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sliceId",
+        "sliceHash",
+        "sourceArtifactId",
+        "sourceArtifactVersion",
+        "sourceSemanticRootHash"
+      ],
+      "title": "ReceiptPurpose",
+      "type": "object"
+    },
+    "ReceiptRequest": {
+      "additionalProperties": false,
+      "description": "Normalized request hash plus validated, attested, and disclosed purpose claims.",
+      "properties": {
+        "contractName": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Contractname",
+          "type": "string"
+        },
+        "contractVersion": {
+          "minLength": 1,
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "disclosedFields": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Disclosedfields",
+          "type": "array"
+        },
+        "humanAttestedPurposeClaims": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Humanattestedpurposeclaims",
+          "type": "array"
+        },
+        "machineValidatedPurposeClaims": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Machinevalidatedpurposeclaims",
+          "type": "array"
+        },
+        "omittedFields": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Omittedfields",
+          "type": "array"
+        },
+        "prohibitedUseChecks": {
+          "items": {
+            "$ref": "#/$defs/ProhibitedUseCheck"
+          },
+          "minItems": 1,
+          "title": "Prohibitedusechecks",
+          "type": "array"
+        },
+        "redactedFields": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Redactedfields",
+          "type": "array"
+        },
+        "requestHash": {
+          "pattern": "^[a-z][a-z0-9-]*:[a-f0-9]{64}$",
+          "title": "Requesthash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contractName",
+        "contractVersion",
+        "requestHash",
+        "prohibitedUseChecks",
+        "disclosedFields"
+      ],
+      "title": "ReceiptRequest",
+      "type": "object"
+    },
+    "ReceiptValidation": {
+      "additionalProperties": false,
+      "description": "Structural validation and human relevance kept visibly distinct.",
+      "properties": {
+        "humanRelevanceAttested": {
+          "title": "Humanrelevanceattested",
+          "type": "boolean"
+        },
+        "structurallyRelevant": {
+          "title": "Structurallyrelevant",
+          "type": "boolean"
+        },
+        "warnings": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "structurallyRelevant",
+        "humanRelevanceAttested"
+      ],
+      "title": "ReceiptValidation",
+      "type": "object"
+    },
+    "RuntimeProvenance": {
+      "additionalProperties": false,
+      "description": "Runtime identity and integrity boundary for one analysis.",
+      "properties": {
+        "authenticatedIdentity": {
+          "title": "Authenticatedidentity",
+          "type": "boolean"
+        },
+        "capabilityManifestHash": {
+          "pattern": "^[a-z][a-z0-9-]*:[a-f0-9]{64}$",
+          "title": "Capabilitymanifesthash",
+          "type": "string"
+        },
+        "environmentHash": {
+          "pattern": "^[a-z][a-z0-9-]*:[a-f0-9]{64}$",
+          "title": "Environmenthash",
+          "type": "string"
+        },
+        "executableHash": {
+          "pattern": "^[a-z][a-z0-9-]*:[a-f0-9]{64}$",
+          "title": "Executablehash",
+          "type": "string"
+        },
+        "runtimeId": {
+          "const": "omndiction",
+          "default": "omndiction",
+          "title": "Runtimeid",
+          "type": "string"
+        },
+        "runtimeVersion": {
+          "minLength": 1,
+          "title": "Runtimeversion",
+          "type": "string"
+        },
+        "trustBoundary": {
+          "enum": [
+            "local_account",
+            "authenticated_remote"
+          ],
+          "title": "Trustboundary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "runtimeVersion",
+        "executableHash",
+        "capabilityManifestHash",
+        "environmentHash",
+        "authenticatedIdentity",
+        "trustBoundary"
+      ],
+      "title": "RuntimeProvenance",
+      "type": "object"
+    }
+  },
+  "$id": "https://omndiction.local/contracts/v1/analysis-receipt.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Immutable Omndiction provenance and purpose-alignment receipt.",
+  "properties": {
+    "analysisId": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Analysisid",
+      "type": "string"
+    },
+    "analysisKind": {
+      "enum": [
+        "forecast",
+        "decision",
+        "experiment",
+        "evaluation",
+        "causal_analysis",
+        "model_analysis"
+      ],
+      "title": "Analysiskind",
+      "type": "string"
+    },
+    "completeness": {
+      "$ref": "#/$defs/AnalysisCompleteness"
+    },
+    "contractVersion": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Contractversion",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": true,
+      "title": "Extensions",
+      "type": "object"
+    },
+    "finishedAt": {
+      "format": "date-time",
+      "title": "Finishedat",
+      "type": "string"
+    },
+    "forecastLifecycle": {
+      "$ref": "#/$defs/ForecastLifecycleReceipt"
+    },
+    "informationCutoff": {
+      "format": "date-time",
+      "title": "Informationcutoff",
+      "type": "string"
+    },
+    "method": {
+      "$ref": "#/$defs/ReceiptMethod"
+    },
+    "outputs": {
+      "$ref": "#/$defs/ReceiptOutputs"
+    },
+    "purpose": {
+      "$ref": "#/$defs/ReceiptPurpose"
+    },
+    "receiptId": {
+      "pattern": "^ar_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "title": "Receiptid",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/ReceiptRequest"
+    },
+    "runtime": {
+      "$ref": "#/$defs/RuntimeProvenance"
+    },
+    "schemaName": {
+      "const": "omndiction.analysis-receipt",
+      "default": "omndiction.analysis-receipt",
+      "title": "Schemaname",
+      "type": "string"
+    },
+    "startedAt": {
+      "format": "date-time",
+      "title": "Startedat",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "partial",
+        "refused",
+        "cancelled",
+        "failed",
+        "insufficient"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "validation": {
+      "$ref": "#/$defs/ReceiptValidation"
+    }
+  },
+  "required": [
+    "receiptId",
+    "analysisId",
+    "purpose",
+    "runtime",
+    "analysisKind",
+    "status",
+    "startedAt",
+    "finishedAt",
+    "informationCutoff",
+    "request",
+    "method",
+    "completeness",
+    "outputs",
+    "forecastLifecycle",
+    "validation"
+  ],
+  "title": "AnalysisReceipt",
+  "type": "object"
+}
