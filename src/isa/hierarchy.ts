@@ -68,6 +68,34 @@ export type HierarchyEvaluationContext = {
   contextHash: string;
 };
 
+export const hierarchyEvaluationContextSchema = z.object({
+  contractVersion: z.literal("1.0"),
+  artifacts: z.array(hierarchyArtifactPinSchema),
+  memberships: z.array(hierarchyMembershipSchema),
+  bridgeCriteria: z.array(bridgeCriterionContextSchema),
+  effectiveConstraintsByArtifact: z.record(z.string(), z.array(inheritedConstraintSchema)),
+  allocationStates: z.record(z.string(), z.enum(["holds", "does_not_hold", "indeterminate"])),
+  blockers: z.array(z.object({ code: nonEmpty, artifactIds: z.array(artifactId), message: nonEmpty }).strict()),
+  completeness: z.enum(["complete_recorded_forest", "blocked"]),
+  boundaries: z.array(nonEmpty),
+  contextHash: z.string().regex(/^isa-hierarchy-context-v1:[a-f0-9]{64}$/)
+}).strict().superRefine((context, refinement) => {
+  const { contextHash, ...core } = context;
+  const expected = domainSeparatedHash("omnplanning:isa:hierarchy-context:v1\0", "isa-hierarchy-context-v1:", core);
+  if (contextHash !== expected) refinement.addIssue({ code: "custom", path: ["contextHash"], message: "hierarchy context hash does not match its body" });
+});
+
+export const hierarchyWorkspaceArchiveSchema = z.object({
+  memberships: z.array(z.object({
+    membership: hierarchyMembershipSchema,
+    approvedAt: isoDateTime,
+    retiredAt: isoDateTime.nullable()
+  }).strict()),
+  contexts: z.array(z.object({ context: hierarchyEvaluationContextSchema, createdAt: isoDateTime }).strict())
+}).strict();
+
+export type HierarchyWorkspaceArchive = z.infer<typeof hierarchyWorkspaceArchiveSchema>;
+
 function sorted<T>(values: T[], key: (value: T) => string): T[] {
   return [...values].sort((left, right) => key(left).localeCompare(key(right)));
 }

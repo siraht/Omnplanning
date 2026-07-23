@@ -5,6 +5,7 @@ import { evidenceProposalSchema } from "../evidence/review.js";
 import { notificationSchema } from "../notifications/outbox.js";
 import { planningPortfolioRequestSchema } from "../planning/portfolio.js";
 import { isaArchiveSchema, type ISAArchive } from "../isa/archive.js";
+import { hierarchyWorkspaceArchiveSchema, type HierarchyWorkspaceArchive } from "../isa/hierarchy.js";
 
 const nonEmpty = z.string().trim().min(1);
 const isoDate = z.string().datetime({ offset: true });
@@ -189,11 +190,12 @@ export function sealPortfolioArchive(body: PortfolioArchiveBody): PortfolioArchi
 }
 
 const workspaceBackupBodySchema = z.object({
-  contractVersion: z.enum(["1.0", "1.1", "1.2"]),
+  contractVersion: z.enum(["1.0", "1.1", "1.2", "1.3"]),
   exportedAt: isoDate,
   cases: z.array(caseArchiveSchema),
   portfolios: z.array(portfolioArchiveSchema).optional(),
-  idealStates: z.array(isaArchiveSchema).optional()
+  idealStates: z.array(isaArchiveSchema).optional(),
+  idealStateHierarchy: hierarchyWorkspaceArchiveSchema.optional()
 });
 
 export const workspaceBackupSchema = workspaceBackupBodySchema.extend({ backupHash: nonEmpty }).superRefine((backup, context) => {
@@ -218,6 +220,12 @@ export const workspaceBackupSchema = workspaceBackupBodySchema.extend({ backupHa
       context.addIssue({ code: "custom", path: ["idealStates", index, "scopeId"], message: `case-scoped ISA is missing its case archive: ${artifact.scopeId}` });
     }
   }
+  const artifactIdSet = new Set(artifactIds);
+  for (const [index, record] of (backup.idealStateHierarchy?.memberships ?? []).entries()) {
+    if (!artifactIdSet.has(record.membership.ownerParentArtifactId) || !artifactIdSet.has(record.membership.childArtifactId)) {
+      context.addIssue({ code: "custom", path: ["idealStateHierarchy", "memberships", index], message: "hierarchy participant is absent from workspace backup" });
+    }
+  }
 });
 
 export type WorkspaceBackup = z.infer<typeof workspaceBackupSchema>;
@@ -226,8 +234,9 @@ export function sealWorkspaceBackup(
   cases: CaseArchive[],
   exportedAt = new Date().toISOString(),
   portfolios: PortfolioArchive[] = [],
-  idealStates: ISAArchive[] = []
+  idealStates: ISAArchive[] = [],
+  idealStateHierarchy: HierarchyWorkspaceArchive = { memberships: [], contexts: [] }
 ): WorkspaceBackup {
-  const body = workspaceBackupBodySchema.parse({ contractVersion: "1.2", exportedAt, cases, portfolios, idealStates });
+  const body = workspaceBackupBodySchema.parse({ contractVersion: "1.3", exportedAt, cases, portfolios, idealStates, idealStateHierarchy });
   return workspaceBackupSchema.parse({ ...body, backupHash: hashJson(body) });
 }

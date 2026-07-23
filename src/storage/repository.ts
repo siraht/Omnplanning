@@ -833,7 +833,8 @@ export class PlanningRepository {
       this.listCases().map((record) => this.exportCaseArchive(record.id, now)),
       exportedAt,
       this.listPortfolios().map((portfolio) => this.exportPortfolioArchive(portfolio.id, now)),
-      isa.listArtifactIds().map((artifactId) => isa.exportArchive(artifactId, exportedAt))
+      isa.listArtifactIds().map((artifactId) => isa.exportArchive(artifactId, exportedAt)),
+      isa.exportHierarchyWorkspace()
     );
   }
 
@@ -851,6 +852,7 @@ export class PlanningRepository {
       for (const archive of backup.portfolios ?? []) this.insertArchivedPortfolio(archive);
       const isa = new ISARepository(this.db);
       for (const archive of backup.idealStates ?? []) isa.importArchive(archive);
+      if (backup.idealStateHierarchy) isa.importHierarchyWorkspace(backup.idealStateHierarchy);
     })();
     return {
       importedCaseIds: backup.cases.map((archive) => archive.caseId),

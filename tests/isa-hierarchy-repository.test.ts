@@ -42,11 +42,27 @@ describe("persisted ISA hierarchy", () => {
       expect(isa.listHierarchyMemberships(child.artifact.id)).toEqual([membership]);
       expect(storage.db.prepare("SELECT COUNT(*) AS count FROM isa_hierarchy_contexts").get()).toEqual({ count: 1 });
 
+      const hierarchyArchive = isa.exportHierarchyWorkspace();
+      const parentArchive = isa.exportArchive(parent.artifact.id, "2026-07-23T21:01:00.000Z");
+      const childArchive = isa.exportArchive(child.artifact.id, "2026-07-23T21:01:00.000Z");
+      const restoredStorage = new PlanningRepository(":memory:");
+      try {
+        const restored = new ISARepository(restoredStorage.db);
+        restored.importArchive(parentArchive);
+        restored.importArchive(childArchive);
+        expect(restored.importHierarchyWorkspace(hierarchyArchive)).toEqual(hierarchyArchive);
+        expect(restored.listHierarchyMemberships(child.artifact.id)).toEqual([membership]);
+      } finally { restoredStorage.close(); }
+
       const stale = structuredClone(membership);
       stale.membershipRevisionId = "ihmr_33333333-3333-4333-8333-333333333333";
       stale.childSemanticRootHash = `isa-sem-v1:${"0".repeat(64)}`;
       expect(() => isa.approveHierarchyReparent({ membership: stale, expectedPriorMembershipRevisionId: membership.membershipRevisionId, approvedAt: membership.createdAt })).toThrow(ISAIntegrityError);
       expect(isa.listHierarchyMemberships(child.artifact.id)).toEqual([membership]);
+      const deletion = isa.deleteArtifact(parent.artifact.id, "2026-07-23T21:02:00.000Z");
+      expect(deletion.deleted).toMatchObject({ hierarchyMemberships: 1, hierarchyContexts: 1 });
+      expect(isa.listHierarchyMemberships(child.artifact.id)).toEqual([]);
+      expect(storage.db.prepare("SELECT COUNT(*) AS count FROM isa_hierarchy_contexts").get()).toEqual({ count: 0 });
     } finally {
       storage.close();
     }

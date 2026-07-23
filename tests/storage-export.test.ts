@@ -288,7 +288,7 @@ describe("repository and exports", () => {
       const isaCandidate = isa.createCandidate({ bundle: idealState, expectedBase: null, actorSource: actor, createdAt: "2026-07-17T13:50:00.000Z" });
       isa.approveCandidate({ candidateRevisionId: isaCandidate.envelope.candidateRevisionId, approvalHash: isaCandidateApprovalHash(isaCandidate.envelope), actorSource: actor, approvedAt: "2026-07-17T13:51:00.000Z" });
       const backup = repo.exportWorkspaceBackup(new Date("2026-07-17T14:00:00.000Z"));
-      expect(backup.contractVersion).toBe("1.2");
+      expect(backup.contractVersion).toBe("1.3");
       expect(backup.cases.map((item) => item.caseId).sort()).toEqual([first.case.id, second.case.id].sort());
       expect(backup.portfolios).toEqual([expect.objectContaining({ portfolioId: request.portfolioId, currentVersionId: approved.id, versions: [expect.objectContaining({ id: approved.id })] })]);
       expect(backup.idealStates).toEqual([expect.objectContaining({ artifactId: idealState.artifact.id })]);

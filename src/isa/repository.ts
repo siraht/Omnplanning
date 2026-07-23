@@ -61,9 +61,12 @@ import {
 } from "./receiptLedger.js";
 import {
   buildHierarchyEvaluationContext,
+  hierarchyEvaluationContextSchema,
   hierarchyMembershipSchema,
+  hierarchyWorkspaceArchiveSchema,
   type HierarchyEvaluationContext,
-  type HierarchyMembership
+  type HierarchyMembership,
+  type HierarchyWorkspaceArchive
 } from "./hierarchy.js";
 import { computeRevisionImpact, revisionImpactReceiptSchema, type RevisionImpactReceipt } from "./revisionImpact.js";
 
@@ -704,6 +707,60 @@ export class ISARepository {
     return (rows as Array<{ membership_json: string }>).map((row) => hierarchyMembershipSchema.parse(JSON.parse(row.membership_json)));
   }
 
+  /** Export the complete workspace-level hierarchy ledger for backup after all ISA archives are collected. */
+  exportHierarchyWorkspace(): HierarchyWorkspaceArchive {
+    const memberships = (this.db.prepare(
+      `SELECT membership_json, approved_at, retired_at FROM isa_hierarchy_memberships
+       ORDER BY approved_at, membership_revision_id`
+    ).all() as Array<{ membership_json: string; approved_at: string; retired_at: string | null }>).map((row) => ({
+      membership: hierarchyMembershipSchema.parse(JSON.parse(row.membership_json)),
+      approvedAt: row.approved_at,
+      retiredAt: row.retired_at
+    }));
+    const contexts = (this.db.prepare(
+      "SELECT context_json, created_at FROM isa_hierarchy_contexts ORDER BY created_at, context_hash"
+    ).all() as Array<{ context_json: string; created_at: string }>).map((row) => ({
+      context: hierarchyEvaluationContextSchema.parse(JSON.parse(row.context_json)), createdAt: row.created_at
+    }));
+    return hierarchyWorkspaceArchiveSchema.parse({ memberships, contexts });
+  }
+
+  /** Restore a hierarchy only after every referenced ISA artifact has been restored. */
+  importHierarchyWorkspace(raw: unknown): HierarchyWorkspaceArchive {
+    const archive = hierarchyWorkspaceArchiveSchema.parse(raw);
+    const existingCount = Number((this.db.prepare("SELECT COUNT(*) AS count FROM isa_hierarchy_memberships").get() as { count: number }).count);
+    if (existingCount > 0) throw new ISAIntegrityError("cannot import hierarchy into a workspace that already has memberships");
+    const roots = (artifactId: string) => new Set((this.db.prepare(
+      "SELECT candidate_semantic_root_hash FROM isa_manifests WHERE artifact_id = ?"
+    ).all(artifactId) as Array<{ candidate_semantic_root_hash: string }>).map((row) => row.candidate_semantic_root_hash));
+    for (const record of archive.memberships) {
+      const membership = record.membership;
+      if (!roots(membership.ownerParentArtifactId).has(membership.parentSemanticRootHash) || !roots(membership.childArtifactId).has(membership.childSemanticRootHash)) {
+        throw new ISAIntegrityError(`hierarchy backup references an absent participant revision: ${membership.membershipRevisionId}`);
+      }
+    }
+    this.db.transaction(() => {
+      const insertMembership = this.db.prepare(
+        `INSERT INTO isa_hierarchy_memberships(membership_revision_id, membership_id, owner_parent_artifact_id,
+         child_artifact_id, parent_semantic_root_hash, child_semantic_root_hash, membership_json, approved_at, retired_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const record of archive.memberships) {
+        const membership = record.membership;
+        insertMembership.run(membership.membershipRevisionId, membership.membershipId, membership.ownerParentArtifactId,
+          membership.childArtifactId, membership.parentSemanticRootHash, membership.childSemanticRootHash,
+          JSON.stringify(membership), record.approvedAt, record.retiredAt);
+      }
+      const insertContext = this.db.prepare("INSERT INTO isa_hierarchy_contexts(context_hash, context_json, created_at) VALUES (?, ?, ?)");
+      const insertParticipant = this.db.prepare("INSERT INTO isa_hierarchy_context_artifacts(context_hash, artifact_id) VALUES (?, ?)");
+      for (const record of archive.contexts) {
+        insertContext.run(record.context.contextHash, JSON.stringify(record.context), record.createdAt);
+        for (const artifact of record.context.artifacts) insertParticipant.run(record.context.contextHash, artifact.artifactId);
+      }
+    })();
+    return this.exportHierarchyWorkspace();
+  }
+
   /** Atomically replace one child's primary-parent definition and freeze the resulting forest context. */
   approveHierarchyReparent(input: {
     membership: unknown;
@@ -1077,6 +1134,10 @@ export class ISARepository {
       unreferencedComponentRevisions: 0
     };
     this.db.transaction(() => {
+      this.db.prepare(
+        `DELETE FROM isa_hierarchy_contexts WHERE context_hash IN
+         (SELECT context_hash FROM isa_hierarchy_context_artifacts WHERE artifact_id = ?)`
+      ).run(artifactId);
       const evaluations = this.db.prepare(
         `SELECT id FROM isa_criterion_evaluations WHERE artifact_id = ? ORDER BY evaluated_at DESC, id DESC`
       ).all(artifactId) as Array<{ id: string }>;
