@@ -349,6 +349,32 @@ export class ISARepository {
     return revisionImpactReceiptSchema.parse(JSON.parse(row.receipt_json));
   }
 
+  /** Refuse approval when a post-preview dependency append entered the candidate's affected graph. */
+  assertCandidateImpactFresh(candidateRevisionId: string): void {
+    const candidate = this.getCandidate(candidateRevisionId);
+    const frozen = this.getFrozenRevisionImpact(candidateRevisionId);
+    if (!candidate?.envelope.base || !frozen) return;
+    const latest = Number((this.db.prepare(
+      "SELECT COALESCE(MAX(sequence), 0) AS sequence FROM isa_operational_traces WHERE artifact_id = ?"
+    ).get(candidate.envelope.artifactId) as { sequence: number }).sequence);
+    if (latest <= frozen.cutoffSequence) return;
+    if (frozen.completeness !== "complete_recorded_graph") {
+      throw new ISAIntegrityError("dependency graph changed after an incomplete impact preview; recreate the candidate");
+    }
+    const base = this.getApprovedBundle(candidate.envelope.artifactId, candidate.envelope.base.version);
+    if (!base) throw new ISAIntegrityError("revision impact base disappeared before approval");
+    const changes = diffIdealStateBundles(base, candidate.bundle);
+    const startIds = [...new Set([...changes.changedEntityIds, ...changes.removedEntityIds])].sort();
+    if (!startIds.length) return;
+    const traversal = this.traverseOperationalTraces({
+      artifactId: candidate.envelope.artifactId, startIds, direction: "both",
+      maxNodes: frozen.budget.maxNodes, maxEdges: frozen.budget.maxEdges, maxDepth: 16
+    });
+    if (traversal.completeness !== "complete_recorded_graph" || traversal.edges.some((edge) => edge.sequence > frozen.cutoffSequence)) {
+      throw new ISAIntegrityError("a relevant dependency changed after impact preview; recreate the candidate and review a new receipt");
+    }
+  }
+
   private computeRevisionImpact(base: IdealStateBundle, candidate: IdealStateBundle): RevisionImpactReceipt {
     const changes = diffIdealStateBundles(base, candidate);
     const startIds = [...new Set([...changes.changedEntityIds, ...changes.removedEntityIds])].sort();
@@ -384,9 +410,11 @@ export class ISARepository {
     if (candidate.envelope.expiresAt && candidate.envelope.expiresAt <= input.approvedAt) throw new Error("ISA candidate approval expired");
     const expectedApprovalHash = isaCandidateApprovalHash(candidate.envelope, input.disclosureSummary);
     if (input.approvalHash !== expectedApprovalHash) throw new ISAIntegrityError("ISA approval hash does not bind this exact candidate and disclosure");
+    this.assertCandidateImpactFresh(input.candidateRevisionId);
     this.db.transaction(() => {
       const locked = this.getCandidate(input.candidateRevisionId);
       if (!locked || locked.status !== "candidate") throw new ISAConcurrencyError(this.reconcileCandidate(candidate));
+      this.assertCandidateImpactFresh(input.candidateRevisionId);
       const current = this.currentBase(candidate.envelope.artifactId);
       if (!sameBase(current, candidate.envelope.base)) throw new ISAConcurrencyError(this.reconcileCandidate(candidate));
       const approvedVersion = (current?.version ?? 0) + 1;

@@ -100,6 +100,15 @@ describe("ISA revision blast radius", () => {
       expect(impact.completeness).toBe("complete_recorded_graph");
       expect(impact.receiptHash).toMatch(/^isa-impact-receipt-v1:/);
       repository.appendOperationalTrace({
+        id: "77777777-7777-4777-8777-777777777777", artifactId: base.artifact.id,
+        expectedArtifactVersion: 1, expectedManifestRevisionId: base.artifact.revisionId, expectedSemanticRootHash: base.artifact.semanticRootHash,
+        source: { id: "unrelated-task", kind: "task", revisionHash: `sha256:${"7".repeat(64)}` },
+        target: { id: "unrelated-external", kind: "external_record", revisionHash: `sha256:${"8".repeat(64)}` },
+        relation: "invalidates_if_changed", lifecycle: "approved", authoringSource: "human",
+        validFrom: "2026-07-23T00:03:30.000Z", actorSource: actor, createdAt: "2026-07-23T00:03:30.000Z"
+      });
+      expect(() => repository.assertCandidateImpactFresh(second.envelope.candidateRevisionId)).not.toThrow();
+      repository.appendOperationalTrace({
         id: "55555555-5555-4555-8555-555555555555", artifactId: base.artifact.id,
         expectedArtifactVersion: 1, expectedManifestRevisionId: base.artifact.revisionId, expectedSemanticRootHash: base.artifact.semanticRootHash,
         source: { id: "forecast-added-after-review", kind: "forecast", revisionHash: `sha256:${"e".repeat(64)}` },
@@ -109,6 +118,8 @@ describe("ISA revision blast radius", () => {
       });
       expect(previewISACandidateImpact(repository, second.envelope.candidateRevisionId)).toEqual(impact);
       expect(repository.getFrozenRevisionImpact(second.envelope.candidateRevisionId)?.cutoffSequence).toBe(1);
+      expect(() => repository.assertCandidateImpactFresh(second.envelope.candidateRevisionId)).toThrow(/relevant dependency changed/);
+      expect(() => repository.approveCandidate({ candidateRevisionId: second.envelope.candidateRevisionId, approvalHash: isaCandidateApprovalHash(second.envelope), actorSource: actor, approvedAt: "2026-07-23T00:04:30.000Z" })).toThrow(/relevant dependency changed/);
       const archive = repository.exportArchive(base.artifact.id, "2026-07-23T00:05:00.000Z");
       expect(archive.revisionImpactReceipts).toEqual([impact]);
       const restoredStorage = new PlanningRepository(":memory:");
