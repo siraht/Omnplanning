@@ -32,7 +32,15 @@ export type RevisionImpactReceipt = {
   candidateVersion: number;
   baseSemanticRootHash: string;
   candidateSemanticRootHash: string;
-  changes: { addedEntityIds: string[]; removedEntityIds: string[]; changedEntityIds: string[] };
+  changes: {
+    fromSemanticRootHash: string;
+    toSemanticRootHash: string;
+    semanticallyEqual: boolean;
+    addedEntityIds: string[];
+    removedEntityIds: string[];
+    changedEntityIds: string[];
+    unchangedEntityIds: string[];
+  };
   completeness: "complete_recorded_graph" | "bounded_partial" | "unknown";
   cutoffSequence: number;
   affected: {
@@ -57,6 +65,27 @@ export type RevisionImpactReceipt = {
   budget: { maxNodes: number; maxEdges: number; examinedEdges: number };
   receiptHash: string;
 };
+
+const revisionImpactReceiptBodySchema = z.object({
+  contractVersion: z.literal("1.0"), artifactId: nonEmpty, baseVersion: z.number().int().positive(), candidateVersion: z.number().int().positive(),
+  baseSemanticRootHash: nonEmpty, candidateSemanticRootHash: nonEmpty,
+  changes: z.object({ fromSemanticRootHash: nonEmpty, toSemanticRootHash: nonEmpty, semanticallyEqual: z.boolean(), addedEntityIds: z.array(nonEmpty), removedEntityIds: z.array(nonEmpty), changedEntityIds: z.array(nonEmpty), unchangedEntityIds: z.array(nonEmpty) }).strict(),
+  completeness: z.enum(["complete_recorded_graph", "bounded_partial", "unknown"]), cutoffSequence: z.number().int().nonnegative(),
+  affected: z.object({ criterionEvaluationIds: z.array(nonEmpty), gapAssessmentIds: z.array(nonEmpty), analysisReceiptHashes: z.array(nonEmpty), planningRecordIds: z.array(nonEmpty), forecastRecordIds: z.array(nonEmpty), traceEdgeIds: z.array(nonEmpty) }).strict(),
+  unaffectedProven: z.object({ criterionEvaluationIds: z.array(nonEmpty), analysisReceiptHashes: z.array(nonEmpty) }).strict(),
+  conservativeStaleness: z.object({ required: z.boolean(), broadenedRecordIds: z.array(nonEmpty), frontierNodeIds: z.array(nonEmpty), reason: nonEmpty.optional() }).strict(),
+  boundaries: z.array(nonEmpty),
+  budget: z.object({ maxNodes: z.number().int().positive(), maxEdges: z.number().int().positive(), examinedEdges: z.number().int().nonnegative() }).strict()
+}).strict();
+
+/** Validate both the structure and domain-separated hash of an immutable impact receipt. */
+export const revisionImpactReceiptSchema = revisionImpactReceiptBodySchema.extend({
+  receiptHash: z.string().regex(/^isa-impact-receipt-v1:[a-f0-9]{64}$/)
+}).superRefine((receipt, context) => {
+  const { receiptHash, ...core } = receipt;
+  const expected = domainSeparatedHash("omnplanning:isa:revision-impact:v1\0", "isa-impact-receipt-v1:", core);
+  if (receiptHash !== expected) context.addIssue({ code: "custom", path: ["receiptHash"], message: "revision impact receipt hash does not match its body" });
+});
 
 function revisions(bundle: IdealStateBundle) {
   return [

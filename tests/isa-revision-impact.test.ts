@@ -78,6 +78,24 @@ describe("ISA revision blast radius", () => {
       expect(impact.affected.forecastRecordIds).toEqual(["forecast-linked"]);
       expect(impact.completeness).toBe("complete_recorded_graph");
       expect(impact.receiptHash).toMatch(/^isa-impact-receipt-v1:/);
+      repository.appendOperationalTrace({
+        id: "55555555-5555-4555-8555-555555555555", artifactId: base.artifact.id,
+        expectedArtifactVersion: 1, expectedManifestRevisionId: base.artifact.revisionId, expectedSemanticRootHash: base.artifact.semanticRootHash,
+        source: { id: "forecast-added-after-review", kind: "forecast", revisionHash: `sha256:${"e".repeat(64)}` },
+        target: { id: criterionId, kind: "criterion", revisionHash: base.criteria[0]!.componentHash },
+        relation: "forecast_for_criterion", lifecycle: "approved", authoringSource: "human",
+        validFrom: "2026-07-23T00:04:00.000Z", actorSource: actor, createdAt: "2026-07-23T00:04:00.000Z"
+      });
+      expect(previewISACandidateImpact(repository, second.envelope.candidateRevisionId)).toEqual(impact);
+      expect(repository.getFrozenRevisionImpact(second.envelope.candidateRevisionId)?.cutoffSequence).toBe(1);
+      const archive = repository.exportArchive(base.artifact.id, "2026-07-23T00:05:00.000Z");
+      expect(archive.revisionImpactReceipts).toEqual([impact]);
+      const restoredStorage = new PlanningRepository(":memory:");
+      try {
+        const restored = new ISARepository(restoredStorage.db);
+        restored.importArchive(archive);
+        expect(restored.getFrozenRevisionImpact(second.envelope.candidateRevisionId)).toEqual(impact);
+      } finally { restoredStorage.close(); }
     } finally { storage.close(); }
   });
 });

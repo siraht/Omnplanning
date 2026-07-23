@@ -115,6 +115,8 @@ export function previewISACandidateImpact(
 ) {
   const candidate = repository.getCandidate(candidateRevisionId);
   if (!candidate?.envelope.base) throw new TypeError("revision impact requires a candidate with an approved base");
+  const frozen = repository.getFrozenRevisionImpact(candidateRevisionId);
+  if (frozen) return frozen;
   const base = repository.getApprovedBundle(candidate.envelope.artifactId, candidate.envelope.base.version);
   if (!base) throw new TypeError("revision impact base is unavailable");
   const changes = diffIdealStateBundles(base, candidate.bundle);

@@ -65,6 +65,7 @@ import {
   type HierarchyEvaluationContext,
   type HierarchyMembership
 } from "./hierarchy.js";
+import { computeRevisionImpact, revisionImpactReceiptSchema, type RevisionImpactReceipt } from "./revisionImpact.js";
 
 const ISA_EVENT_VERSION = 2;
 
@@ -142,7 +143,7 @@ function allRevisions(bundle: IdealStateBundle): RevisionRow[] {
   ];
 }
 
-function impactPreviewHash(base: IdealStateBundle | null, candidate: IdealStateBundle): string {
+function impactPreviewHash(base: IdealStateBundle | null, candidate: IdealStateBundle, frozenReceipt?: RevisionImpactReceipt): string {
   const changes = base ? diffIdealStateBundles(base, candidate) : {
     addedEntityIds: allRevisions(candidate).map((item) => item.entityId).sort(),
     removedEntityIds: [],
@@ -151,7 +152,10 @@ function impactPreviewHash(base: IdealStateBundle | null, candidate: IdealStateB
   return domainSeparatedHash("omnplanning:isa:impact-preview:v1\0", "isa-impact-v1:", {
     baseSemanticRootHash: base?.artifact.semanticRootHash ?? null,
     candidateSemanticRootHash: candidate.artifact.semanticRootHash,
-    changes
+    changes,
+    frozenRevisionImpactReceiptHash: frozenReceipt?.receiptHash ?? null,
+    frozenTraceCutoffSequence: frozenReceipt?.cutoffSequence ?? null,
+    frozenDependencyCompleteness: frozenReceipt?.completeness ?? null
   });
 }
 
@@ -278,13 +282,14 @@ export class ISARepository {
       throw new TypeError(`candidate artifact version must be ${expectedVersion} for its exact base`);
     }
     const baseBundle = actualBase ? this.getApprovedBundle(bundle.artifact.id, actualBase.version) ?? null : null;
+    const frozenImpact = baseBundle ? this.computeRevisionImpact(baseBundle, bundle) : undefined;
     const envelope = isaCandidateEnvelopeSchema.parse({
       candidateRevisionId: bundle.artifact.revisionId,
       artifactId: bundle.artifact.id,
       base: actualBase,
       candidateSemanticRootHash: bundle.artifact.semanticRootHash,
       candidateManifestEnvelopeHash: bundle.artifact.manifestEnvelopeHash,
-      impactPreviewHash: impactPreviewHash(baseBundle, bundle),
+      impactPreviewHash: impactPreviewHash(baseBundle, bundle, frozenImpact),
       creator: input.actorSource,
       createdAt: input.createdAt,
       ...(input.expiresAt ? { expiresAt: input.expiresAt } : {})
@@ -316,6 +321,11 @@ export class ISARepository {
       for (const revision of allRevisions(bundle)) {
         select.run(envelope.candidateRevisionId, revision.revisionId, revision.entityType, revision.entityId, revision.componentHash);
       }
+      if (frozenImpact) this.db.prepare(
+        `INSERT INTO isa_revision_impact_receipts(candidate_revision_id, artifact_id, receipt_hash,
+         cutoff_sequence, completeness, receipt_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(envelope.candidateRevisionId, envelope.artifactId, frozenImpact.receiptHash,
+        frozenImpact.cutoffSequence, frozenImpact.completeness, JSON.stringify(frozenImpact), input.createdAt);
       this.appendEvent(bundle.artifact.id, "isa_candidate_created", {
         candidateRevisionId: envelope.candidateRevisionId,
         base: envelope.base,
@@ -325,6 +335,36 @@ export class ISARepository {
       }, input.actorSource, input.createdAt);
     })();
     return this.getCandidate(envelope.candidateRevisionId)!;
+  }
+
+  /** Return the immutable recorded-graph impact receipt bound into a revision candidate's approval hash. */
+  getFrozenRevisionImpact(candidateRevisionId: string): RevisionImpactReceipt | undefined {
+    const row = this.db.prepare(
+      "SELECT receipt_json FROM isa_revision_impact_receipts WHERE candidate_revision_id = ?"
+    ).get(candidateRevisionId) as { receipt_json: string } | undefined;
+    if (!row) return undefined;
+    return revisionImpactReceiptSchema.parse(JSON.parse(row.receipt_json));
+  }
+
+  private computeRevisionImpact(base: IdealStateBundle, candidate: IdealStateBundle): RevisionImpactReceipt {
+    const changes = diffIdealStateBundles(base, candidate);
+    const startIds = [...new Set([...changes.changedEntityIds, ...changes.removedEntityIds])].sort();
+    const budget = { maxNodes: 5_000, maxEdges: 20_000, maxDepth: 16 };
+    const traversal = startIds.length ? this.traverseOperationalTraces({
+      artifactId: base.artifact.id, startIds, direction: "both", ...budget
+    }) : undefined;
+    const criterionEvaluations = (this.db.prepare(
+      "SELECT evaluation_json FROM isa_criterion_evaluations WHERE artifact_id = ? ORDER BY evaluated_at, id"
+    ).all(base.artifact.id) as Array<{ evaluation_json: string }>).map((row) => criterionEvaluationRecordSchema.parse(JSON.parse(row.evaluation_json)));
+    const gapAssessments = (this.db.prepare(
+      "SELECT assessment_json FROM isa_gap_assessments WHERE artifact_id = ? ORDER BY created_at, id"
+    ).all(base.artifact.id) as Array<{ assessment_json: string }>).map((row) => gapAssessmentSchema.parse(JSON.parse(row.assessment_json)));
+    const operationalTraces = (traversal?.edges ?? []).map(({ sequence: _sequence, edgeHash: _edgeHash, ...edge }) => edge);
+    return computeRevisionImpact({
+      base, candidate, criterionEvaluations, gapAssessments, analysisReceipts: this.listAnalysisReceipts(base.artifact.id), operationalTraces,
+      dependencyCoverage: traversal?.completeness ?? "complete_recorded_graph", cutoffSequence: traversal?.cutoffSequence ?? 0,
+      frontierNodeIds: traversal?.frontierNodeIds ?? [], budget: { maxNodes: budget.maxNodes, maxEdges: budget.maxEdges }
+    });
   }
 
   approveCandidate(input: {
@@ -846,7 +886,10 @@ export class ISARepository {
       scopeReconciliationReceipts: (this.db.prepare(
         `SELECT receipt_json FROM isa_scope_reconciliation_receipts WHERE artifact_id = ? ORDER BY created_at, receipt_hash`
       ).all(artifactId) as Array<{ receipt_json: string }>).map((row) => JSON.parse(row.receipt_json)),
-      analysisReceipts: this.listAnalysisReceipts(artifactId)
+      analysisReceipts: this.listAnalysisReceipts(artifactId),
+      revisionImpactReceipts: (this.db.prepare(
+        `SELECT receipt_json FROM isa_revision_impact_receipts WHERE artifact_id = ? ORDER BY created_at, candidate_revision_id`
+      ).all(artifactId) as Array<{ receipt_json: string }>).map((row) => revisionImpactReceiptSchema.parse(JSON.parse(row.receipt_json)))
     });
   }
 
@@ -981,6 +1024,15 @@ export class ISARepository {
         record.receipt.analysisKind, record.receipt.method.capabilityId, record.receipt.status,
         JSON.stringify(record.purpose), JSON.stringify(record.receipt), record.ingestedAt
       );
+      for (const receipt of archive.revisionImpactReceipts) {
+        const manifest = archive.manifests.find((item) => item.envelope.candidateRevisionId === receipt.candidateSemanticRootHash || item.bundle.artifact.semanticRootHash === receipt.candidateSemanticRootHash);
+        if (!manifest) throw new ISAIntegrityError("archived revision impact does not bind a manifest semantic root");
+        this.db.prepare(
+          `INSERT INTO isa_revision_impact_receipts(candidate_revision_id, artifact_id, receipt_hash,
+           cutoff_sequence, completeness, receipt_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).run(manifest.envelope.candidateRevisionId, archive.artifactId, receipt.receiptHash, receipt.cutoffSequence,
+          receipt.completeness, JSON.stringify(receipt), manifest.envelope.createdAt);
+      }
       if (archive.currentManifestRevisionId) {
         const current = archive.manifests.find((item) => item.envelope.candidateRevisionId === archive.currentManifestRevisionId);
         if (!current) throw new ISAIntegrityError("archive current manifest disappeared during import");
