@@ -59,6 +59,13 @@ describe("normalized immutable ISA repository", () => {
     const before = isa.projectionReceipt(bundle.artifact.id);
     expect(before).toMatchObject({ criterionCount: 1, traceCount: 1 });
     expect(isa.rebuildProjectionFromLedger(bundle.artifact.id)).toEqual(before);
+    expect(isa.browseCriteria({ artifactId: bundle.artifact.id, query: "accepted delivery", limit: 1 })).toMatchObject({
+      semanticRootHash: bundle.artifact.semanticRootHash,
+      page: { returned: 1, hasMore: false, nextCursor: null },
+      completeness: "complete_filtered_projection",
+      items: [{ criterionId: bundle.criteria[0].entityId, statement: bundle.criteria[0].content.statement }]
+    });
+    expect(isa.getProjectedCriterion(bundle.artifact.id, bundle.criteria[0].entityId)).toEqual(bundle.criteria[0]);
     const approvalRow = storage.db.prepare(
       "SELECT id, payload_json FROM isa_events WHERE artifact_id = ? AND event_type = 'isa_manifest_approved'"
     ).get(bundle.artifact.id) as { id: string; payload_json: string };

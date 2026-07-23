@@ -3004,6 +3004,31 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     }
   });
 
+  app.get("/api/ideal-states/:artifactId/criteria", (request, response) => {
+    try {
+      const page = isaRepository.browseCriteria({
+        artifactId: request.params.artifactId,
+        ...(request.query.query === undefined ? {} : { query: String(request.query.query) }),
+        ...(request.query.parent === undefined ? {} : { parentId: String(request.query.parent) === "root" ? null : String(request.query.parent) }),
+        ...(request.query.cursor === undefined ? {} : { cursor: String(request.query.cursor) }),
+        ...(request.query.limit === undefined ? {} : { limit: Number(request.query.limit) })
+      });
+      const etag = `"${page.semanticRootHash}"`;
+      response.setHeader("ETag", etag);
+      response.setHeader("Cache-Control", "private, no-cache");
+      if (request.headers["if-none-match"] === etag) { response.status(304).end(); return; }
+      response.json(page);
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_criterion_browse_invalid", message: validationErrorMessage(error, "Criterion page is invalid") } });
+    }
+  });
+
+  app.get("/api/ideal-states/:artifactId/criteria/:criterionId", (request, response) => {
+    const criterion = isaRepository.getProjectedCriterion(request.params.artifactId, request.params.criterionId);
+    if (!criterion) response.status(404).json({ error: { code: "isa_criterion_not_found", message: "Approved criterion not found" } });
+    else response.json({ artifactId: request.params.artifactId, criterion });
+  });
+
   app.get("/api/ideal-state-scopes/:scopeId", (request, response) => {
     try {
       response.json(showISA(isaRepository, { scopeId: request.params.scopeId }));

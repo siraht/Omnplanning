@@ -1232,6 +1232,75 @@ export class ISARepository {
     };
   }
 
+  /** Search one immutable approved criterion projection through a stable bounded cursor. */
+  browseCriteria(input: { artifactId: string; query?: string; parentId?: string | null; cursor?: string; limit?: number }) {
+    const current = this.currentBase(input.artifactId);
+    if (!current) throw new Error(`ISA artifact has no approved projection: ${input.artifactId}`);
+    const limit = input.limit ?? 100;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 250) throw new TypeError("criterion page limit must be between 1 and 250");
+    const query = (input.query ?? "").trim().toLocaleLowerCase("en-US");
+    if (query.length > 200) throw new TypeError("criterion search is limited to 200 characters");
+    let afterDisplayKey = "";
+    let afterCriterionId = "";
+    if (input.cursor) {
+      let decoded: { manifestRevisionId: string; query: string; parentId: string | null | undefined; displayKey: string; criterionId: string };
+      try { decoded = JSON.parse(Buffer.from(input.cursor, "base64url").toString("utf8")); }
+      catch { throw new TypeError("criterion cursor is invalid"); }
+      if (decoded.manifestRevisionId !== current.revisionId || decoded.query !== query || decoded.parentId !== input.parentId) {
+        throw new TypeError("criterion cursor does not match the current projection and filters");
+      }
+      afterDisplayKey = decoded.displayKey;
+      afterCriterionId = decoded.criterionId;
+    }
+    const conditions = ["p.artifact_id = ?", "p.manifest_revision_id = ?", "(p.display_key > ? OR (p.display_key = ? AND p.criterion_id > ?))"];
+    const parameters: unknown[] = [input.artifactId, current.revisionId, afterDisplayKey, afterDisplayKey, afterCriterionId];
+    if (query) { conditions.push("p.search_text LIKE ? ESCAPE '\\'"); parameters.push(`%${query.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_")}%`); }
+    if (input.parentId === null) conditions.push("p.parent_id IS NULL");
+    else if (input.parentId !== undefined) { conditions.push("p.parent_id = ?"); parameters.push(input.parentId); }
+    const rows = this.db.prepare(
+      `SELECT p.criterion_id, p.criterion_revision_id, p.parent_id, p.ancestor_ids_json, p.display_key,
+       p.obligation_tier, p.lifecycle_state, r.revision_json FROM isa_criterion_projection p
+       JOIN isa_component_revisions r ON r.revision_id = p.criterion_revision_id
+       WHERE ${conditions.join(" AND ")} ORDER BY p.display_key, p.criterion_id LIMIT ?`
+    ).all(...parameters, limit + 1) as Array<Record<string, string | null>>;
+    const hasMore = rows.length > limit;
+    const selected = rows.slice(0, limit);
+    const items = selected.map((row) => {
+      const revision = JSON.parse(String(row.revision_json)) as { content?: { statement?: unknown; claimRole?: unknown; temporalMode?: unknown; protectedObligation?: unknown } };
+      return {
+        criterionId: String(row.criterion_id), criterionRevisionId: String(row.criterion_revision_id),
+        parentId: row.parent_id, ancestorIds: JSON.parse(String(row.ancestor_ids_json)) as string[],
+        displayKey: String(row.display_key), statement: String(revision.content?.statement ?? ""),
+        obligationTier: String(row.obligation_tier), lifecycleState: String(row.lifecycle_state),
+        claimRole: String(revision.content?.claimRole ?? "outcome"), temporalMode: String(revision.content?.temporalMode ?? "point"),
+        protectedObligation: revision.content?.protectedObligation === true
+      };
+    });
+    const last = selected.at(-1);
+    const nextCursor = hasMore && last ? Buffer.from(JSON.stringify({
+      manifestRevisionId: current.revisionId, query, parentId: input.parentId,
+      displayKey: last.display_key, criterionId: last.criterion_id
+    }), "utf8").toString("base64url") : null;
+    return {
+      artifactId: input.artifactId, semanticRootHash: current.semanticRootHash, manifestRevisionId: current.revisionId,
+      filters: { query, parentId: input.parentId ?? undefined },
+      page: { limit, returned: items.length, hasMore, nextCursor }, items,
+      completeness: hasMore ? "bounded_partial" : "complete_filtered_projection",
+      boundary: "This page covers the current approved local projection and does not imply real-world criterion satisfaction."
+    };
+  }
+
+  /** Load one approved criterion revision after a user selects it from a bounded projection page. */
+  getProjectedCriterion(artifactId: string, criterionId: string): unknown | undefined {
+    const current = this.currentBase(artifactId);
+    if (!current) return undefined;
+    const row = this.db.prepare(
+      `SELECT r.revision_json FROM isa_criterion_projection p JOIN isa_component_revisions r
+       ON r.revision_id = p.criterion_revision_id WHERE p.artifact_id = ? AND p.manifest_revision_id = ? AND p.criterion_id = ?`
+    ).get(artifactId, current.revisionId, criterionId) as { revision_json: string } | undefined;
+    return row ? JSON.parse(row.revision_json) : undefined;
+  }
+
   /** Append one exact-base operational trace without changing the approved desired state. */
   appendOperationalTrace(input: unknown): OperationalTraceRecord {
     const edge = operationalTraceInputSchema.parse(input);
@@ -1729,13 +1798,14 @@ export class ISARepository {
     };
     const insertCriterion = this.db.prepare(
       `INSERT INTO isa_criterion_projection(artifact_id, manifest_revision_id, criterion_id,
-         criterion_revision_id, parent_id, ancestor_ids_json, display_key, obligation_tier, lifecycle_state)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         criterion_revision_id, parent_id, ancestor_ids_json, display_key, obligation_tier, lifecycle_state, search_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     for (const criterion of bundle.criteria) insertCriterion.run(
       artifactId, manifestRevisionId, criterion.entityId, criterion.revisionId,
       criterion.content.parentId ?? null, JSON.stringify(ancestors(criterion.entityId)),
-      criterion.content.displayKey, criterion.content.obligationTier, criterion.content.lifecycleState
+      criterion.content.displayKey, criterion.content.obligationTier, criterion.content.lifecycleState,
+      `${criterion.content.displayKey} ${criterion.content.statement}`.toLocaleLowerCase("en-US")
     );
     return this.projectionReceipt(artifactId);
   }

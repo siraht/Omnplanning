@@ -44,7 +44,7 @@ export function runISASQLiteBenchmark(criteriaCount = 10_000, traceCount = 100_0
         const entityId = `criterion-${index.toString().padStart(6, "0")}`;
         const revisionId = `criterion-revision-${index.toString().padStart(6, "0")}`;
         const componentHash = domainSeparatedHash("omnplanning:isa:benchmark-component:v1\0", "isa-component-v1:", { entityId, revisionId });
-        insertComponent.run(revisionId, entityId, componentHash, JSON.stringify({ entityId, revisionId, componentHash }), "2026-07-23T00:00:00.000Z");
+        insertComponent.run(revisionId, entityId, componentHash, JSON.stringify({ entityId, revisionId, componentHash, content: { displayKey: `ISC-${index + 1}`, statement: `Benchmark criterion ${index}` } }), "2026-07-23T00:00:00.000Z");
         insertSelection.run(firstManifest, revisionId, entityId, componentHash);
         insertSelection.run(secondManifest, revisionId, entityId, componentHash);
       }
@@ -65,6 +65,15 @@ export function runISASQLiteBenchmark(criteriaCount = 10_000, traceCount = 100_0
         `INSERT INTO isa_trace_projection(artifact_id, manifest_revision_id, edge_id, source_id, target_id, relation, lifecycle)
          SELECT ?, ?, edge_id, source_id, target_id, relation, lifecycle FROM benchmark_traces ORDER BY edge_id`
       ).run(artifactId, firstManifest);
+      const insertCriterion = db.prepare(
+        `INSERT INTO isa_criterion_projection(artifact_id, manifest_revision_id, criterion_id, criterion_revision_id,
+         parent_id, ancestor_ids_json, display_key, obligation_tier, lifecycle_state, search_text)
+         VALUES (?, ?, ?, ?, NULL, '[]', ?, 'required', 'active', ?)`
+      );
+      for (let index = 0; index < criteriaCount; index += 1) {
+        const entityId = `criterion-${index.toString().padStart(6, "0")}`;
+        insertCriterion.run(artifactId, firstManifest, entityId, `criterion-revision-${index.toString().padStart(6, "0")}`, `ISC-${index + 1}`, `isc-${index + 1} benchmark criterion ${index}`);
+      }
     })();
     const projectionRebuildMs = performance.now() - projectionStarted;
     const targetId = `criterion-${Math.floor(criteriaCount / 2).toString().padStart(6, "0")}`;
@@ -91,6 +100,21 @@ export function runISASQLiteBenchmark(criteriaCount = 10_000, traceCount = 100_0
       `EXPLAIN QUERY PLAN SELECT edge_id FROM isa_trace_projection
        WHERE artifact_id = ? AND target_id = ? ORDER BY relation, edge_id LIMIT 200`
     ).all(artifactId, targetId) as Array<{ detail: string }>).map((row) => row.detail);
+    const criterionPageQuery = db.prepare(
+      `SELECT criterion_id, display_key FROM isa_criterion_projection WHERE artifact_id = ? AND manifest_revision_id = ?
+       AND search_text LIKE ? ORDER BY display_key, criterion_id LIMIT 250`
+    );
+    const criterionPageRuns: number[] = [];
+    let criterionPageMatches = 0;
+    for (let run = 0; run < 9; run += 1) {
+      const pageStarted = performance.now();
+      criterionPageMatches = criterionPageQuery.all(artifactId, firstManifest, "%benchmark criterion 25%").length;
+      criterionPageRuns.push(performance.now() - pageStarted);
+    }
+    const criterionBrowseQueryPlan = (db.prepare(
+      `EXPLAIN QUERY PLAN SELECT criterion_id FROM isa_criterion_projection WHERE artifact_id = ? AND manifest_revision_id = ?
+       ORDER BY display_key, criterion_id LIMIT 250`
+    ).all(artifactId, firstManifest) as Array<{ detail: string }>).map((row) => row.detail);
     return {
       benchmark: "isa-m2-sqlite-normalized-ledger",
       criteriaCount,
@@ -101,11 +125,14 @@ export function runISASQLiteBenchmark(criteriaCount = 10_000, traceCount = 100_0
       projectionRebuildMs,
       reverseTraceQueryP95Ms: percentile(queryRuns, 0.95),
       reverseTraceMatches,
+      criterionPageP95Ms: percentile(criterionPageRuns, 0.95),
+      criterionPageMatches,
+      criterionBrowseQueryPlan,
       projectionHash,
       queryPlan,
       totalMs,
-      budgets: { totalMs: 2_000, projectionRebuildMs: 2_000, reverseTraceQueryP95Ms: 200 },
-      withinBudget: totalMs <= 2_000 && projectionRebuildMs <= 2_000 && percentile(queryRuns, 0.95) <= 200,
+      budgets: { totalMs: 2_000, projectionRebuildMs: 2_000, reverseTraceQueryP95Ms: 200, criterionPageP95Ms: 200 },
+      withinBudget: totalMs <= 2_000 && projectionRebuildMs <= 2_000 && percentile(queryRuns, 0.95) <= 200 && percentile(criterionPageRuns, 0.95) <= 200,
       limitations: [
         "This isolates normalized SQLite persistence, structural sharing, projection rebuild, and indexed lookup; semantic bundle validation is covered by repository acceptance tests.",
         "In-memory SQLite removes filesystem variance; release rehearsal must repeat on the declared persistent reference host."

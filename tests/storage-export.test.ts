@@ -54,7 +54,7 @@ describe("repository and exports", () => {
   it("applies ordered migrations and enables foreign keys", () => {
     withRepository((repo) => {
       const versions = repo.db.prepare("SELECT version FROM schema_migrations ORDER BY version").all();
-      expect(versions).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }]);
+      expect(versions).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }]);
       expect(repo.db.pragma("foreign_keys", { simple: true })).toBe(1);
       expect(() =>
         repo.appendAuditEvent({
@@ -113,7 +113,7 @@ describe("repository and exports", () => {
       process.chdir(dir);
       const repo = new PlanningRepository(join(dir, "nested", "test.db"));
       try {
-        expect(repo.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get()).toEqual({ count: 12 });
+        expect(repo.db.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get()).toEqual({ count: 13 });
       } finally {
         repo.close();
       }

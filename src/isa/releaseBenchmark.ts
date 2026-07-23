@@ -24,8 +24,14 @@ function sqliteTier(name: "small" | "medium" | "large", criteria: number, traces
   return {
     name, criteria, traces, cacheState: "fresh in-memory SQLite; process runtime may be warm", completeness: "complete",
     observedMs, projectionRebuildMs: result.projectionRebuildMs, reverseTraceQueryP95Ms: result.reverseTraceQueryP95Ms,
+    criterionPageP95Ms: result.criterionPageP95Ms,
     queryPlanUsesReverseIndex: (result.queryPlan as string[]).some((line) => line.includes("idx_isa_trace_reverse")),
-    structuralSharingProven: result.structuralSharingProven, budgetMs, withinBudget: observedMs <= budgetMs
+    queryPlanUsesCriterionBrowseIndex: (result.criterionBrowseQueryPlan as string[]).some((line) => line.includes("idx_isa_criterion_browse")),
+    structuralSharingProven: result.structuralSharingProven, budgetMs,
+    withinBudget: observedMs <= budgetMs
+      && Number(result.reverseTraceQueryP95Ms) <= 200
+      && Number(result.criterionPageP95Ms) <= 200
+      && (result.criterionBrowseQueryPlan as string[]).some((line) => line.includes("idx_isa_criterion_browse"))
   };
 }
 

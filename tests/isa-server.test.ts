@@ -64,6 +64,13 @@ describe("ideal-state HTTP lifecycle", () => {
     });
     expect(approve.status).toBe(200);
     expect(await approve.json()).toMatchObject({ candidate: { status: "approved", approvedVersion: 1 } });
+    const criteriaPage = await fetch(`${baseUrl}/api/ideal-states/${artifactId}/criteria?limit=2`);
+    expect(criteriaPage.status).toBe(200);
+    expect(criteriaPage.headers.get("etag")).toContain(created.candidate.bundle.artifact.semanticRootHash);
+    const criteriaBody = await criteriaPage.json() as any;
+    expect(criteriaBody).toMatchObject({ page: { returned: expect.any(Number), hasMore: expect.any(Boolean) }, boundary: expect.stringMatching(/does not imply/) });
+    expect(criteriaBody.items.length).toBeGreaterThan(0);
+    expect(await (await fetch(`${baseUrl}/api/ideal-states/${artifactId}/criteria/${criteriaBody.items[0].criterionId}`)).json()).toMatchObject({ criterion: { entityId: criteriaBody.items[0].criterionId } });
     const criterionId = created.candidate.bundle.criteria.find(
       (criterion: any) => criterion.content.atomicity.mode === "leaf"
     ).entityId;
