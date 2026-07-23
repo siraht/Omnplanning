@@ -87,4 +87,32 @@ describe("criterion evaluation workflow", () => {
       expect(repository.getCriterionEvaluation(evaluation.id)).toEqual(evaluation);
     } finally { storage.close(); }
   });
+
+  it("keeps disputed and same-cutoff conflicting judgments distinct", () => {
+    const { storage, repository, bundle, snapshot } = setup();
+    try {
+      const passPreview = previewCriterionEvaluation(request(bundle, snapshot));
+      const pass = approveCriterionEvaluation({ repository, preview: passPreview, approvalHash: passPreview.approvalHash });
+      const failedRequest = request(bundle, snapshot, {
+        evaluationId: "ice_20000000-0000-4000-8000-000000000002",
+        idempotencyKey: "evaluation:probe:2",
+        checkOutcomes: [{ checkId: bundle.verificationPolicies[0].content.checks[0].checkId, claimedResult: "fail", evidenceIds: ["evidence.probe"], diagnostic: "An independent reviewer observed a failing assertion." }]
+      });
+      const failPreview = previewCriterionEvaluation(failedRequest);
+      const fail = approveCriterionEvaluation({ repository, preview: failPreview, approvalHash: failPreview.approvalHash });
+      const conflicting = deriveGapAssessment({ repository, artifactId: bundle.artifact.id, snapshotId: snapshot.id, evaluationIds: [pass.id, fail.id], assessmentId: "iga_30000000-0000-4000-8000-000000000003", asOf: "2026-07-23T23:06:00.000Z" });
+      expect(conflicting.criterionStates[bundle.criteria[0].entityId]).toBe("conflicting");
+
+      const disputedRequest = request(bundle, snapshot, {
+        evaluationId: "ice_20000000-0000-4000-8000-000000000003",
+        idempotencyKey: "evaluation:probe:3",
+        evaluatedAt: "2026-07-23T23:07:00.000Z",
+        checkOutcomes: [{ checkId: bundle.verificationPolicies[0].content.checks[0].checkId, claimedResult: "disputed", evidenceIds: ["evidence.probe"], diagnostic: "Qualified reviewers dispute interpretation of the same observation." }]
+      });
+      const disputedPreview = previewCriterionEvaluation(disputedRequest);
+      const disputed = approveCriterionEvaluation({ repository, preview: disputedPreview, approvalHash: disputedPreview.approvalHash });
+      const disputedGap = deriveGapAssessment({ repository, artifactId: bundle.artifact.id, snapshotId: snapshot.id, evaluationIds: [disputed.id], assessmentId: "iga_30000000-0000-4000-8000-000000000004", asOf: "2026-07-23T23:08:00.000Z" });
+      expect(disputedGap.criterionStates[bundle.criteria[0].entityId]).toBe("disputed");
+    } finally { storage.close(); }
+  });
 });
