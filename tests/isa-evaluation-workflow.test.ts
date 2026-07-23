@@ -66,6 +66,7 @@ describe("criterion evaluation workflow", () => {
         { modality: "forecast" },
         { producerId: "independent-reviewer" },
         { selectedAfterOutcomeKnown: true },
+        { metricGamingUnresolved: true },
         { observationCoverage: { observed: 9, expected: 10, censored: 0, monitoringOutage: true } }
       ]) {
         const base = request(bundle, snapshot) as any;

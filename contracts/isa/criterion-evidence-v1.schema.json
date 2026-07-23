@@ -97,6 +97,10 @@
       "default": true,
       "type": "boolean"
     },
+    "metricGamingUnresolved": {
+      "default": false,
+      "type": "boolean"
+    },
     "preregistrationId": {
       "type": "string",
       "minLength": 1

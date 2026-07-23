@@ -34,6 +34,7 @@ export const criterionEvidenceSchema = z.object({
   selectedAfterOutcomeKnown: z.boolean().default(false),
   leakedPostCutoffInformation: z.boolean().default(false),
   multiplicityResolved: z.boolean().default(true),
+  metricGamingUnresolved: z.boolean().default(false),
   preregistrationId: nonEmpty.optional(),
   observationCoverage: z.object({ observed: z.number().nonnegative(), expected: z.number().positive(), censored: z.number().nonnegative().default(0), monitoringOutage: z.boolean().default(false) }).strict().optional()
 }).strict();
@@ -85,6 +86,7 @@ function evaluateEvidence(evidence: CriterionEvidence, check: IdealStateBundle["
   if (request.evaluator.producedEvidenceIds.includes(evidence.evidenceId) || evidence.producerId === request.evaluator.id) reasons.push("evaluator is not independent of the evidence producer");
   if (evidence.selectedAfterOutcomeKnown) reasons.push("evidence was selected after the outcome was known");
   if (!evidence.multiplicityResolved) reasons.push("multiplicity remains unresolved");
+  if (evidence.metricGamingUnresolved) reasons.push("the declared metric-gaming threat remains unresolved");
   if (check.statisticalProtocol?.preregistered && !evidence.preregistrationId) reasons.push("the preregistered check lacks a preregistration binding");
   if (check.measurementDefinitionRevisionId && evidence.measurementDefinitionRevisionId !== check.measurementDefinitionRevisionId) reasons.push("measurement-definition revision does not match");
   if (evidence.modality === "forecast" && check.type !== "forecast_resolution") reasons.push("a forecast is not actual-outcome evidence");
@@ -123,10 +125,17 @@ export function previewCriterionEvaluation(input: unknown): CriterionEvaluationP
       return { checkId: check.checkId, result: "indeterminate" as const, evidenceIds: [], diagnostic: "No check outcome was supplied." };
     }
     let effective = outcome.claimedResult;
+    const seenDependenceGroups = new Set<string>();
     for (const evidenceId of outcome.evidenceIds) {
       const item = evidence.get(evidenceId);
       if (!item) { blockers.push(`Check ${check.checkId} references missing evidence ${evidenceId}.`); continue; }
       const health = evaluateEvidence(item, check, request);
+      if (health.eligibility === "eligible" && item.dependenceGroup) {
+        if (seenDependenceGroups.has(item.dependenceGroup)) {
+          health.eligibility = "ineligible";
+          health.reasons.push("dependent duplicate cannot count as independent evidence");
+        } else seenDependenceGroups.add(item.dependenceGroup);
+      }
       evidenceLinks.push({ evidenceId, checkId: check.checkId, role: item.role, modality: item.modality, scope: item.scope, observedAt: item.observedAt, availableAt: item.availableAt, ...(item.validUntil ? { validUntil: item.validUntil } : {}), producerId: item.producerId, ...(item.dependenceGroup ? { dependenceGroup: item.dependenceGroup } : {}), eligibility: health.eligibility, ...(health.reasons.length ? { exclusionReason: health.reasons.join("; ") } : {}) });
       if (health.eligibility === "ineligible") warnings.push(`${item.evidenceId}: ${health.reasons.join("; ")}`);
       if (item.observationCoverage) {
@@ -146,6 +155,8 @@ export function previewCriterionEvaluation(input: unknown): CriterionEvaluationP
   const reviewModes = policy.content.checks.map((check) => check.evaluationMode);
   const reviewMode = reviewModes.includes("external_approval_required") ? "external_approval_required" as const : reviewModes.includes("review_required") ? "review_required" as const : "preapproved_automatic" as const;
   if (!policy.content.checks.every((check) => request.evaluator.capabilityIds.includes(check.evaluatorCapabilityId))) blockers.push("Evaluator lacks a required capability.");
+  const requiredAuthorityIds = new Set(policy.content.checks.flatMap((check) => check.evaluatorAuthority.map((authority) => authority.authorityId)));
+  if ([...requiredAuthorityIds].some((authorityId) => !request.evaluator.authorityIds.includes(authorityId))) blockers.push("Evaluator lacks a required authority binding.");
   const evaluation = sealCriterionEvaluation({
     id: request.evaluationId,
     artifactId: request.bundle.artifact.id,
