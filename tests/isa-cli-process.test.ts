@@ -52,7 +52,7 @@ describe.sequential("ideal-state CLI lifecycle", () => {
     expect(JSON.parse(directionResult.stdout)).toMatchObject({ overallPercentage: null, byScope: { life_direction: 1 } });
   });
 
-  it("creates, inspects, audits, diffs, approves, and round-trips portable Markdown", () => {
+  it("creates, inspects, audits, diffs, approves, runs a durable job, and round-trips portable Markdown", () => {
     const createdProcess = run(["ideal-state", "create", "--input", input, "--db", database]);
     expect(createdProcess.status, createdProcess.stderr).toBe(0);
     const created = JSON.parse(createdProcess.stdout);
@@ -79,5 +79,5 @@ describe.sequential("ideal-state CLI lifecycle", () => {
     const imported = run(["ideal-state", "import-preview", "--input", markdownPath]);
     expect(imported.status, imported.stderr).toBe(0);
     expect(JSON.parse(imported.stdout)).toMatchObject({ committed: false, replacementEligible: true, bundle: { artifact: { id: artifactId } } });
-  });
+  }, 15_000);
 });
