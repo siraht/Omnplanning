@@ -50,6 +50,10 @@ import { ISARepository } from "./isa/repository.js";
 import { auditCriterionAwareProject } from "./isa/planningIntegration.js";
 import { approveCriterionEvaluation, deriveGapAssessment, previewCriterionEvaluation } from "./isa/evaluation.js";
 import { assessReevaluation } from "./isa/evaluationLifecycle.js";
+import { previewAnalysisPurposeSlice } from "./isa/purpose.js";
+import { analysisPurposeSliceSchema } from "./isa/interoperability.js";
+import { OmndictionClient } from "./omndiction/client.js";
+import { omndictionScenarioSpecSchema, serviceCapacityScenarioSpecSchema } from "./omndiction/contracts.js";
 
 const program = new Command();
 
@@ -833,6 +837,103 @@ idealState
       project: input.project, bundle: input.bundle, links: input.links, actorSource: input.actorSource,
       createdAt: input.createdAt, idForLink: (_link, index) => linkIds[index]
     }) }, null, 2) + "\n");
+  });
+
+idealState
+  .command("purpose-preview")
+  .description("Preview the exact minimum-disclosure Omndiction purpose slice for an approved ISA.")
+  .requiredOption("--artifact <id>", "approved ISA artifact id")
+  .requiredOption("--input <path>", "purpose request JSON without the bundle")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { artifact: string; input: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      const repository = new ISARepository(storage.db);
+      const bundle = repository.getApprovedBundle(options.artifact);
+      if (!bundle) throw new Error(`approved ISA not found: ${options.artifact}`);
+      const request = JSON.parse(readFileSync(options.input, "utf8"));
+      process.stdout.write(JSON.stringify(previewAnalysisPurposeSlice({ ...request, bundle }), null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("analysis-run")
+  .description("Run and ingest one reviewed financial-runway or service-capacity forecast purpose.")
+  .requiredOption("--input <path>", "JSON object with purpose, scenario, policyId, seed, and samples")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action(async (options: { input: string; db: string }) => {
+    const input = JSON.parse(readFileSync(options.input, "utf8")) as Record<string, unknown>;
+    const purpose = analysisPurposeSliceSchema.parse(input.purpose);
+    const policyId = String(input.policyId ?? "");
+    const seed = Number(input.seed ?? 1);
+    const samples = Number(input.samples ?? 10_000);
+    if (!policyId || !Number.isInteger(seed) || !Number.isInteger(samples) || samples < 100 || samples > 100_000) {
+      throw new TypeError("analysis-run requires policyId, an integer seed, and 100-100000 samples");
+    }
+    const storage = new PlanningRepository(options.db);
+    try {
+      const repository = new ISARepository(storage.db);
+      const current = repository.currentBase(purpose.source.artifactId);
+      if (
+        !current
+        || current.version !== purpose.source.artifactVersion
+        || current.revisionId !== purpose.source.artifactRevisionId
+        || current.semanticRootHash !== purpose.source.semanticRootHash
+      ) throw new TypeError("analysis purpose slice is stale relative to the current approved ISA");
+      const omndiction = new OmndictionClient();
+      const result = purpose.recipient.capabilityId === "financial_runway"
+        ? await omndiction.forecastWithPurpose(
+          omndictionScenarioSpecSchema.parse(input.scenario),
+          policyId,
+          purpose,
+          { seed, samples }
+        )
+        : purpose.recipient.capabilityId === "service_capacity"
+          ? await omndiction.forecastCapacityWithPurpose(
+            serviceCapacityScenarioSpecSchema.parse(input.scenario),
+            policyId,
+            purpose,
+            { seed, samples }
+          )
+          : (() => { throw new TypeError(`unsupported forecast capability ${purpose.recipient.capabilityId}`); })();
+      const record = repository.appendAnalysisReceipt({
+        purpose,
+        receipt: result.analysisReceipt,
+        receiptHash: result.analysisReceiptHash,
+        ingestedAt: new Date().toISOString()
+      });
+      process.stdout.write(JSON.stringify({ committed: true, result, record }, null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("receipt-ingest")
+  .description("Validate and append one externally returned purpose slice and analysis receipt record.")
+  .requiredOption("--input <path>", "analysis receipt record JSON")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify({
+        committed: true,
+        record: new ISARepository(storage.db).appendAnalysisReceipt(JSON.parse(readFileSync(options.input, "utf8")))
+      }, null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("receipts")
+  .description("List immutable purpose-bound analysis receipts for one ISA.")
+  .requiredOption("--artifact <id>", "approved ISA artifact id")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { artifact: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify({
+        artifactId: options.artifact,
+        receipts: new ISARepository(storage.db).listAnalysisReceipts(options.artifact)
+      }, null, 2) + "\n");
+    } finally { storage.close(); }
   });
 
 idealState

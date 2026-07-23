@@ -135,6 +135,10 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       ,{ name: "ideal-state evaluation-approve", kind: "write", mutates: true, exactApprovalHash: true, output: "json" }
       ,{ name: "ideal-state gap-create", kind: "write", mutates: true, deterministicProjection: true, output: "json" }
       ,{ name: "ideal-state reevaluate", kind: "compute", mutates: false, output: "json" }
+      ,{ name: "ideal-state purpose-preview", kind: "compute", mutates: false, minimumDisclosure: true, output: "json" }
+      ,{ name: "ideal-state analysis-run", kind: "compute-and-write", mutates: true, failClosed: true, output: "json" }
+      ,{ name: "ideal-state receipt-ingest", kind: "write", mutates: true, failClosed: true, output: "json" }
+      ,{ name: "ideal-state receipts", kind: "read", mutates: false, output: "json" }
     ],
     contracts: contractNames().map((name) => ({ name, command: `omnplan-v2 schema ${name}` })),
     output: {
@@ -159,6 +163,7 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       "Uncalibrated probabilities and illustrative examples are labeled; the tool does not create evidence.",
       "Medical, legal, financial, employment, and safety plans require domain-qualified review before consequential action.",
       "No command represents an optimization result as proof that the modeled world is complete or correct."
+      ,"Purpose-bound analyses separate machine-validated bindings from human relevance attestations, disclose exact redactions, and cannot close criteria."
     ]
   };
 }
