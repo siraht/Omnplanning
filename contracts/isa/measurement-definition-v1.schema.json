@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "entityType": {
+      "type": "string",
+      "const": "measurement_definition"
+    },
+    "entityId": {
+      "type": "string",
+      "pattern": "^imd_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "revisionId": {
+      "type": "string",
+      "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    },
+    "provenance": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "estimandOrQuantity": {
+          "type": "string",
+          "minLength": 1
+        },
+        "population": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inclusionRules": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "exclusionRules": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "samplingFrame": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "higher_better",
+            "lower_better",
+            "target_range",
+            "descriptive"
+          ]
+        },
+        "validRange": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1
+        },
+        "clock": {
+          "type": "string",
+          "minLength": 1
+        },
+        "window": {
+          "type": "string",
+          "minLength": 1
+        },
+        "aggregation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "percentile": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "roundingRule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataSource": {
+          "type": "string",
+          "minLength": 1
+        },
+        "missingDataTreatment": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outlierPolicy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "qualityGates": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "instrumentCalibration": {
+          "type": "string",
+          "minLength": 1
+        },
+        "precision": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "detectionLimit": {
+          "type": "number"
+        },
+        "measurementErrorModel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unitConversionProvenance": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "calculationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "proxyLimitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "gamingRisks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "compatibility": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supersedesRevisionId": {
+          "type": "string",
+          "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "normative": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "purpose",
+        "estimandOrQuantity",
+        "population",
+        "inclusionRules",
+        "exclusionRules",
+        "samplingFrame",
+        "unit",
+        "scale",
+        "direction",
+        "timezone",
+        "clock",
+        "window",
+        "aggregation",
+        "roundingRule",
+        "dataSource",
+        "missingDataTreatment",
+        "outlierPolicy",
+        "qualityGates",
+        "calculationId",
+        "proxyLimitations",
+        "gamingRisks",
+        "compatibility",
+        "normative"
+      ],
+      "additionalProperties": false
+    },
+    "componentHash": {
+      "type": "string",
+      "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "entityType",
+    "entityId",
+    "revisionId",
+    "schemaVersion",
+    "createdAt",
+    "actorSource",
+    "content",
+    "componentHash"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/measurement-definition-v1.schema.json",
+  "title": "Omnplanning MeasurementDefinitionRevision v1"
+}

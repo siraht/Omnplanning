@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "entityType": {
+      "type": "string",
+      "const": "fog"
+    },
+    "entityId": {
+      "type": "string",
+      "pattern": "^ifg_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "revisionId": {
+      "type": "string",
+      "pattern": "^ifgr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    },
+    "provenance": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "whyItMatters": {
+          "type": "string",
+          "minLength": 1
+        },
+        "imprecisionReason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "affectedVisionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "affectedCriterionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        },
+        "affectedDecisionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "affectedRouteIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "potentialInformationSources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "decisionImpact": {
+          "type": "object",
+          "properties": {
+            "materiality": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "critical"
+              ]
+            },
+            "provenance": {
+              "type": "string",
+              "minLength": 1
+            },
+            "thresholdEffects": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "valueEstimate": {
+              "type": "object",
+              "properties": {
+                "lower": {
+                  "type": "number"
+                },
+                "upper": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "decisionModelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "lower",
+                "upper",
+                "unit",
+                "decisionModelId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "materiality",
+            "provenance",
+            "thresholdEffects"
+          ],
+          "additionalProperties": false
+        },
+        "researchBudget": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stopRule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nextObservationAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewTrigger": {
+          "type": "string",
+          "minLength": 1
+        },
+        "disposition": {
+          "type": "string",
+          "enum": [
+            "captured",
+            "question_stated",
+            "researchable",
+            "blocked",
+            "graduated_to_criterion",
+            "resolved_by_decision",
+            "accepted_residual_uncertainty",
+            "transferred",
+            "dropped_with_rationale"
+          ]
+        },
+        "resultingReference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dispositionRationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inScope": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "whyItMatters",
+        "imprecisionReason",
+        "affectedVisionIds",
+        "affectedCriterionIds",
+        "affectedDecisionIds",
+        "affectedRouteIds",
+        "potentialInformationSources",
+        "decisionImpact",
+        "owner",
+        "reviewTrigger",
+        "disposition",
+        "inScope"
+      ],
+      "additionalProperties": false
+    },
+    "componentHash": {
+      "type": "string",
+      "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "entityType",
+    "entityId",
+    "revisionId",
+    "schemaVersion",
+    "createdAt",
+    "actorSource",
+    "content",
+    "componentHash"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/fog-v1.schema.json",
+  "title": "Omnplanning FogRevision v1"
+}

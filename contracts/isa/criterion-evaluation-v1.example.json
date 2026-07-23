@@ -1,0 +1,57 @@
+{
+  "id": "ice_66666666-6666-4666-8666-666666666666",
+  "artifactId": "isa_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "artifactVersion": 1,
+  "criterionId": "isc_33333333-3333-4333-8333-333333333333",
+  "criterionRevisionHash": "isa-component-v1:1614646f64964ee0dd58d0c679c6cd053491318d4d7be3a3b409308df5a725be",
+  "verificationPolicyRevisionId": "ivpr_44444444-4444-4444-8444-444444444445",
+  "verificationPolicyHash": "isa-component-v1:3d5d18bf34dc2e2da28223feac7a15d9ab253c26a1eacbd832f430cfc1fc40c3",
+  "currentStateSnapshotId": "ics_55555555-5555-4555-8555-555555555555",
+  "assumptionRevisionIds": [],
+  "measurementDefinitionRevisionIds": [],
+  "evaluatedAt": "2026-07-23T13:01:00.000Z",
+  "evaluationWindow": "The exact version-pinned contract probe run.",
+  "checkResults": [
+    {
+      "checkId": "contract-probe",
+      "result": "pass",
+      "evidenceIds": [
+        "evidence.contract-probe.2026-07-23"
+      ],
+      "diagnostic": "All frozen contract assertions passed."
+    }
+  ],
+  "combinerResult": "pass",
+  "observedPredicateResult": "observed_true",
+  "evidenceLinks": [
+    {
+      "evidenceId": "evidence.contract-probe.2026-07-23",
+      "checkId": "contract-probe",
+      "role": "resolves",
+      "observedAt": "2026-07-23T13:00:30.000Z",
+      "availableAt": "2026-07-23T13:00:31.000Z",
+      "eligibility": "eligible"
+    }
+  ],
+  "evaluator": "omnplanning deterministic evaluator v1",
+  "evaluatorAuthority": [
+    {
+      "authorityId": "authority.owner",
+      "role": "principal",
+      "scope": "project delivery",
+      "adjudicationMode": "explicit_approval"
+    }
+  ],
+  "methodProvenance": "Version-pinned deterministic contract probe.",
+  "thresholdInputs": {},
+  "uncertaintyNotes": [],
+  "exceptionNotes": [],
+  "eligibilityDiagnostics": [
+    "Evidence role and information cutoff are eligible."
+  ],
+  "independenceDiagnostics": [
+    "Probe result was not supplied by the artifact under test."
+  ],
+  "idempotencyKey": "fixture:contract-probe:2026-07-23:v1",
+  "resultHash": "isa-evaluation-v1:6666666666666666666666666666666666666666666666666666666666666666"
+}

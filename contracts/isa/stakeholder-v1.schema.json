@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "entityType": {
+      "type": "string",
+      "const": "stakeholder"
+    },
+    "entityId": {
+      "type": "string",
+      "pattern": "^ist_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "revisionId": {
+      "type": "string",
+      "pattern": "^istr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    },
+    "provenance": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "identityOrRole": {
+          "type": "string",
+          "minLength": 1
+        },
+        "affectedAreas": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "decisionAuthority": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "consentRequirement": {
+          "type": "string",
+          "enum": [
+            "none",
+            "notice",
+            "explicit_consent",
+            "formal_approval"
+          ]
+        },
+        "recognizedAuthorityScope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvalEvidenceContract": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvalExpiryOrRevocationRule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tensionIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^itn_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        },
+        "reviewTrigger": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sensitivity": {
+          "type": "string",
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ]
+        }
+      },
+      "required": [
+        "identityOrRole",
+        "affectedAreas",
+        "decisionAuthority",
+        "consentRequirement",
+        "recognizedAuthorityScope",
+        "reviewTrigger",
+        "sensitivity"
+      ],
+      "additionalProperties": false
+    },
+    "componentHash": {
+      "type": "string",
+      "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "entityType",
+    "entityId",
+    "revisionId",
+    "schemaVersion",
+    "createdAt",
+    "actorSource",
+    "content",
+    "componentHash"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/stakeholder-v1.schema.json",
+  "title": "Omnplanning StakeholderRevision v1"
+}

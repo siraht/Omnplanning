@@ -1,0 +1,23 @@
+{
+  "id": "iga_77777777-7777-4777-8777-777777777777",
+  "artifactId": "isa_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "artifactSemanticRootHash": "isa-sem-v1:6ec7f237f3bda2032a9019c755b333cb17984c81e3913339c71098c4ee797464",
+  "currentStateSnapshotHash": "isa-current-state-v1:5555555555555555555555555555555555555555555555555555555555555555",
+  "evaluationSelectionReceiptHash": "isa-evaluation-selection-v1:7777777777777777777777777777777777777777777777777777777777777777",
+  "evaluationIds": [
+    "ice_66666666-6666-4666-8666-666666666666"
+  ],
+  "assumptionRevisionIds": [],
+  "measurementDefinitionRevisionIds": [],
+  "calculationVersion": "isa-gap-calculation/1",
+  "applicabilityLanguageVersion": "isa-applicability/1",
+  "compositionLanguageVersion": "isa-composition/1",
+  "evaluationContextHash": "isa-evaluation-context-v1:7777777777777777777777777777777777777777777777777777777777777777",
+  "criterionStates": {
+    "isc_33333333-3333-4333-8333-333333333333": "holds"
+  },
+  "observationCoverageLimits": [],
+  "responsibleAssumptionIds": [],
+  "assessmentHash": "isa-gap-v1:7777777777777777777777777777777777777777777777777777777777777777",
+  "createdAt": "2026-07-23T13:02:00.000Z"
+}

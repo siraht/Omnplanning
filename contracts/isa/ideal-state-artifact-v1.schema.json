@@ -1,0 +1,335 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^isa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "version": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "revisionId": {
+      "type": "string",
+      "pattern": "^isar_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "scopeType": {
+      "type": "string",
+      "enum": [
+        "task",
+        "case",
+        "project",
+        "program",
+        "portfolio",
+        "life_direction",
+        "system"
+      ]
+    },
+    "scopeId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "governanceProfile": {
+      "type": "string",
+      "enum": [
+        "essential",
+        "standard",
+        "governed"
+      ]
+    },
+    "problemRevisionId": {
+      "type": "string",
+      "pattern": "^ipbr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "visionRevisionId": {
+      "type": "string",
+      "pattern": "^ivsr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "goalRevisionId": {
+      "type": "string",
+      "pattern": "^iglr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "principalStatementRevisionIds": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^ipsr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "intentFacetRevisionIds": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^ifcr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "stakeholderRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^istr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "stakeholderTensionRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^itnr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "principleRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^iprr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "constraintRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^icnr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "outOfScopeRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^iosr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "criterionRevisionIds": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^iscr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "fogRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^ifgr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "normativeAssumptionRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^iasr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "normativeMeasurementDefinitionRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "dependencyRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "ownedHierarchyMembershipRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "normativeTraceEdgeRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^iter_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "horizon": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "point",
+            "deadline",
+            "window",
+            "recurring",
+            "continuous_guard"
+          ]
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1
+        },
+        "calendar": {
+          "type": "string",
+          "minLength": 1
+        },
+        "boundary": {
+          "type": "string",
+          "enum": [
+            "closed",
+            "open",
+            "left_closed",
+            "right_closed"
+          ]
+        },
+        "recurrenceRule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gracePeriod": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observationLatency": {
+          "type": "string",
+          "minLength": 1
+        },
+        "clockSource": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "mode",
+        "timezone",
+        "calendar",
+        "boundary",
+        "clockSource"
+      ],
+      "additionalProperties": false
+    },
+    "maintenancePolicy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reviewCadence": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sensitivity": {
+      "type": "string",
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ]
+    },
+    "retentionPolicy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "approvedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    },
+    "semanticRootHash": {
+      "type": "string",
+      "pattern": "^isa-sem-v1:[a-f0-9]{64}$"
+    },
+    "manifestEnvelopeHash": {
+      "type": "string",
+      "pattern": "^isa-env-v1:[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "id",
+    "schemaVersion",
+    "version",
+    "revisionId",
+    "scopeType",
+    "scopeId",
+    "title",
+    "governanceProfile",
+    "problemRevisionId",
+    "visionRevisionId",
+    "goalRevisionId",
+    "principalStatementRevisionIds",
+    "intentFacetRevisionIds",
+    "stakeholderRevisionIds",
+    "stakeholderTensionRevisionIds",
+    "principleRevisionIds",
+    "constraintRevisionIds",
+    "outOfScopeRevisionIds",
+    "criterionRevisionIds",
+    "fogRevisionIds",
+    "normativeAssumptionRevisionIds",
+    "normativeMeasurementDefinitionRevisionIds",
+    "dependencyRevisionIds",
+    "ownedHierarchyMembershipRevisionIds",
+    "normativeTraceEdgeRevisionIds",
+    "reviewCadence",
+    "sensitivity",
+    "retentionPolicy",
+    "createdAt",
+    "approvedAt",
+    "actorSource",
+    "semanticRootHash",
+    "manifestEnvelopeHash"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/ideal-state-artifact-v1.schema.json",
+  "title": "Omnplanning IdealStateArtifact v1"
+}

@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "entityType": {
+      "type": "string",
+      "const": "trace_edge"
+    },
+    "entityId": {
+      "type": "string",
+      "pattern": "^ite_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "revisionId": {
+      "type": "string",
+      "pattern": "^iter_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    },
+    "provenance": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceRevisionHash": {
+          "type": "string",
+          "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetRevisionHash": {
+          "type": "string",
+          "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+        },
+        "relation": {
+          "type": "string",
+          "enum": [
+            "derived_from_statement",
+            "derived_from_principle",
+            "enforces_constraint",
+            "protects_criterion",
+            "pursues_criterion",
+            "causal_hypothesis_for_criterion",
+            "measures_criterion",
+            "threatens_criterion",
+            "requires_criterion",
+            "informs_decision",
+            "resolves_fog",
+            "forecast_for_criterion",
+            "evidence_for_criterion",
+            "monitor_for_criterion",
+            "invalidates_if_changed",
+            "bridges_to_criterion"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lifecycle": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "review_needed",
+            "approved",
+            "retired"
+          ]
+        },
+        "authoringSource": {
+          "type": "string",
+          "enum": [
+            "human",
+            "assistant",
+            "deterministic_derivation",
+            "import"
+          ]
+        },
+        "validFrom": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "validUntil": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "causalAssumptionIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^ias_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        }
+      },
+      "required": [
+        "sourceId",
+        "sourceRevisionHash",
+        "targetId",
+        "targetRevisionHash",
+        "relation",
+        "lifecycle",
+        "authoringSource",
+        "validFrom"
+      ],
+      "additionalProperties": false
+    },
+    "componentHash": {
+      "type": "string",
+      "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "entityType",
+    "entityId",
+    "revisionId",
+    "schemaVersion",
+    "createdAt",
+    "actorSource",
+    "content",
+    "componentHash"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/trace-edge-v1.schema.json",
+  "title": "Omnplanning TraceEdgeRevision v1"
+}

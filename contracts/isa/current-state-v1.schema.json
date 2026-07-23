@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^ics_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "artifactId": {
+      "type": "string",
+      "pattern": "^isa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "artifactSemanticRootHash": {
+      "type": "string",
+      "pattern": "^isa-sem-v1:[a-f0-9]{64}$"
+    },
+    "informationCutoff": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "acceptedObservationIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "currentClaimIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "resourceState": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "activeOperationalBounds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "stakeholderObservationIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "unresolvedConflicts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "missingness": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "collectionCoverage": {
+      "type": "object",
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "opportunityModel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedOpportunitiesOrDuration": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observableOpportunitiesOrDuration": {
+          "type": "string",
+          "minLength": 1
+        },
+        "monitoredPopulationOrTime": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detectionSensitivity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "detectionLimit": {
+          "type": "number"
+        },
+        "expectedLatency": {
+          "type": "string",
+          "minLength": 1
+        },
+        "missingOrCensoredIntervalsPolicy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lateArrivalPolicy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minimumCoverage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "nonDetectionConclusion": {
+          "type": "string",
+          "enum": [
+            "none",
+            "supports_absence_with_coverage",
+            "bounded_upper_limit"
+          ]
+        }
+      },
+      "required": [
+        "required",
+        "missingOrCensoredIntervalsPolicy",
+        "lateArrivalPolicy",
+        "nonDetectionConclusion"
+      ],
+      "additionalProperties": false
+    },
+    "observationLatency": {
+      "type": "string",
+      "minLength": 1
+    },
+    "snapshotHash": {
+      "type": "string",
+      "pattern": "^isa-current-state-v1:[a-f0-9]{64}$"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "artifactId",
+    "artifactSemanticRootHash",
+    "informationCutoff",
+    "acceptedObservationIds",
+    "currentClaimIds",
+    "resourceState",
+    "activeOperationalBounds",
+    "stakeholderObservationIds",
+    "unresolvedConflicts",
+    "missingness",
+    "collectionCoverage",
+    "observationLatency",
+    "snapshotHash",
+    "createdAt",
+    "actorSource"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/current-state-v1.schema.json",
+  "title": "Omnplanning CurrentStateSnapshot v1"
+}

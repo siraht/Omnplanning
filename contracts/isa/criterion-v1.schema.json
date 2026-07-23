@@ -1,0 +1,730 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "entityType": {
+      "type": "string",
+      "const": "criterion"
+    },
+    "entityId": {
+      "type": "string",
+      "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "revisionId": {
+      "type": "string",
+      "pattern": "^iscr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "actorSource": {
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actorType": {
+          "type": "string",
+          "enum": [
+            "user",
+            "system",
+            "ai",
+            "import",
+            "engine"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "actorId",
+        "actorType",
+        "source"
+      ]
+    },
+    "provenance": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "displayKey": {
+          "type": "string",
+          "pattern": "^ISC-[1-9][0-9]*$"
+        },
+        "parentId": {
+          "type": "string",
+          "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "claimRole": {
+          "type": "string",
+          "enum": [
+            "outcome",
+            "anti",
+            "guardrail",
+            "antecedent",
+            "epistemic",
+            "authority",
+            "process_integrity",
+            "model_quality"
+          ]
+        },
+        "temporalMode": {
+          "type": "string",
+          "enum": [
+            "point",
+            "deadline",
+            "window",
+            "recurring",
+            "continuous_guard"
+          ]
+        },
+        "scopeRole": {
+          "type": "string",
+          "enum": [
+            "local",
+            "inherited",
+            "bridge"
+          ]
+        },
+        "polarity": {
+          "type": "string",
+          "enum": [
+            "must_hold",
+            "must_not_hold"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "anchors": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "intent_facet",
+                  "derived_claim"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "derivationRationale": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "horizon": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "point",
+                "deadline",
+                "window",
+                "recurring",
+                "continuous_guard"
+              ]
+            },
+            "startsAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "endsAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "timezone": {
+              "type": "string",
+              "minLength": 1
+            },
+            "calendar": {
+              "type": "string",
+              "minLength": 1
+            },
+            "boundary": {
+              "type": "string",
+              "enum": [
+                "closed",
+                "open",
+                "left_closed",
+                "right_closed"
+              ]
+            },
+            "recurrenceRule": {
+              "type": "string",
+              "minLength": 1
+            },
+            "gracePeriod": {
+              "type": "string",
+              "minLength": 1
+            },
+            "observationLatency": {
+              "type": "string",
+              "minLength": 1
+            },
+            "clockSource": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "mode",
+            "timezone",
+            "calendar",
+            "boundary",
+            "clockSource"
+          ],
+          "additionalProperties": false
+        },
+        "applicability": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "unconditional"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "conditional"
+                },
+                "languageVersion": {
+                  "type": "string",
+                  "const": "isa-applicability/1"
+                },
+                "expression": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "activationEventRequired": {
+                  "type": "boolean"
+                },
+                "protectedObligationBypassReviewed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "languageVersion",
+                "expression",
+                "activationEventRequired",
+                "protectedObligationBypassReviewed"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "resolutionRule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adverseObservation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verificationPolicyRevisionId": {
+          "type": "string",
+          "pattern": "^ivpr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "authority": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "authorityId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "principal",
+                  "stakeholder",
+                  "professional",
+                  "regulator",
+                  "system_owner",
+                  "reviewer"
+                ]
+              },
+              "scope": {
+                "type": "string",
+                "minLength": 1
+              },
+              "adjudicationMode": {
+                "type": "string",
+                "enum": [
+                  "self_attestation",
+                  "explicit_approval",
+                  "independent_review",
+                  "external_record"
+                ]
+              }
+            },
+            "required": [
+              "authorityId",
+              "role",
+              "scope",
+              "adjudicationMode"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "obligationTier": {
+          "type": "string",
+          "enum": [
+            "required",
+            "target",
+            "stretch"
+          ]
+        },
+        "compositionPolicy": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "operator": {
+                  "type": "string",
+                  "const": "all"
+                }
+              },
+              "required": [
+                "operator"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "operator": {
+                  "type": "string",
+                  "const": "any"
+                }
+              },
+              "required": [
+                "operator"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "operator": {
+                  "type": "string",
+                  "const": "at_least"
+                },
+                "threshold": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "operator",
+                "threshold"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "atomicity": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "leaf",
+                "container"
+              ]
+            },
+            "probes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "probeId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "predicate": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "canFailIndependently": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "probeId",
+                  "predicate",
+                  "canFailIndependently"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "mode",
+            "probes"
+          ],
+          "additionalProperties": false
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "targetCriterionId": {
+                "type": "string",
+                "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "relation": {
+                "type": "string",
+                "enum": [
+                  "depends_on",
+                  "tension_with",
+                  "supports",
+                  "contradicts",
+                  "refines"
+                ]
+              },
+              "rationale": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "targetCriterionId",
+              "relation",
+              "rationale"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "lifecycleState": {
+          "type": "string",
+          "enum": [
+            "active",
+            "retired",
+            "tombstone"
+          ]
+        },
+        "createdInVersion": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "retiredInVersion": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "splitFrom": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        },
+        "mergedFrom": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          }
+        },
+        "supersededBy": {
+          "type": "string",
+          "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "protectedObligation": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "displayKey",
+        "claimRole",
+        "temporalMode",
+        "scopeRole",
+        "polarity",
+        "statement",
+        "rationale",
+        "anchors",
+        "scope",
+        "horizon",
+        "applicability",
+        "resolutionRule",
+        "adverseObservation",
+        "authority",
+        "obligationTier",
+        "atomicity",
+        "relationships",
+        "lifecycleState",
+        "createdInVersion",
+        "protectedObligation"
+      ],
+      "additionalProperties": false
+    },
+    "componentHash": {
+      "type": "string",
+      "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "entityType",
+    "entityId",
+    "revisionId",
+    "schemaVersion",
+    "createdAt",
+    "actorSource",
+    "content",
+    "componentHash"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "all"
+            },
+            "args": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "any"
+            },
+            "args": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "not"
+            },
+            "arg": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "op",
+            "arg"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "eq"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(route|decision|season|state|event|authority|phase)(\\.[A-Za-z0-9_-]+)+$"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "path",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "in"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(route|decision|season|state|event|authority|phase)(\\.[A-Za-z0-9_-]+)+$"
+            },
+            "values": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "op",
+            "path",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "exists"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(route|decision|season|state|event|authority|phase)(\\.[A-Za-z0-9_-]+)+$"
+            }
+          },
+          "required": [
+            "op",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "gt",
+                "gte",
+                "lt",
+                "lte"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(route|decision|season|state|event|authority|phase)(\\.[A-Za-z0-9_-]+)+$"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "path",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$id": "https://omnplanning.local/contracts/isa/criterion-v1.schema.json",
+  "title": "Omnplanning IdealStateCriterionRevision v1"
+}

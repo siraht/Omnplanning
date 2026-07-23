@@ -1,0 +1,36 @@
+{
+  "id": "ics_55555555-5555-4555-8555-555555555555",
+  "artifactId": "isa_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "artifactSemanticRootHash": "isa-sem-v1:6ec7f237f3bda2032a9019c755b333cb17984c81e3913339c71098c4ee797464",
+  "informationCutoff": "2026-07-23T13:00:00.000Z",
+  "acceptedObservationIds": [
+    "observation.contract-probe.2026-07-23"
+  ],
+  "currentClaimIds": [
+    "claim.contracts-match"
+  ],
+  "resourceState": {
+    "runtime": "node-24",
+    "repository": "clean"
+  },
+  "activeOperationalBounds": [
+    "No network dependency during contract validation."
+  ],
+  "stakeholderObservationIds": [],
+  "unresolvedConflicts": [],
+  "missingness": [],
+  "collectionCoverage": {
+    "required": false,
+    "missingOrCensoredIntervalsPolicy": "Not applicable to a finite deterministic probe.",
+    "lateArrivalPolicy": "A later run creates a new evaluation.",
+    "nonDetectionConclusion": "none"
+  },
+  "observationLatency": "One complete probe run.",
+  "snapshotHash": "isa-current-state-v1:5555555555555555555555555555555555555555555555555555555555555555",
+  "createdAt": "2026-07-23T13:00:01.000Z",
+  "actorSource": {
+    "actorId": "fixture-evaluator",
+    "actorType": "engine",
+    "source": "deterministic projection example"
+  }
+}

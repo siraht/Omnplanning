@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^ice_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "artifactId": {
+      "type": "string",
+      "pattern": "^isa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "artifactVersion": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "criterionId": {
+      "type": "string",
+      "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "criterionRevisionHash": {
+      "type": "string",
+      "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+    },
+    "verificationPolicyRevisionId": {
+      "type": "string",
+      "pattern": "^ivpr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "verificationPolicyHash": {
+      "type": "string",
+      "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+    },
+    "currentStateSnapshotId": {
+      "type": "string",
+      "pattern": "^ics_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "assumptionRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^iasr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "measurementDefinitionRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "evaluatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "evaluationWindow": {
+      "type": "string",
+      "minLength": 1
+    },
+    "checkResults": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "checkId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "indeterminate",
+              "disputed"
+            ]
+          },
+          "evidenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "diagnostic": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "checkId",
+          "result",
+          "evidenceIds",
+          "diagnostic"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "combinerResult": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "indeterminate",
+        "disputed"
+      ]
+    },
+    "observedPredicateResult": {
+      "type": "string",
+      "enum": [
+        "observed_true",
+        "observed_false",
+        "partially_observed",
+        "indeterminate",
+        "disputed"
+      ]
+    },
+    "evidenceLinks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "evidenceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "checkId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "supports",
+              "refutes",
+              "resolves",
+              "authorizes",
+              "measures",
+              "context_only",
+              "provenance_only"
+            ]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "availableAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "dependenceGroup": {
+            "type": "string",
+            "minLength": 1
+          },
+          "eligibility": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "ineligible",
+              "context_only"
+            ]
+          },
+          "exclusionReason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "evidenceId",
+          "checkId",
+          "role",
+          "observedAt",
+          "availableAt",
+          "eligibility"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "evaluator": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evaluatorAuthority": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "authorityId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "principal",
+              "stakeholder",
+              "professional",
+              "regulator",
+              "system_owner",
+              "reviewer"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          },
+          "adjudicationMode": {
+            "type": "string",
+            "enum": [
+              "self_attestation",
+              "explicit_approval",
+              "independent_review",
+              "external_record"
+            ]
+          }
+        },
+        "required": [
+          "authorityId",
+          "role",
+          "scope",
+          "adjudicationMode"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "methodProvenance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "thresholdInputs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "computedValue": {
+      "type": "number"
+    },
+    "uncertaintyNotes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "exceptionNotes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "eligibilityDiagnostics": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "independenceDiagnostics": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "minLength": 1
+    },
+    "adjudicationOrSupersessionReason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "supersedesEvaluationId": {
+      "type": "string",
+      "pattern": "^ice_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "resultHash": {
+      "type": "string",
+      "pattern": "^isa-evaluation-v1:[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "id",
+    "artifactId",
+    "artifactVersion",
+    "criterionId",
+    "criterionRevisionHash",
+    "verificationPolicyRevisionId",
+    "verificationPolicyHash",
+    "currentStateSnapshotId",
+    "assumptionRevisionIds",
+    "measurementDefinitionRevisionIds",
+    "evaluatedAt",
+    "evaluationWindow",
+    "checkResults",
+    "combinerResult",
+    "observedPredicateResult",
+    "evidenceLinks",
+    "evaluator",
+    "evaluatorAuthority",
+    "methodProvenance",
+    "thresholdInputs",
+    "uncertaintyNotes",
+    "exceptionNotes",
+    "eligibilityDiagnostics",
+    "independenceDiagnostics",
+    "idempotencyKey",
+    "resultHash"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/criterion-evaluation-v1.schema.json",
+  "title": "Omnplanning CriterionEvaluationRecord v1"
+}
