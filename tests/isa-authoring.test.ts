@@ -76,11 +76,13 @@ describe("governed ISA authoring", () => {
     expect(result.bundle.intentFacets.every((item) => item.content.reviewState === "proposed")).toBe(true);
   });
 
-  it("keeps artifact identity stable for the same scope across authoring sessions", () => {
+  it("binds identity to the authoring session rather than mutable semantic wording", () => {
     const first = compileISAAuthoringRequest(request);
-    const later = compileISAAuthoringRequest({ ...request, interviewId: "later-review-session" });
-    expect(later.bundle.artifact.id).toBe(first.bundle.artifact.id);
-    expect(later.bundle.artifact.revisionId).not.toBe(first.bundle.artifact.revisionId);
+    const edited = compileISAAuthoringRequest({ ...request, literalGoal: "Reworded goal with the same authoring identity." });
+    const laterSession = compileISAAuthoringRequest({ ...request, interviewId: "later-review-session" });
+    expect(edited.bundle.artifact.id).toBe(first.bundle.artifact.id);
+    expect(edited.bundle.artifact.revisionId).toBe(first.bundle.artifact.revisionId);
+    expect(laterSession.bundle.artifact.id).not.toBe(first.bundle.artifact.id);
   });
 
   it("surfaces deterministic preflight blockers without mutating the candidate", () => {
