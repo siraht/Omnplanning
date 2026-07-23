@@ -9,9 +9,11 @@ import {
   idealStateBundleSchema,
   learningRecordSchema
 } from "../src/isa/domain.js";
+import { isaAuthoringRequestSchema } from "../src/isa/authoring.js";
 
 const contracts = [
   ["ideal-state-bundle", idealStateBundleSchema],
+  ["authoring-request", isaAuthoringRequestSchema],
   ["current-state", currentStateSnapshotSchema],
   ["criterion-evaluation", criterionEvaluationRecordSchema],
   ["gap-assessment", gapAssessmentSchema],

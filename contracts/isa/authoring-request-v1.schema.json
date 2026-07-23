@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "interviewId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "scopeId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "literalGoal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "whyItMatters": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "currentProblem": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "currentReality": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "experientialVision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "minimumAcceptableState": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "protectedConditions": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "unacceptableOutcomes": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "stakeholders": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "principles": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "hardConstraints": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "observableOutcomes": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "resolutionRule": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "maintenanceCondition": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10000
+    },
+    "materialUnknowns": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "metricGamingRisks": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      }
+    },
+    "horizonEndsAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "governance": {
+      "type": "object",
+      "properties": {
+        "sensitiveDomains": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "medical",
+              "legal",
+              "financial",
+              "safety",
+              "employment",
+              "mental_health",
+              "regulated",
+              "other"
+            ]
+          }
+        },
+        "irreversibleCommitment": {
+          "type": "string",
+          "enum": [
+            "yes",
+            "no",
+            "unknown"
+          ]
+        },
+        "affectedPeople": {
+          "type": "string",
+          "enum": [
+            "none",
+            "self_only",
+            "others",
+            "unknown"
+          ]
+        },
+        "dataSensitivity": {
+          "type": "string",
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted",
+            "unknown"
+          ]
+        },
+        "externalAuthority": {
+          "type": "string",
+          "enum": [
+            "none",
+            "present",
+            "unknown"
+          ]
+        },
+        "decisionStakes": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "unknown"
+          ]
+        },
+        "modelDependentDecision": {
+          "type": "string",
+          "enum": [
+            "yes",
+            "no",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "sensitiveDomains",
+        "irreversibleCommitment",
+        "affectedPeople",
+        "dataSensitivity",
+        "externalAuthority",
+        "decisionStakes",
+        "modelDependentDecision"
+      ],
+      "additionalProperties": false
+    },
+    "requestedProfile": {
+      "type": "string",
+      "enum": [
+        "essential",
+        "standard",
+        "governed"
+      ]
+    },
+    "interpretationsReviewed": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "interviewId",
+    "scopeId",
+    "createdAt",
+    "literalGoal",
+    "whyItMatters",
+    "currentProblem",
+    "currentReality",
+    "experientialVision",
+    "minimumAcceptableState",
+    "protectedConditions",
+    "unacceptableOutcomes",
+    "stakeholders",
+    "principles",
+    "hardConstraints",
+    "observableOutcomes",
+    "resolutionRule",
+    "materialUnknowns",
+    "metricGamingRisks",
+    "governance",
+    "interpretationsReviewed"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/authoring-request-v1.schema.json",
+  "title": "Omnplanning ISAAuthoringRequest v1"
+}

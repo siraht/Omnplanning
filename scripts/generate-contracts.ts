@@ -18,6 +18,7 @@ import {
   verificationPolicyRevisionSchema
 } from "../src/isa/domain.js";
 import { analysisPurposeSliceSchema } from "../src/isa/interoperability.js";
+import { isaAuthoringRequestSchema } from "../src/isa/authoring.js";
 
 type JsonSchema = Record<string, unknown> & { allOf?: unknown[] };
 
@@ -57,6 +58,7 @@ export function analysisPurposeSliceJsonSchema(): JsonSchema {
 const isaContracts = [
   ["ideal-state-artifact", "IdealStateArtifact", idealStateArtifactSchema],
   ["ideal-state-bundle", "IdealStateBundle", idealStateBundleSchema],
+  ["authoring-request", "ISAAuthoringRequest", isaAuthoringRequestSchema],
   ["criterion", "IdealStateCriterionRevision", criterionRevisionSchema],
   ["verification-policy", "VerificationPolicyRevision", verificationPolicyRevisionSchema],
   ["fog", "FogRevision", fogRevisionSchema],
@@ -186,6 +188,7 @@ const outputs = [
   })),
   ...[
     ["ideal-state-bundle", examples.bundle],
+    ["authoring-request", JSON.parse(readFileSync(resolve("examples/isa/authoring-website-launch.json"), "utf8"))],
     ["current-state", examples.currentState],
     ["criterion-evaluation", examples.evaluation],
     ["gap-assessment", examples.gap],

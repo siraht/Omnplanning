@@ -16,7 +16,9 @@ describe("CLI discovery", () => {
     expect(document.commands.map((command) => command.name)).toContain("method-task-preview");
     expect(document.commands.map((command) => command.name)).toContain("debt-approve");
     expect(document.commands.map((command) => command.name)).toContain("portfolio-analyze");
+    expect(document.commands.map((command) => command.name)).toContain("ideal-state approve");
     expect(document.contracts.map((contract) => contract.name)).toContain("planning-portfolio");
+    expect(document.contracts.map((contract) => contract.name)).toContain("ideal-state-authoring");
     expect(document.contracts.map((contract) => contract.name)).toEqual(contractNames());
     expect(document.exitCodes).toHaveLength(3);
     expect(document.environment.map((entry) => entry.name)).toContain("SOURCE_DATE_EPOCH");
@@ -46,6 +48,10 @@ describe("CLI discovery", () => {
     });
     expect(contractJsonSchema("planning-portfolio")).toMatchObject({
       $id: "https://omnplanning.local/contracts/planning-portfolio.schema.json",
+      type: "object"
+    });
+    expect(contractJsonSchema("ideal-state-authoring")).toMatchObject({
+      $id: "https://omnplanning.local/contracts/ideal-state-authoring.schema.json",
       type: "object"
     });
     expect(() => contractJsonSchema("imaginary")).toThrow(/choose one of/);

@@ -12,6 +12,7 @@ import { projectRevisionRequestSchema } from "./planning/projectRevision.js";
 import { planningPortfolioRequestSchema } from "./planning/portfolio.js";
 import { findPackageRoot } from "./runtimePaths.js";
 import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
+import { isaAuthoringRequestSchema } from "./isa/authoring.js";
 
 export const CLI_CONTRACT_VERSION = "1.0.0";
 
@@ -20,6 +21,7 @@ const contractSchemas = {
   "case-archive": caseArchiveSchema,
   "debt-payoff": debtPayoffInputSchema,
   "debt-payoff-approval": debtPayoffApprovalRequestSchema,
+  "ideal-state-authoring": isaAuthoringRequestSchema,
   "planning-methods": planningMethodRequestSchema,
   "method-task-proposal": methodTaskProposalRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
@@ -103,7 +105,15 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       { name: "method-task-preview", kind: "compute", mutates: false, output: "json" },
       { name: "portfolio-analyze", kind: "compute", mutates: false, output: "json" },
       { name: "project-analyze", kind: "compute", mutates: false, output: "json" },
-      { name: "project-revision-preview", kind: "compute", mutates: false, output: "json" }
+      { name: "project-revision-preview", kind: "compute", mutates: false, output: "json" },
+      { name: "ideal-state create", kind: "write", mutates: true, dryRun: true, exactApprovalHash: true, output: "json" },
+      { name: "ideal-state show", kind: "read", mutates: false, output: "json" },
+      { name: "ideal-state audit", kind: "diagnostic", mutates: false, output: "json" },
+      { name: "ideal-state diff", kind: "read", mutates: false, output: "json" },
+      { name: "ideal-state approve", kind: "write", mutates: true, exactApprovalHash: true, output: "json" },
+      { name: "ideal-state export", kind: "read", mutates: false, output: "selected format" },
+      { name: "ideal-state import-preview", kind: "compute", mutates: false, output: "json" },
+      { name: "ideal-state patterns", kind: "compute", mutates: false, output: "json" }
     ],
     contracts: contractNames().map((name) => ({ name, command: `omnplan-v2 schema ${name}` })),
     output: {
@@ -151,8 +161,9 @@ CLI contract: ${CLI_CONTRACT_VERSION}
 2. Preview creation with \`new --goal ... --template ... --dry-run\`.
 3. Execute the same command without \`--dry-run\`, capture \`caseId\`, and inspect it with \`show --case <id>\`.
 4. Use \`analysis-preview\`, \`debt-plan\`, \`debt-approval-preview\`, \`methods-analyze\`, \`method-task-preview\`, \`portfolio-analyze\`, \`project-analyze\`, or \`project-revision-preview\` for non-mutating typed computation.
-5. Export a dossier or operating guide only after assumptions, evidence gaps, and approvals are visible.
-6. Back up before destructive or restorative work. Imports and workspace restores preview by default and require their exact validated hash.
+5. Use \`ideal-state create --dry-run\` to compile literal intent, derived facets, governance, criteria, and preflight challenges before creating a candidate; approve only its exact returned hash.
+6. Export a dossier or operating guide only after assumptions, evidence gaps, and approvals are visible.
+7. Back up before destructive or restorative work. Imports and workspace restores preview by default and require their exact validated hash.
 
 ## Parse contract
 
@@ -171,6 +182,8 @@ Set \`SOURCE_DATE_EPOCH=<unix-seconds>\` when a generated preview must be byte-r
 \`omnplan-v2 project-analyze --input examples/project-dogfood-corpus.json\`  
 \`omnplan-v2 project-analyze --compact --input examples/life-goal-dogfood-corpus.json\`  
 \`omnplan-v2 project-revision-preview --baseline accepted.json --candidate revision.json\`
+\`omnplan-v2 ideal-state create --input authoring.json --dry-run\`
+\`omnplan-v2 ideal-state patterns --pattern website-launch --artifact <isa-id>\`
 \`omnplan-v2 triage --db .omnplanning/omnplanning-v2.db\`
 
 Treat every forecast and optimized plan as conditional. Preserve provenance, distinguish observed facts from assumptions, and require qualified human review for consequential domain decisions.
@@ -180,7 +193,7 @@ Treat every forecast and optimized plan as conditional. Preserve provenance, dis
 const completionCommands = [
   "analysis-preview", "backup", "capabilities", "completion", "debt-approval-preview", "debt-approve", "debt-plan", "delete-case", "doctor", "export",
   "import-case", "init-sample", "list", "method-task-preview", "methods-analyze", "new", "portfolio-analyze", "project-analyze", "project-revision-preview", "restore", "restore-backup", "robot-docs",
-  "schema", "show", "smoke", "status", "triage", "validate-sample"
+  "schema", "show", "smoke", "status", "triage", "validate-sample", "ideal-state"
 ];
 
 /** Generates dependency-free static shell completions for the public command names. */
