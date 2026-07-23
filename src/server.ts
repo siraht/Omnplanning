@@ -108,7 +108,7 @@ import { approveCriterionEvaluation, deriveGapAssessment, previewCriterionEvalua
 import { assessReevaluation } from "./isa/evaluationLifecycle.js";
 import { sealCurrentStateSnapshot } from "./isa/assessment.js";
 import { previewAnalysisPurposeSlice } from "./isa/purpose.js";
-import { analysisPurposeSliceSchema } from "./isa/interoperability.js";
+import { analysisPurposeSliceSchema, type AnalysisReceipt } from "./isa/interoperability.js";
 
 type ActorSource = {
   actorId: string;
@@ -252,6 +252,15 @@ function isTemplateId(value: string): value is TemplateId {
   return templateCatalog.some((template) => template.id === value);
 }
 
+function hasAnalysisReceipt(value: unknown): value is {
+  analysisReceipt: AnalysisReceipt;
+  analysisReceiptHash: string;
+} {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.analysisReceiptHash === "string" && typeof candidate.analysisReceipt === "object";
+}
+
 export function createApp(dependencies: AppDependencies = {}): Express {
   const app = express();
   const repository = dependencies.repository ?? new PlanningRepository(process.env.OMNPLANNING_DB);
@@ -260,6 +269,35 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   const isaRepository = new ISARepository(repository.db);
   const assistantProvider = dependencies.assistantProvider;
   const pendingMutations = new Map<string, PendingMutation>();
+
+  function purposeForCase(raw: unknown, capabilityId: "financial_runway" | "service_capacity", caseId: string) {
+    if (raw === undefined) return undefined;
+    const purpose = analysisPurposeSliceSchema.parse(raw);
+    if (purpose.recipient.capabilityId !== capabilityId) {
+      throw new TypeError(`analysis purpose must target ${capabilityId}`);
+    }
+    const bundle = isaRepository.getApprovedBundle(purpose.source.artifactId);
+    const current = isaRepository.currentBase(purpose.source.artifactId);
+    if (!bundle || bundle.artifact.scopeId !== caseId) {
+      throw new TypeError("analysis purpose must belong to this planning case's approved ISA");
+    }
+    if (
+      !current
+      || current.version !== purpose.source.artifactVersion
+      || current.revisionId !== purpose.source.artifactRevisionId
+      || current.semanticRootHash !== purpose.source.semanticRootHash
+    ) {
+      throw new TypeError("analysis purpose slice is stale relative to the current approved ISA");
+    }
+    if (purpose.purpose.criterionLinks.some((link) =>
+      !bundle.criteria.some((criterion) =>
+        criterion.entityId === link.criterionId && criterion.revisionId === link.criterionRevisionId
+      )
+    )) {
+      throw new TypeError("analysis purpose references a criterion outside the current approved ISA");
+    }
+    return purpose;
+  }
   app.disable("x-powered-by");
   app.use((_request, response, next) => {
     response.setHeader("Content-Security-Policy", contentSecurityPolicy);
@@ -772,6 +810,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         };
       }
       try {
+        const purpose = purposeForCase(request.body.purpose, "financial_runway", caseId);
         const capabilities = await omndiction.capabilities();
         const runway = capabilities.capabilities.find((capability) => capability.id === "financial_runway");
         if (!runway || runway.status !== "available") {
@@ -807,9 +846,26 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         }
         const results = [];
         for (const policyId of policyIds as string[]) {
-          const result = await omndiction.forecast(scenario, policyId, { seed, samples, signal: cancellation.signal });
+          if (purpose && !omndiction.forecastWithPurpose) {
+            throw new TypeError("purpose-bound financial forecasts are unavailable");
+          }
+          const result = purpose
+            ? await omndiction.forecastWithPurpose!(scenario, policyId, purpose, {
+              seed,
+              samples,
+              signal: cancellation.signal
+            })
+            : await omndiction.forecast(scenario, policyId, { seed, samples, signal: cancellation.signal });
           if (result.run.scenario_id !== scenario.scenario_id || result.run.policy_id !== policyId) {
             throw new Error("Omndiction response does not match the requested scenario and policy");
+          }
+          if (purpose && hasAnalysisReceipt(result)) {
+            isaRepository.appendAnalysisReceipt({
+              purpose,
+              receipt: result.analysisReceipt,
+              receiptHash: result.analysisReceiptHash,
+              ingestedAt: new Date().toISOString()
+            });
           }
           results.push(result);
         }
@@ -824,7 +880,8 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             policyId: result.run.policy_id,
             runId: result.run.run_id,
             forecastIds: result.run.forecasts.map((forecast) => forecast.forecast_id),
-            scenarioHashes: [...new Set(result.run.forecasts.map((forecast) => forecast.scenario_hash))]
+            scenarioHashes: [...new Set(result.run.forecasts.map((forecast) => forecast.scenario_hash))],
+            ...(hasAnalysisReceipt(result) ? { analysisReceiptHash: result.analysisReceiptHash } : {})
           }))
         };
         repository.appendAuditEvent({
@@ -863,7 +920,12 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             forecastIds: result.run.forecasts.map((forecast) => forecast.forecast_id),
             forecasts: result.run.forecasts,
             domainOutput: result.run.domain_output,
-            ledgerEntries: result.ledgerEntries
+            ledgerEntries: result.ledgerEntries,
+            ...(hasAnalysisReceipt(result) ? {
+              analysisPurposeSliceId: result.analysisReceipt.purpose.sliceId,
+              analysisReceipt: result.analysisReceipt,
+              analysisReceiptHash: result.analysisReceiptHash
+            } : {})
           },
           diagnostics: result.run.diagnostics,
           uncertaintyStatus: "unknown" as const,
@@ -895,7 +957,9 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             contractVersion: "1.0",
             scenarioId: scenario.scenario_id,
             semantics:
-              "Policy-conditioned outcome forecasts are separate estimates and are not normalized as route-choice weights.",
+              purpose
+                ? "Purpose-bound policy forecasts are analytical context; they neither close criteria nor become route-choice weights."
+                : "Policy-conditioned outcome forecasts are separate estimates and are not normalized as route-choice weights.",
             results,
             audit: auditPayload
           }
@@ -938,6 +1002,7 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         };
       }
       try {
+        const purpose = purposeForCase(request.body.purpose, "service_capacity", caseId);
         const capabilities = await omndiction.capabilities();
         const capacity = capabilities.capabilities.find((capability) => capability.id === "service_capacity");
         if (!capacity || capacity.status !== "available") {
@@ -973,13 +1038,30 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         }
         const results = [];
         for (const policyId of policyIds as string[]) {
-          const result = await omndiction.forecastCapacity(scenario, policyId, {
-            seed,
-            samples,
-            signal: cancellation.signal
-          });
+          if (purpose && !omndiction.forecastCapacityWithPurpose) {
+            throw new TypeError("purpose-bound capacity forecasts are unavailable");
+          }
+          const result = purpose
+            ? await omndiction.forecastCapacityWithPurpose!(scenario, policyId, purpose, {
+              seed,
+              samples,
+              signal: cancellation.signal
+            })
+            : await omndiction.forecastCapacity(scenario, policyId, {
+              seed,
+              samples,
+              signal: cancellation.signal
+            });
           if (result.run.scenario_id !== scenario.scenario_id || result.run.policy_id !== policyId) {
             throw new Error("Omndiction response does not match the requested capacity scenario and policy");
+          }
+          if (purpose && hasAnalysisReceipt(result)) {
+            isaRepository.appendAnalysisReceipt({
+              purpose,
+              receipt: result.analysisReceipt,
+              receiptHash: result.analysisReceiptHash,
+              ingestedAt: new Date().toISOString()
+            });
           }
           results.push(result);
         }
@@ -994,7 +1076,8 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             policyId: result.run.policy_id,
             runId: result.run.run_id,
             forecastIds: result.run.forecasts.map((forecast) => forecast.forecast_id),
-            scenarioHashes: [...new Set(result.run.forecasts.map((forecast) => forecast.scenario_hash))]
+            scenarioHashes: [...new Set(result.run.forecasts.map((forecast) => forecast.scenario_hash))],
+            ...(hasAnalysisReceipt(result) ? { analysisReceiptHash: result.analysisReceiptHash } : {})
           }))
         };
         repository.appendAuditEvent({
@@ -1033,7 +1116,12 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             forecastIds: result.run.forecasts.map((forecast) => forecast.forecast_id),
             forecasts: result.run.forecasts,
             domainOutput: result.run.domain_output,
-            ledgerEntries: result.ledgerEntries
+            ledgerEntries: result.ledgerEntries,
+            ...(hasAnalysisReceipt(result) ? {
+              analysisPurposeSliceId: result.analysisReceipt.purpose.sliceId,
+              analysisReceipt: result.analysisReceipt,
+              analysisReceiptHash: result.analysisReceiptHash
+            } : {})
           },
           diagnostics: result.run.diagnostics,
           uncertaintyStatus: "unknown" as const,
@@ -1065,7 +1153,9 @@ export function createApp(dependencies: AppDependencies = {}): Express {
             contractVersion: "1.0",
             scenarioId: scenario.scenario_id,
             semantics:
-              "Capacity and deadline forecasts remain separate policy-conditioned outcomes and are not normalized.",
+              purpose
+                ? "Purpose-bound capacity forecasts are analytical context; they neither close criteria nor become route-choice weights."
+                : "Capacity and deadline forecasts remain separate policy-conditioned outcomes and are not normalized.",
             results,
             audit: auditPayload
           }
