@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rehashIdealStateBundle } from "../src/isa/artifact.js";
 import { computeRevisionImpact } from "../src/isa/revisionImpact.js";
@@ -55,6 +57,25 @@ describe("ISA revision blast radius", () => {
     expect(receipt.completeness).toBe("bounded_partial");
     expect(receipt.conservativeStaleness).toMatchObject({ required: true, frontierNodeIds: ["unvisited-frontier"] });
     expect(receipt.unaffectedProven).toEqual({ criterionEvaluationIds: [], analysisReceiptHashes: [] });
+  });
+
+  it("propagates assumption and measurement revisions into dependent evaluations and planning records", () => {
+    const baseDraft = structuredClone(validISABundle());
+    const envelope = { schemaVersion: 1 as const, createdAt: "2026-07-23T00:00:00.000Z", actorSource: { actorId: "owner", actorType: "user" as const, source: "impact test" }, provenance: ["impact fixture"], componentHash: `isa-component-v1:${"0".repeat(64)}` };
+    baseDraft.assumptions = [{ ...envelope, entityType: "assumption", entityId: "ias_66666666-6666-4666-8666-666666666661", revisionId: "iasr_66666666-6666-4666-8666-666666666662", content: { label: "Demand", statement: "Demand remains stable", semanticScope: "forecast and plan", origin: "planning review", use: "planning", reviewState: "accepted_provisional", owner: "owner", affectedEntityIds: ["task-demand"], normative: false, evidenceIds: [] } }];
+    baseDraft.measurementDefinitions = [{ ...envelope, entityType: "measurement_definition", entityId: "imd_77777777-7777-4777-8777-777777777771", revisionId: "imdr_77777777-7777-4777-8777-777777777772", content: { label: "Cycle time", purpose: "Plan capacity", estimandOrQuantity: "elapsed hours", population: "completed work", inclusionRules: ["accepted work"], exclusionRules: ["cancelled work"], samplingFrame: "ledger", unit: "hours", scale: "ratio", direction: "lower_better", timezone: "UTC", clock: "system UTC", window: "rolling 30 days", aggregation: "median", roundingRule: "nearest minute", dataSource: "work ledger", missingDataTreatment: "indeterminate", outlierPolicy: "retain and flag", qualityGates: ["complete timestamps"], calculationId: "cycle-time-v1", proxyLimitations: ["speed is not quality"], gamingRisks: ["split work artificially"], compatibility: "v1", normative: false, unitConversionProvenance: [] } }];
+    const base = rehashIdealStateBundle(baseDraft);
+    const next = structuredClone(base);
+    next.artifact.version = 2; next.artifact.revisionId = "isar_99999999-9999-4999-8999-999999999998";
+    next.assumptions[0]!.revisionId = "iasr_88888888-8888-4888-8888-888888888884"; next.assumptions[0]!.content.statement = "Demand is volatile";
+    next.measurementDefinitions[0]!.revisionId = "imdr_88888888-8888-4888-8888-888888888885"; next.measurementDefinitions[0]!.content.window = "rolling 90 days";
+    const revised = rehashIdealStateBundle(next);
+    const evaluation = JSON.parse(readFileSync(resolve("contracts/isa/criterion-evaluation-v1.example.json"), "utf8"));
+    Object.assign(evaluation, { artifactId: base.artifact.id, artifactVersion: 1, criterionId: base.criteria[0]!.entityId, criterionRevisionHash: base.criteria[0]!.componentHash, verificationPolicyRevisionId: base.verificationPolicies[0]!.revisionId, verificationPolicyHash: base.verificationPolicies[0]!.componentHash, assumptionRevisionIds: [base.assumptions[0]!.revisionId], measurementDefinitionRevisionIds: [base.measurementDefinitions[0]!.revisionId] });
+    const trace = { id: "66666666-6666-4666-8666-666666666666", artifactId: base.artifact.id, expectedArtifactVersion: 1, expectedManifestRevisionId: base.artifact.revisionId, expectedSemanticRootHash: base.artifact.semanticRootHash, source: { id: "task-demand", kind: "task" as const, revisionHash: `sha256:${"d".repeat(64)}` }, target: { id: base.assumptions[0]!.entityId, kind: "assumption" as const, revisionHash: base.assumptions[0]!.componentHash }, relation: "invalidates_if_changed" as const, lifecycle: "approved" as const, authoringSource: "human" as const, validFrom: "2026-07-23T00:00:00.000Z", actorSource: envelope.actorSource, createdAt: "2026-07-23T00:00:00.000Z" };
+    const impact = computeRevisionImpact({ base, candidate: revised, criterionEvaluations: [evaluation], operationalTraces: [trace], dependencyCoverage: "complete_recorded_graph", cutoffSequence: 1, budget: { maxNodes: 50, maxEdges: 50 } });
+    expect(impact.affected.criterionEvaluationIds).toEqual([evaluation.id]);
+    expect(impact.affected.planningRecordIds).toEqual(["task-demand"]);
   });
 
   it("previews a stored candidate through the indexed repository graph", () => {
