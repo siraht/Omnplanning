@@ -25,6 +25,7 @@
 * { box-sizing: border-box; }
 html { min-width: 320px; background: var(--paper); }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--paper); }
+h1, h2, h3, h4, h5, h6 { scroll-margin-top: 6rem; }
 button, input, select, textarea { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 a { color: inherit; }
@@ -103,7 +104,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .recent-cases .eyebrow { margin: 0; }
 .recent-cases__list { margin-top: .8rem; }
 .recent-cases__list button { width: 100%; border: 0; border-bottom: 1px solid var(--rule); background: transparent; text-align: left; padding: .85rem 0; display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; color: var(--ink); cursor: pointer; }
-.recent-cases__list button:hover, .recent-cases__list button:focus-visible { color: var(--signal-dark); padding-left: .5rem; outline: 0; }
+.recent-cases__list button:hover { color: var(--signal-dark); padding-left: .5rem; }
+.recent-cases__list button:focus-visible { color: var(--signal-dark); padding-left: .5rem; outline: 3px solid #f0a18d; outline-offset: 2px; }
 .recent-cases__list span { font-family: var(--display); font-size: 1rem; line-height: 1.25; }
 .recent-cases__list small { color: var(--ink-soft); font-size: .64rem; grid-column: 1; }
 .recent-cases__list b { grid-column: 2; grid-row: 1 / 3; align-self: center; color: var(--signal); }
@@ -173,6 +175,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .isa-criterion-tree, .isa-criterion-tree ol { list-style: none; padding: 0; margin: 0; }
 .isa-criterion { --criterion-depth: 0; margin-left: calc(var(--criterion-depth) * 1.4rem); border-bottom: 1px solid var(--rule); }
 .isa-criterion > div { display: grid; grid-template-columns: 70px minmax(0,1fr) auto; align-items: center; gap: 1rem; padding: 1rem 1.4rem; border-left: 4px solid transparent; }
+.isa-criterion > div { content-visibility: auto; contain-intrinsic-size: auto 72px; }
 .isa-criterion--guardrail > div, .isa-criterion--anti > div { border-left-color: var(--signal); background: rgba(239,84,47,.045); }
 .isa-criterion span { color: var(--signal-dark); font-size: .62rem; font-weight: 800; }
 .isa-criterion strong { min-width: 0; overflow-wrap: anywhere; font: 500 1rem/1.35 var(--display); }
