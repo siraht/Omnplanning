@@ -59,6 +59,12 @@ import {
   validateAnalysisReceiptIngestion,
   type AnalysisReceiptRecord
 } from "./receiptLedger.js";
+import {
+  buildHierarchyEvaluationContext,
+  hierarchyMembershipSchema,
+  type HierarchyEvaluationContext,
+  type HierarchyMembership
+} from "./hierarchy.js";
 
 const ISA_EVENT_VERSION = 2;
 
@@ -93,7 +99,7 @@ export type ISADeletionReceipt = {
   deleted: Record<
     "migrationReceipts" | "analysisReceipts" | "learningRecords" | "gapAssessments" | "criterionEvaluations" | "currentStateSnapshots"
     | "traceProjections" | "criterionProjections" | "events" | "manifestComponents" | "manifests"
-    | "operationalTraces" | "scopePackages" | "scopeReconciliationReceipts"
+    | "operationalTraces" | "scopePackages" | "scopeReconciliationReceipts" | "hierarchyMemberships" | "hierarchyContexts"
     | "artifacts" | "unreferencedComponentRevisions",
     number
   >;
@@ -643,6 +649,78 @@ export class ISARepository {
     }));
   }
 
+  /** List the active single-owned primary-parent definitions touching one artifact. */
+  listHierarchyMemberships(artifactId?: string): HierarchyMembership[] {
+    const rows = artifactId
+      ? this.db.prepare(
+        `SELECT membership_json FROM isa_hierarchy_memberships
+         WHERE retired_at IS NULL AND (owner_parent_artifact_id = ? OR child_artifact_id = ?)
+         ORDER BY membership_id, membership_revision_id`
+      ).all(artifactId, artifactId)
+      : this.db.prepare(
+        `SELECT membership_json FROM isa_hierarchy_memberships
+         WHERE retired_at IS NULL ORDER BY membership_id, membership_revision_id`
+      ).all();
+    return (rows as Array<{ membership_json: string }>).map((row) => hierarchyMembershipSchema.parse(JSON.parse(row.membership_json)));
+  }
+
+  /** Atomically replace one child's primary-parent definition and freeze the resulting forest context. */
+  approveHierarchyReparent(input: {
+    membership: unknown;
+    expectedPriorMembershipRevisionId: string | null;
+    approvedAt: string;
+  }): { membership: HierarchyMembership; context: HierarchyEvaluationContext } {
+    const membership = hierarchyMembershipSchema.parse(input.membership);
+    const parent = this.getApprovedBundle(membership.ownerParentArtifactId);
+    const child = this.getApprovedBundle(membership.childArtifactId);
+    if (!parent || !child) throw new ISAIntegrityError("hierarchy membership requires approved parent and child ISAs");
+    if (parent.artifact.semanticRootHash !== membership.parentSemanticRootHash || child.artifact.semanticRootHash !== membership.childSemanticRootHash) {
+      throw new ISAIntegrityError("hierarchy membership has stale parent or child semantic-root pins");
+    }
+    for (const inherited of membership.inheritedConstraints) {
+      const source = parent.constraints.find((item) => item.entityId === inherited.constraintId && item.revisionId === inherited.constraintRevisionId);
+      if (!source || source.componentHash !== inherited.componentHash || inherited.originArtifactId !== parent.artifact.id) {
+        throw new ISAIntegrityError(`inherited constraint does not bind an exact parent-owned revision: ${inherited.constraintId}`);
+      }
+    }
+    return this.db.transaction(() => {
+      const prior = this.db.prepare(
+        "SELECT membership_revision_id FROM isa_hierarchy_memberships WHERE child_artifact_id = ? AND retired_at IS NULL"
+      ).get(membership.childArtifactId) as { membership_revision_id: string } | undefined;
+      if ((prior?.membership_revision_id ?? null) !== input.expectedPriorMembershipRevisionId) {
+        throw new ISAConcurrencyError({
+          base: null, current: null, candidateRevisionId: membership.membershipRevisionId,
+          candidateChanges: { addedEntityIds: [membership.membershipId], removedEntityIds: [], changedEntityIds: [] },
+          currentChanges: { addedEntityIds: prior ? [prior.membership_revision_id] : [], removedEntityIds: [], changedEntityIds: [] },
+          conflictingEntityIds: [membership.childArtifactId], requiresExplicitRebase: true
+        });
+      }
+      if (prior) this.db.prepare("UPDATE isa_hierarchy_memberships SET retired_at = ? WHERE membership_revision_id = ?").run(input.approvedAt, prior.membership_revision_id);
+      const prospective = [...this.listHierarchyMemberships().filter((item) => item.childArtifactId !== membership.childArtifactId), membership];
+      const artifactIds = [...new Set(prospective.flatMap((item) => [item.ownerParentArtifactId, item.childArtifactId]))].sort();
+      const artifacts = artifactIds.map((id) => {
+        const bundle = this.getApprovedBundle(id);
+        if (!bundle) throw new ISAIntegrityError(`hierarchy artifact disappeared during approval: ${id}`);
+        return { artifactId: id, version: bundle.artifact.version, semanticRootHash: bundle.artifact.semanticRootHash };
+      });
+      const context = buildHierarchyEvaluationContext({ artifacts, memberships: prospective });
+      if (context.completeness === "blocked") throw new ISAIntegrityError(`hierarchy approval blocked: ${context.blockers.map((item) => item.code).join(", ")}`);
+      this.db.prepare(
+        `INSERT INTO isa_hierarchy_memberships(membership_revision_id, membership_id, owner_parent_artifact_id,
+         child_artifact_id, parent_semantic_root_hash, child_semantic_root_hash, membership_json, approved_at, retired_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`
+      ).run(membership.membershipRevisionId, membership.membershipId, membership.ownerParentArtifactId, membership.childArtifactId, membership.parentSemanticRootHash, membership.childSemanticRootHash, JSON.stringify(membership), input.approvedAt);
+      this.db.prepare(
+        "INSERT OR IGNORE INTO isa_hierarchy_contexts(context_hash, context_json, created_at) VALUES (?, ?, ?)"
+      ).run(context.contextHash, JSON.stringify(context), input.approvedAt);
+      const contextArtifact = this.db.prepare(
+        "INSERT OR IGNORE INTO isa_hierarchy_context_artifacts(context_hash, artifact_id) VALUES (?, ?)"
+      );
+      for (const artifact of context.artifacts) contextArtifact.run(context.contextHash, artifact.artifactId);
+      return { membership, context };
+    })();
+  }
+
   stageLegacyMigration(
     preview: LegacyMigrationPreview,
     actorSource: Record<string, unknown>,
@@ -925,6 +1003,12 @@ export class ISARepository {
       operationalTraces: count("isa_operational_traces"),
       scopePackages: count("isa_scope_packages"),
       scopeReconciliationReceipts: count("isa_scope_reconciliation_receipts"),
+      hierarchyMemberships: Number((this.db.prepare(
+        "SELECT COUNT(*) AS count FROM isa_hierarchy_memberships WHERE owner_parent_artifact_id = ? OR child_artifact_id = ?"
+      ).get(artifactId, artifactId) as { count: number }).count),
+      hierarchyContexts: Number((this.db.prepare(
+        "SELECT COUNT(*) AS count FROM isa_hierarchy_context_artifacts WHERE artifact_id = ?"
+      ).get(artifactId) as { count: number }).count),
       learningRecords: count("isa_learning_records"),
       gapAssessments: count("isa_gap_assessments"),
       criterionEvaluations: count("isa_criterion_evaluations"),
