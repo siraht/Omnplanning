@@ -645,6 +645,8 @@ export type ForecastEnvelope = {
   scenarioId: string;
   semantics: string;
   results: Array<{
+    analysisReceipt?: AnalysisReceiptSummary;
+    analysisReceiptHash?: string;
     run: {
       run_id: string;
       scenario_id: string;
@@ -666,6 +668,8 @@ export type CapacityForecastEnvelope = {
   scenarioId: string;
   semantics: string;
   results: Array<{
+    analysisReceipt?: AnalysisReceiptSummary;
+    analysisReceiptHash?: string;
     run: {
       run_id: string;
       scenario_id: string;
@@ -679,6 +683,16 @@ export type CapacityForecastEnvelope = {
       diagnostics: string[];
     };
   }>;
+};
+
+export type AnalysisReceiptSummary = {
+  receiptId: string;
+  request: {
+    machineValidatedPurposeClaims: string[];
+    humanAttestedPurposeClaims: string[];
+  };
+  outputs: { resultRole: string };
+  forecastLifecycle: { criterionEvaluationCreated: false };
 };
 
 export type ForecastResolutionEnvelope = {

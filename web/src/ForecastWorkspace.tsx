@@ -12,6 +12,7 @@ import type {
   ServiceCapacityOutput
 } from "./types";
 import { activateTabFromKeyboard } from "./tabKeyboard";
+import { AnalysisPurposePanel, type AnalysisPurposeSlice } from "./AnalysisPurposePanel";
 
 type ForecastMode = "runway" | "capacity" | "history";
 
@@ -59,6 +60,8 @@ function RunwayPanel({ world, refresh, onInspect }: { world: PlanningWorld; refr
   const [result, setResult] = useState<ForecastEnvelope>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [purpose, setPurpose] = useState<AnalysisPurposeSlice>();
+  const [purposeRequired, setPurposeRequired] = useState(false);
   const periodCount = horizonPeriods(world);
   const perDay = (monthly: number) => Math.round((monthly / 30.4375) * 100) / 100;
   const policy = (income: number, suffix: string) => ({
@@ -73,9 +76,10 @@ function RunwayPanel({ world, refresh, onInspect }: { world: PlanningWorld; refr
     event.preventDefault(); setBusy(true); setError("");
     try {
       if (periodCount < 1) throw new Error("The approved plan needs a valid future horizon before forecasting.");
+      if (purposeRequired && !purpose) throw new Error("Review and approve the exact analysis purpose before running this forecast.");
       const policies: Record<string, ReturnType<typeof policy>> = { [`reference:${world.case.id}`]: policy(referenceIncome, "reference") };
       world.routes.forEach((route, index) => { policies[route.id] = policy(routeIncome[route.id] ?? 0, `route-${index + 1}`); });
-      const response = await post<ForecastEnvelope>("/api/simulate", { caseId: world.case.id, seed: 17, samples: 2_000, financialRunway: {
+      const response = await post<ForecastEnvelope>("/api/simulate", { caseId: world.case.id, seed: 17, samples: 2_000, ...(purpose ? { purpose } : {}), financialRunway: {
         currency: "USD", openingCash, shortfallThreshold: 0, periodCount, step: "daily",
         assumptions: ["Monthly averages are converted to daily fixed flows for the exact approved horizon.", "No outside financing is added during the horizon."], policies
       }});
@@ -84,8 +88,9 @@ function RunwayPanel({ world, refresh, onInspect }: { world: PlanningWorld; refr
   }
 
   return <div className="forecast-layout"><section className="panel forecast-form"><div className="panel__label">Omndiction · financial runway v1</div><h2>Cash-shortfall scenario</h2><p>Compare separate policies over the exact approved horizon. These numbers remain user-entered assumptions until accepted evidence supports them.</p>
+    <AnalysisPurposePanel world={world} capabilityId="financial_runway" onChange={(next, required) => { setPurpose(next); setPurposeRequired(required); }} />
     <form onSubmit={run}><div className="number-grid"><label>Opening cash<input type="number" min="0" value={openingCash} onChange={(event) => setOpeningCash(Number(event.target.value))} /></label><label>Monthly expenses<input type="number" min="0" value={monthlyExpenses} onChange={(event) => setMonthlyExpenses(Number(event.target.value))} /></label></div><label>Current-policy monthly income<input type="number" min="0" value={referenceIncome} onChange={(event) => setReferenceIncome(Number(event.target.value))} /></label>{world.routes.map((route) => <label key={route.id}>{route.interventionPolicy} · monthly income<input type="number" min="0" value={routeIncome[route.id] ?? 0} onChange={(event) => setRouteIncome({ ...routeIncome, [route.id]: Number(event.target.value) })} /></label>)}<p className="field-hint">{periodCount} daily steps · independent fixed flows · seed 17 · 2,000 samples. Monthly values use 30.4375 days and the frozen horizon is never rounded.</p>{error && <p className="inline-error" role="alert">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Running 2,000 samples…" : "Run and attach forecasts"}</button></form>
-  </section><section className="forecast-results" aria-live="polite">{!result ? <ForecastEmpty domain="cash-shortfall" /> : <><p className="semantic-note">{result.semantics}</p>{result.results.map(({ run }) => <RunwayResult key={run.policy_id} world={world} policyId={run.policy_id} output={run.domain_output} samples={run.sample_count} />)}<button type="button" className="button button--quiet" onClick={onInspect}>Inspect immutable run history</button></>}</section></div>;
+  </section><section className="forecast-results" aria-live="polite">{!result ? <ForecastEmpty domain="cash-shortfall" /> : <><p className="semantic-note">{result.semantics}</p><AnalysisReceiptBanner results={result.results} />{result.results.map(({ run }) => <RunwayResult key={run.policy_id} world={world} policyId={run.policy_id} output={run.domain_output} samples={run.sample_count} />)}<button type="button" className="button button--quiet" onClick={onInspect}>Inspect immutable run history</button></>}</section></div>;
 }
 
 function RunwayResult({ world, policyId, output, samples }: { world: PlanningWorld; policyId: string; output: FinancialRunOutput; samples: number }) {
@@ -107,12 +112,15 @@ function CapacityPanel({ world, refresh, onInspect }: { world: PlanningWorld; re
   const [result, setResult] = useState<CapacityForecastEnvelope>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [purpose, setPurpose] = useState<AnalysisPurposeSlice>();
+  const [purposeRequired, setPurposeRequired] = useState(false);
   const periodCount = horizonPeriods(world);
 
   async function run(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
       if (periodCount < 1) throw new Error("The approved plan needs a valid future horizon before forecasting capacity.");
+      if (purposeRequired && !purpose) throw new Error("Review and approve the exact analysis purpose before running this forecast.");
       if (urgentShare <= 0 || urgentShare >= 100) throw new Error("Urgent demand share must be between 1 and 99 percent.");
       const blocked = [...new Set(unavailablePeriods.split(",").map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value >= 1 && value <= periodCount))];
       const policy = (hours: number) => ({
@@ -129,7 +137,7 @@ function CapacityPanel({ world, refresh, onInspect }: { world: PlanningWorld; re
       });
       const policies: Record<string, ReturnType<typeof policy>> = { [`reference:${world.case.id}`]: policy(referenceHours) };
       world.routes.forEach((route) => { policies[route.id] = policy(routeHours[route.id] ?? 0); });
-      const response = await post<CapacityForecastEnvelope>("/api/capacity", { caseId: world.case.id, seed: 19, samples: 2_000, serviceCapacity: {
+      const response = await post<CapacityForecastEnvelope>("/api/capacity", { caseId: world.case.id, seed: 19, samples: 2_000, ...(purpose ? { purpose } : {}), serviceCapacity: {
         unit, periodCount, step: "daily",
         assumptions: ["Demand, delivery time, and capacity are entered as independent fixed daily values.", "Urgent work uses frozen non-preemptive priority; no abandonment is modeled."], policies
       }});
@@ -137,10 +145,19 @@ function CapacityPanel({ world, refresh, onInspect }: { world: PlanningWorld; re
     } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
   }
 
-  return <div className="forecast-layout"><section className="panel forecast-form"><div className="panel__label">Omndiction · service capacity v1</div><h2>Backlog and deadline scenario</h2><p>Freeze observed demand, delivery effort, priority deadlines, and each policy’s capacity before comparing overload risk.</p><form onSubmit={run}>
+  return <div className="forecast-layout"><section className="panel forecast-form"><div className="panel__label">Omndiction · service capacity v1</div><h2>Backlog and deadline scenario</h2><p>Freeze observed demand, delivery effort, priority deadlines, and each policy’s capacity before comparing overload risk.</p>
+    <AnalysisPurposePanel world={world} capabilityId="service_capacity" onChange={(next, required) => { setPurpose(next); setPurposeRequired(required); }} />
+    <form onSubmit={run}>
     <div className="number-grid"><label htmlFor="capacity-unit">Demand unit<input id="capacity-unit" value={unit} onChange={(event) => setUnit(event.target.value)} required /></label><label>Demand units / day<input type="number" min="0" step="0.01" value={demand} onChange={(event) => setDemand(Number(event.target.value))} /></label><label>Hours / demand unit<input type="number" min="0.01" step="0.01" value={serviceHours} onChange={(event) => setServiceHours(Number(event.target.value))} /></label><label>Starting backlog<input type="number" min="0" step="1" value={startingBacklog} onChange={(event) => setStartingBacklog(Number(event.target.value))} /></label><label>Backlog tripwire<input type="number" min="0" step="1" value={tripwire} onChange={(event) => setTripwire(Number(event.target.value))} /></label><label>Urgent demand share (%)<input type="number" min="1" max="99" value={urgentShare} onChange={(event) => setUrgentShare(Number(event.target.value))} /></label><label>Urgent deadline (days)<input type="number" min="1" max="600" value={urgentDeadline} onChange={(event) => setUrgentDeadline(Number(event.target.value))} /></label><label>Standard deadline (days)<input type="number" min="1" max="600" value={standardDeadline} onChange={(event) => setStandardDeadline(Number(event.target.value))} /></label></div>
     <label>Current-policy available hours / day<input type="number" min="0" step="0.25" value={referenceHours} onChange={(event) => setReferenceHours(Number(event.target.value))} /></label>{world.routes.map((route) => <label key={route.id}>{route.interventionPolicy} · available hours / day<input type="number" min="0" step="0.25" value={routeHours[route.id] ?? 0} onChange={(event) => setRouteHours({ ...routeHours, [route.id]: Number(event.target.value) })} /></label>)}<label>Unavailable periods<input value={unavailablePeriods} onChange={(event) => setUnavailablePeriods(event.target.value)} placeholder="5, 12" /><span className="field-hint">Optional comma-separated day numbers use zero capacity in every policy.</span></label><p className="field-hint">{periodCount} daily steps · non-preemptive priority · seed 19 · 2,000 samples. Starting backlog and service-class deadlines are identical across policies.</p>{error && <p className="inline-error" role="alert">{error}</p>}<button className="button button--primary" disabled={busy}>{busy ? "Running 2,000 samples…" : "Run and attach capacity forecasts"}</button>
-  </form></section><section className="forecast-results" aria-live="polite">{!result ? <ForecastEmpty domain="capacity-overload" /> : <><p className="semantic-note">{result.semantics}</p>{result.results.map(({ run }) => <CapacityResult key={run.policy_id} world={world} policyId={run.policy_id} output={run.domain_output} samples={run.sample_count} />)}<button type="button" className="button button--quiet" onClick={onInspect}>Inspect immutable run history</button></>}</section></div>;
+  </form></section><section className="forecast-results" aria-live="polite">{!result ? <ForecastEmpty domain="capacity-overload" /> : <><p className="semantic-note">{result.semantics}</p><AnalysisReceiptBanner results={result.results} />{result.results.map(({ run }) => <CapacityResult key={run.policy_id} world={world} policyId={run.policy_id} output={run.domain_output} samples={run.sample_count} />)}<button type="button" className="button button--quiet" onClick={onInspect}>Inspect immutable run history</button></>}</section></div>;
+}
+
+function AnalysisReceiptBanner({ results }: { results: Array<{ analysisReceipt?: { receiptId: string; request: { machineValidatedPurposeClaims: string[]; humanAttestedPurposeClaims: string[] }; outputs: { resultRole: string }; forecastLifecycle: { criterionEvaluationCreated: false } }; analysisReceiptHash?: string }> }) {
+  const receipts = results.flatMap((result) => result.analysisReceipt ? [{ receipt: result.analysisReceipt, hash: result.analysisReceiptHash }] : []);
+  if (!receipts.length) return <p className="purpose-run-boundary"><strong>Unbound legacy run.</strong> No approved ISA purpose or disclosure receipt was attached.</p>;
+  const first = receipts[0]!;
+  return <section className="purpose-run-boundary purpose-run-boundary--bound"><header><strong>{receipts.length} purpose-bound receipt{receipts.length === 1 ? "" : "s"}</strong><span>Analytical context · criterion unchanged</span></header><p>Machine validated {first.receipt.request.machineValidatedPurposeClaims.length} bindings; human attested {first.receipt.request.humanAttestedPurposeClaims.length} relevance and disclosure claims.</p><small title={first.hash}>Receipt {first.receipt.receiptId} · no criterion evaluation created</small></section>;
 }
 
 function CapacityResult({ world, policyId, output, samples }: { world: PlanningWorld; policyId: string; output: ServiceCapacityOutput; samples: number }) {

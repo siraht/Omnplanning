@@ -1081,6 +1081,32 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .button-row { display: flex; justify-content: flex-end; gap: .7rem; margin-top: 1rem; }
 
 .forecast-form { position: sticky; top: 1rem; }
+.purpose-panel { display: grid; gap: .8rem; margin: 1.25rem 0; padding: 1rem; border: 1px solid var(--signal-dark); background: color-mix(in srgb, var(--signal-pale) 62%, var(--paper-light)); }
+.purpose-panel > header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.purpose-panel h3 { margin: .15rem 0 0; font-family: var(--display); font-size: 1.35rem; font-weight: 600; }
+.purpose-panel > p { margin: 0; color: var(--ink-soft); font-size: .72rem; line-height: 1.5; }
+.purpose-panel label { margin: 0; }
+.purpose-panel--loading, .purpose-panel--optional { color: var(--ink-soft); font-size: .72rem; line-height: 1.5; }
+.purpose-panel--optional strong { color: var(--ink); }
+.purpose-status { padding: .3rem .45rem; border: 1px solid var(--warning); color: var(--warning); font-size: .56rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
+.purpose-status--ready { border-color: var(--signal-dark); color: var(--signal-dark); }
+.purpose-receipt { display: grid; gap: .75rem; padding-top: .8rem; border-top: 1px solid var(--rule); }
+.purpose-claim-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; }
+.purpose-claim-grid section { padding: .65rem; border: 1px solid var(--rule); background: var(--paper-light); }
+.purpose-claim-grid b { font-size: .62rem; text-transform: uppercase; letter-spacing: .07em; }
+.purpose-claim-grid ul { margin: .45rem 0 0; padding-left: 1rem; color: var(--ink-soft); font-size: .64rem; line-height: 1.5; }
+.purpose-receipt details { font-size: .68rem; }
+.purpose-receipt summary { cursor: pointer; font-weight: 800; }
+.purpose-receipt dl { display: grid; gap: .45rem; }
+.purpose-receipt dl div { display: grid; grid-template-columns: 80px minmax(0,1fr); gap: .6rem; }
+.purpose-receipt dt { font-weight: 800; }
+.purpose-receipt dd { margin: 0; overflow-wrap: anywhere; color: var(--ink-soft); }
+.purpose-receipt > p { margin: 0; color: var(--signal-dark); font-size: .65rem; line-height: 1.45; }
+.purpose-run-boundary { margin: 0; padding: .8rem 1rem; border: 1px solid var(--warning); background: var(--signal-pale); color: var(--warning); font-size: .72rem; }
+.purpose-run-boundary--bound { display: grid; gap: .35rem; border-color: var(--signal-dark); background: color-mix(in srgb, var(--signal-dark) 8%, var(--paper-light)); color: var(--ink); }
+.purpose-run-boundary header { display: flex; justify-content: space-between; gap: 1rem; }
+.purpose-run-boundary header span { color: var(--signal-dark); font-size: .6rem; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
+.purpose-run-boundary p, .purpose-run-boundary small { margin: 0; color: var(--ink-soft); }
 .number-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .forecast-results { display: grid; gap: 1rem; }
 .forecast-card { border: 1px solid var(--ink); background: var(--paper-light); padding: clamp(1.4rem,3vw,2.4rem); }
@@ -1514,6 +1540,7 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .isa-audit-panel > ol { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .isa-audit-panel > ol li { border-bottom: 1px solid var(--rule-dark); }
   .evidence-form, .forecast-form, .decision-form, .monitoring-editor, .reinterview-editor { position: static; }
+  .purpose-claim-grid { grid-template-columns: 1fr; }
   .run-details dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .dependency-view > header { display: grid; }
   .living-workspace__heading { align-items: flex-start; }

@@ -33,7 +33,9 @@ describe("forecast workspace", () => {
     const world = worldFixture();
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = String(input); const body = JSON.parse(String(init?.body)) as Record<string, unknown>; calls.push({ url, body });
+      const url = String(input);
+      if (url.includes("ideal-state-scopes")) return new Response(JSON.stringify({ error: { message: "not found" } }), { status: 404, headers: { "content-type": "application/json" } });
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>; calls.push({ url, body });
       const financialOutput = { currency: "USD", openingCash: 10_000, shortfallProbability: 0.2, endingBalanceQuantiles: { "0.1": -500, "0.5": 4_000, "0.9": 8_000 }, deterministicEndingBalance: 4_000, balancePath: [], sensitivityDrivers: [], dependenceAssumption: "independent" };
       const capacityOutput = { unit: "clients", startingBacklogUnits: 1, backlogTripwireUnits: 3, overloadProbability: 0.25, endingBacklogQuantiles: { "0.5": 1.5 }, deterministicEndingBacklog: 1, deterministicOverload: false, meanUtilization: 0.7, backlogPath: [], serviceDiscipline: "non_preemptive_priority", staffingCalendarPeriods: [], dependenceAssumption: "independent", serviceClasses: [{ id: "urgent", label: "Urgent commitments", priority: 1, deadlinePeriods: 7, deadlineMissProbability: 0.1, endingBacklogQuantiles: {}, deterministicEndingBacklog: 0, deterministicDeadlineMiss: false, path: [] }] };
       const isCapacity = url === "/api/capacity";
@@ -62,7 +64,9 @@ describe("forecast workspace", () => {
     const world = worldFixture(true);
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = String(input); const body = JSON.parse(String(init?.body)) as Record<string, unknown>; calls.push({ url, body });
+      const url = String(input);
+      if (url.includes("ideal-state-scopes")) return new Response(JSON.stringify({ error: { message: "not found" } }), { status: 404, headers: { "content-type": "application/json" } });
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>; calls.push({ url, body });
       return new Response(JSON.stringify({ forecastId: "forecast:pilot:shortfall", computationRunId: "resolution-1", versionId: "version-2", bundle: { observation: {}, resolution: { actual_binary: true }, score: { score_id: "score-1", forecast_id: "forecast:pilot:shortfall", rule: "brier", value: 0.64, lower_is_better: true, diagnostics: [] } } }), { status: 200, headers: { "content-type": "application/json" } });
     }));
     const refresh = vi.fn(async () => undefined);
