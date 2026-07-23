@@ -1,0 +1,872 @@
+{
+  "contractVersion": "isa-corpus-audit/1",
+  "generatedAt": "2026-07-23T23:59:59.000Z",
+  "evidenceClass": "synthetic_declared_dogfood",
+  "approvalBoundary": "Every output is a reviewed candidate projection, not approved human intent, field evidence, or advice.",
+  "corpora": [
+    {
+      "corpusId": "twenty-real-projects-2026-07-18",
+      "projectCount": 20,
+      "candidateReadyCount": 20,
+      "blockedCount": 0,
+      "totalCriteria": 189,
+      "totalActiveFog": 80,
+      "totalAuthorityGaps": 0,
+      "totalUntracedTasks": 541,
+      "projects": [
+        {
+          "projectId": "geringer-construction-website-build",
+          "title": "Build and launch the Geringer Construction website from first client call through handoff",
+          "sourceAtomicTaskCount": 29,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_5e514947-a0b3-47f8-a646-ae7f318a59db",
+          "semanticRootHash": "isa-sem-v1:05c3e8d12607dd3df3d2d9a18334013918c7c68cd95a1f0298f1a6cb4ebc4767",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 29,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "rockdome-defense-website-build",
+          "title": "Build and launch the RockDome defense capabilities website",
+          "sourceAtomicTaskCount": 29,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_c77692cb-aee8-4f06-bf75-6eed36aab0c3",
+          "semanticRootHash": "isa-sem-v1:7c229d3857bba5d63a16d08ebf5d502aa36f79f8446a92bebe3553448ea88f13",
+          "criterionCount": 11,
+          "antiCriterionCount": 3,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 7,
+          "untracedTaskCount": 29,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 7,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "third-space-website-rebuild",
+          "title": "Rebuild and launch the Third Space website and member conversion journey",
+          "sourceAtomicTaskCount": 29,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_263edf55-267d-4eba-849c-d8dea06b6a32",
+          "semanticRootHash": "isa-sem-v1:873480876bd0c20334b71d3d2e9f082bb5a4a7a1bbef7d47547cbf389b4cd849",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 29,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "third-space-deck-mobility",
+          "title": "Make the Third Space deck safely movable",
+          "sourceAtomicTaskCount": 23,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_7c0238b6-0f8c-4388-a17e-fd11c0833ff8",
+          "semanticRootHash": "isa-sem-v1:1d7c034f36cb236e46efa082310a7ce023857478f8b81a549edbbd90d5e60ef0",
+          "criterionCount": 10,
+          "antiCriterionCount": 2,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 6,
+          "untracedTaskCount": 23,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 6,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "third-space-cold-plunge-expansion",
+          "title": "Select and deploy additional cold plunges without extending closing shifts",
+          "sourceAtomicTaskCount": 24,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_8f815dc2-ab4d-4b2b-aa26-1cc02bb18f3a",
+          "semanticRootHash": "isa-sem-v1:65dbf0746b78c709413b655fb91e4cb3a5843fc0ec37ef0fcebbbe9a86276bdf",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 24,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "annual-tax-filing",
+          "title": "Complete annual federal and state taxes from first setup through refund or payment closure",
+          "sourceAtomicTaskCount": 28,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_5ff37c1b-9344-4e90-ac34-f3cf5dd81021",
+          "semanticRootHash": "isa-sem-v1:d920bf8999bce4b3aefb59a4cb6fba3f9fa3a39081b40aeebdd5efb106a9a8d2",
+          "criterionCount": 11,
+          "antiCriterionCount": 3,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 7,
+          "untracedTaskCount": 28,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 7,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "agent-workstation-procurement",
+          "title": "Select, acquire, and validate a mobile workstation for local agents",
+          "sourceAtomicTaskCount": 26,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_dbaa675f-593f-4907-8407-1b875720147a",
+          "semanticRootHash": "isa-sem-v1:8a08ac1aa748926a1f36f1f77edd40999c3495f6341fa9c0c21df5cd4477a771",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 26,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "done-deal-digital-full-launch",
+          "title": "Build Done Deal Digital from brand decision through repeatable client delivery",
+          "sourceAtomicTaskCount": 30,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_4dd0f56f-a907-478c-909f-627588686889",
+          "semanticRootHash": "isa-sem-v1:306764b643c85f4bbcb0d815de27c021900b6d06f2241df508a523c66475f4f1",
+          "criterionCount": 11,
+          "antiCriterionCount": 3,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 7,
+          "untracedTaskCount": 30,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 7,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "learn-techno-house-production",
+          "title": "Build practical techno and house production fluency",
+          "sourceAtomicTaskCount": 28,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_3ffdadb7-2a92-483e-a7fe-c06d2a863a22",
+          "semanticRootHash": "isa-sem-v1:4e2790cfb036767f266b45f19f930d36d405f197233db334daeade867596ae9d",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 28,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "dress-shirt-brand-selection",
+          "title": "Find and validate a dress-shirt brand and fit system",
+          "sourceAtomicTaskCount": 27,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_0d106ee7-085e-4186-a1e5-4e11cec21dcb",
+          "semanticRootHash": "isa-sem-v1:db3fc527da001cae236e7fa5314e031b9395aa1111a09c821bb84bc130a5c94f",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 27,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "third-space-house-sound-system",
+          "title": "Build a safe, affordable Third Space house sound system from existing speakers",
+          "sourceAtomicTaskCount": 28,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_cbbd8469-07c2-4273-a4a3-cb23d97f0d20",
+          "semanticRootHash": "isa-sem-v1:e9803158a8cf517e9b13598855306ec25bd97af98176a43df1ae797ecc8ab2ed",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 28,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "third-space-deep-clean-program",
+          "title": "Create a repeatable Third Space deep-clean program",
+          "sourceAtomicTaskCount": 25,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_75ba2336-0900-48c5-963a-baef89ca311f",
+          "semanticRootHash": "isa-sem-v1:64dd5633d743c62f8d7c503f207af35e6c1167aafbd0734bda930cffd71e6775",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 25,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "third-space-scheduling-rollout",
+          "title": "Roll out the Third Space staff scheduling system",
+          "sourceAtomicTaskCount": 27,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_0c36b3af-6e3b-4e34-9f85-8f519f8f4c47",
+          "semanticRootHash": "isa-sem-v1:da66362091dae4682a3a03cc20d1c50e1ccc719b89b9f684c87546271012938f",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 27,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "sweat-loss-calculator-launch",
+          "title": "Validate and publicly launch the Sauna Sweat Loss Calculator",
+          "sourceAtomicTaskCount": 26,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_1ad0538e-b05d-40fb-b445-061c75da375c",
+          "semanticRootHash": "isa-sem-v1:d2fd248a216094bea4e845ba00d4302de97db718265083f04cc48f98a9ead3a7",
+          "criterionCount": 11,
+          "antiCriterionCount": 3,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 7,
+          "untracedTaskCount": 26,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 7,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "note-provenance-consolidation",
+          "title": "Consolidate Keep, Evernote, and Obsidian notes with recoverable provenance",
+          "sourceAtomicTaskCount": 26,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_2744e47d-9113-4c11-91f2-f1f8e45aed32",
+          "semanticRootHash": "isa-sem-v1:4538e8eab62c6ae26b6c1aa65e8caffa891e42e05691e4abc53e9eb54f770680",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 26,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "omarchy-workstation-migration",
+          "title": "Migrate the primary workstation to Omarchy with verified rollback",
+          "sourceAtomicTaskCount": 27,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_b3139d42-8c46-4653-9f58-e7b2fee43b30",
+          "semanticRootHash": "isa-sem-v1:df514f12f4041264387c353036a0498781f7916d621cf07e7a963deb6a42b36b",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 27,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "personal-finance-tracking-rollout",
+          "title": "Deploy and operationalize personal finance tracking",
+          "sourceAtomicTaskCount": 26,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_1aab7dc4-3026-40e8-85ee-dd8355560d91",
+          "semanticRootHash": "isa-sem-v1:06f2777a55aa85c69f7cdb51e7d35b17fcd6bebe920316c53b649ba8c0135b9b",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 26,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "metamusic-plex-rollout",
+          "title": "Deploy MetaMusic as the local music control plane",
+          "sourceAtomicTaskCount": 27,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_be8977e6-e110-426f-b255-65bf82b0e28b",
+          "semanticRootHash": "isa-sem-v1:381e0d222728fab9123a330ebeced0365c56bf7e7410f921790cd96442212161",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 27,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "targeted-job-search-campaign",
+          "title": "Run a targeted job-search and interview campaign",
+          "sourceAtomicTaskCount": 28,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_391c2bb1-5b48-46ac-97c3-88526b9cd297",
+          "semanticRootHash": "isa-sem-v1:4cb1d81e2e57ac2ffef61d49620807331a162827ad23461e9bd70bcceafc6c29",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 28,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "verified-backup-system",
+          "title": "Build a verified 3-2-1 backup and restore system",
+          "sourceAtomicTaskCount": 28,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_cfda3f11-c9b3-4968-81fd-4a41849c749a",
+          "semanticRootHash": "isa-sem-v1:64fd324d9083c7bab107af4a91c236724af20a89929625fd432780d3d5669b34",
+          "criterionCount": 9,
+          "antiCriterionCount": 1,
+          "activeFogCount": 4,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 5,
+          "untracedTaskCount": 28,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 5,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        }
+      ]
+    },
+    {
+      "corpusId": "twenty-long-horizon-life-goals-2026-07-18",
+      "projectCount": 20,
+      "candidateReadyCount": 20,
+      "blockedCount": 0,
+      "totalCriteria": 320,
+      "totalActiveFog": 240,
+      "totalAuthorityGaps": 0,
+      "totalUntracedTasks": 1253,
+      "projects": [
+        {
+          "projectId": "enduring-partnership-and-family-life",
+          "title": "Build an enduring intimate partnership and chosen family life",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_5f5aad53-26fa-497d-a830-ae58f88190b3",
+          "semanticRootHash": "isa-sem-v1:9330b1a2f91058b420665518f54e37643bcb36fa5672d5db5e53f3fce659fed5",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "financial-independence-and-time-sovereignty",
+          "title": "Build financial independence and durable control of time",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_af1e90cf-472f-4d37-b9d2-3630c2ebedf4",
+          "semanticRootHash": "isa-sem-v1:2b8b3a8b349427b72ea508a9dc58344ef300a4cd62559b6cb49e894dcda48894",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "resilient-lifelong-health-and-energy",
+          "title": "Build resilient health, energy, and functional longevity",
+          "sourceAtomicTaskCount": 61,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_1fcb7b09-0b5f-465e-8506-19b089f51cd5",
+          "semanticRootHash": "isa-sem-v1:030072ac3b22cddc79dd691458adb9e738c056a4f5ed71ce1d6ff0f0e664655e",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 61,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "electronic-music-artistry",
+          "title": "Become a distinctive electronic music artist with a durable body of work",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_8ae6912d-803a-4b37-aa69-18a1d778c0ed",
+          "semanticRootHash": "isa-sem-v1:3a6e56d206794856bebe5fd52de9ffc5cb53139d25aac899e6a9c8630747d34b",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "values-aligned-business-ecosystem",
+          "title": "Build a values-aligned business ecosystem that can outlast the founder",
+          "sourceAtomicTaskCount": 63,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_ee66bfea-d15d-44f5-ba20-713d79935526",
+          "semanticRootHash": "isa-sem-v1:dc4b1cdf2a746d412db4bc84cb284cbd5be7ad24e13acfadc3d38ebcf50bf06c",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 63,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "enduring-community-institution",
+          "title": "Build an enduring local community and third-place institution",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_56828d92-82d4-4ff7-bc42-3d2670f03423",
+          "semanticRootHash": "isa-sem-v1:0dd80b06dc28e8621240744e4c1095b838821cdbcd3c3f5324c8a665ef8c7cfb",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "adaptable-home-base",
+          "title": "Create a beautiful, resilient, and adaptable home base",
+          "sourceAtomicTaskCount": 63,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_6c343406-aaae-48d4-8fa0-01e214c0b43c",
+          "semanticRootHash": "isa-sem-v1:6f0df2c3f8651bdfd20bb0f66edd5fc43990965ddb802c26fc2afcf3ba89a869",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 63,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "wise-high-trust-leadership",
+          "title": "Become a wise, high-trust leader who grows other people",
+          "sourceAtomicTaskCount": 63,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_e82e88be-d074-4c58-802f-1807c1c4411b",
+          "semanticRootHash": "isa-sem-v1:81a3edaffab7d19dd4c260a94d7cc2e077361e640b43ea6eac3959b347cf112c",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 63,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "emotional-resilience-and-self-knowledge",
+          "title": "Develop emotional resilience, self-knowledge, and trustworthy self-direction",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_256515dc-e8ee-4ed2-9f82-b379c335c6c5",
+          "semanticRootHash": "isa-sem-v1:dd1226fb53c2f69c28d47135b326eaedbadb62df2baeb92a0d275c6b219112c1",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "deep-friendship-and-chosen-community",
+          "title": "Build deep friendships and a dependable chosen community",
+          "sourceAtomicTaskCount": 63,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_15a46529-77a2-4756-b69f-73afeef098b1",
+          "semanticRootHash": "isa-sem-v1:99571dc82cd626ebc9d0d86fad28d706b3acaef8b93faca03c26f6fe3cbdbf15",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 63,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "world-class-agent-systems-builder",
+          "title": "Become a world-class builder of trustworthy AI and agent systems",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_12c834b5-9473-4b2b-a4be-6d56cede0afc",
+          "semanticRootHash": "isa-sem-v1:87b088170a2df5bcdd350bef925eb8e2a6177092f7e6461eb0972dcb410af684",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "lasting-body-of-writing",
+          "title": "Publish a lasting body of writing and useful ideas",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_a1982609-e097-4e38-8aed-8bc5f8993180",
+          "semanticRootHash": "isa-sem-v1:42443b9329b352e3f7759069e99d262a8b0ff185e334ba5e16c4d9dc4d15f594",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "adventure-rich-integrated-life",
+          "title": "Build an adventure-rich life integrated with home, work, and relationships",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_b299b577-8948-45b3-9d46-1dbc4f0f4401",
+          "semanticRootHash": "isa-sem-v1:73ef8618f1da58ab873239d8544fd29ef892de78c30f8dcd7fdf6dc1c0ef30cc",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "intergenerational-care-resilience",
+          "title": "Build an intergenerational care system for aging, illness, and family change",
+          "sourceAtomicTaskCount": 65,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_1e279d22-a901-4ebc-85da-70230c68ef1a",
+          "semanticRootHash": "isa-sem-v1:8b8261fab299415c1ff10603d268260c2d4c6db2e221f1bfaa00c8bdbe6aa8b1",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 65,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "durable-civic-contribution",
+          "title": "Make a durable civic contribution to the local community",
+          "sourceAtomicTaskCount": 64,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_3dc3fd6f-7b2d-43cd-83ba-d4dc49281385",
+          "semanticRootHash": "isa-sem-v1:d563d782b5b778a49d123da4f0e0b3a33b4ee69464b530f994c2d475d3ca412c",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 64,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "lifelong-learning-and-knowledge-synthesis",
+          "title": "Build a lifelong learning and knowledge-synthesis practice",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_1c69e409-9fc8-49f5-843a-52d478cdcfe3",
+          "semanticRootHash": "isa-sem-v1:af96054e2b68e061c247674682644ab325c1b02fe0c692fa8474aec67e74ce2c",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "sustainable-multi-decade-creative-practice",
+          "title": "Sustain a multi-decade creative practice across changing life seasons",
+          "sourceAtomicTaskCount": 63,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_9fc36afc-ab62-4c2c-88e7-64b53f314d51",
+          "semanticRootHash": "isa-sem-v1:c1badbdd2b2f1ec4f4d64e165b5f3c307370bab0a71db34583c797e576d3bdc1",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 63,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "lifelong-physical-capability-and-adventure",
+          "title": "Build lifelong physical capability for demanding outdoor adventure",
+          "sourceAtomicTaskCount": 62,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_061631b2-aca4-4a6b-8c79-f11fbfe762ce",
+          "semanticRootHash": "isa-sem-v1:9d7a5ed9cf8f68b398c825acd33ea96471f78c15f871c44e25b3326e5f6bf341",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 62,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "intergenerational-legacy-and-archive",
+          "title": "Create an intergenerational legacy, archive, and stewardship system",
+          "sourceAtomicTaskCount": 64,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_2deff701-fdeb-425f-8739-78b41b076f7d",
+          "semanticRootHash": "isa-sem-v1:266eaff121918f5c61743421b4d5dd9cfbaa7bd1753e162d01bf6a58326d93ff",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 64,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        },
+        {
+          "projectId": "integrated-life-portfolio",
+          "title": "Build a coherent twenty-year life portfolio with time sovereignty and purpose",
+          "sourceAtomicTaskCount": 64,
+          "migrationStatus": "candidate_ready_for_explicit_approval",
+          "artifactId": "isa_b5f392f4-3a66-47f8-8727-c1ff29a2bc21",
+          "semanticRootHash": "isa-sem-v1:4eccb8391aa29333c91c1d9f8823ecae73d7a97c735feb982319364b5fc7dc48",
+          "criterionCount": 16,
+          "antiCriterionCount": 6,
+          "activeFogCount": 12,
+          "authorityGapCount": 0,
+          "requiredCriterionPathGaps": 11,
+          "untracedTaskCount": 64,
+          "untracedTaskBoundary": "Migration compiles intent candidates only; task-to-criterion links remain review-needed and are not fabricated.",
+          "diagnosticCounts": {
+            "error": 0,
+            "warning": 11,
+            "advisory": 0
+          },
+          "blockerCodes": []
+        }
+      ]
+    }
+  ]
+}
