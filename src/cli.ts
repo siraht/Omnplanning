@@ -48,6 +48,8 @@ import {
 } from "./isa/operations.js";
 import { ISARepository } from "./isa/repository.js";
 import { auditCriterionAwareProject } from "./isa/planningIntegration.js";
+import { approveCriterionEvaluation, deriveGapAssessment, previewCriterionEvaluation } from "./isa/evaluation.js";
+import { assessReevaluation } from "./isa/evaluationLifecycle.js";
 
 const program = new Command();
 
@@ -832,6 +834,57 @@ idealState
       createdAt: input.createdAt, idForLink: (_link, index) => linkIds[index]
     }) }, null, 2) + "\n");
   });
+
+idealState
+  .command("current-state-append")
+  .description("Append one sealed, bitemporal current-reality snapshot.")
+  .requiredOption("--input <path>", "sealed current-state snapshot JSON")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try { process.stdout.write(JSON.stringify({ committed: true, currentState: new ISARepository(storage.db).appendCurrentState(JSON.parse(readFileSync(options.input, "utf8"))) }, null, 2) + "\n"); }
+    finally { storage.close(); }
+  });
+
+idealState
+  .command("evaluation-preview")
+  .description("Validate evidence health and preview a criterion evaluation without persistence.")
+  .requiredOption("--input <path>", "criterion evaluation preview request JSON")
+  .action((options: { input: string }) => { process.stdout.write(JSON.stringify(previewCriterionEvaluation(JSON.parse(readFileSync(options.input, "utf8"))), null, 2) + "\n"); });
+
+idealState
+  .command("evaluation-approve")
+  .description("Append the exact reviewed evaluation; its current-state snapshot must already be stored.")
+  .requiredOption("--input <path>", "same criterion evaluation request used for preview")
+  .requiredOption("--approve-hash <hash>", "exact evaluation approval hash")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; approveHash: string; db: string }) => {
+    const preview = previewCriterionEvaluation(JSON.parse(readFileSync(options.input, "utf8")));
+    const storage = new PlanningRepository(options.db);
+    try { process.stdout.write(JSON.stringify({ committed: true, evaluation: approveCriterionEvaluation({ repository: new ISARepository(storage.db), preview, approvalHash: options.approveHash }) }, null, 2) + "\n"); }
+    finally { storage.close(); }
+  });
+
+idealState
+  .command("gap-create")
+  .description("Derive and append a reproducible gap projection from exact selected evaluations.")
+  .requiredOption("--input <path>", "gap request with artifactId, snapshotId, evaluationIds, assessmentId, and asOf")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; db: string }) => {
+    const request = JSON.parse(readFileSync(options.input, "utf8"));
+    const storage = new PlanningRepository(options.db);
+    try {
+      const repository = new ISARepository(storage.db);
+      const gap = deriveGapAssessment({ repository, ...request });
+      process.stdout.write(JSON.stringify({ committed: true, gap: repository.appendGapAssessment(gap) }, null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("reevaluate")
+  .description("Project recorded monitor, expiry, recurrence, consent, or revision signals into reopen actions.")
+  .requiredOption("--input <path>", "reevaluation request JSON")
+  .action((options: { input: string }) => { process.stdout.write(JSON.stringify(assessReevaluation(JSON.parse(readFileSync(options.input, "utf8"))), null, 2) + "\n"); });
 
 async function run(): Promise<void> {
   if (process.argv.length === 2) {

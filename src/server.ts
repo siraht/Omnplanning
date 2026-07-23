@@ -102,6 +102,8 @@ import {
 } from "./isa/operations.js";
 import { ISARepository } from "./isa/repository.js";
 import { auditCriterionAwareProject } from "./isa/planningIntegration.js";
+import { approveCriterionEvaluation, deriveGapAssessment, previewCriterionEvaluation } from "./isa/evaluation.js";
+import { assessReevaluation } from "./isa/evaluationLifecycle.js";
 
 type ActorSource = {
   actorId: string;
@@ -3043,6 +3045,43 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     } catch (error) {
       response.status(400).json({ error: { code: "isa_planning_audit_invalid", message: validationErrorMessage(error, "ISA planning audit is invalid") } });
     }
+  });
+
+  app.post("/api/ideal-states/:artifactId/current-states", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-states/:artifactId/current-states", () => {
+      try {
+        if (request.body.currentState?.artifactId !== request.params.artifactId) throw new TypeError("currentState artifactId must match route artifactId");
+        return { status: 201, body: { committed: true, currentState: isaRepository.appendCurrentState(request.body.currentState) } };
+      } catch (error) { return { status: 400, body: { error: { code: "isa_current_state_invalid", message: validationErrorMessage(error, "ISA current state is invalid") } } }; }
+    });
+  });
+
+  app.post("/api/ideal-state-evaluations/preview", (request, response) => {
+    try { response.json(previewCriterionEvaluation(request.body.request)); }
+    catch (error) { response.status(400).json({ error: { code: "isa_evaluation_invalid", message: validationErrorMessage(error, "ISA evaluation is invalid") } }); }
+  });
+
+  app.post("/api/ideal-state-evaluations/approve", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-state-evaluations/approve", () => {
+      try {
+        const preview = previewCriterionEvaluation(request.body.request);
+        return { status: 201, body: { committed: true, evaluation: approveCriterionEvaluation({ repository: isaRepository, preview, approvalHash: String(request.body.approvalHash ?? "") }) } };
+      } catch (error) { return { status: 400, body: { error: { code: "isa_evaluation_approval_invalid", message: validationErrorMessage(error, "ISA evaluation approval is invalid") } } }; }
+    });
+  });
+
+  app.post("/api/ideal-states/:artifactId/gaps", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-states/:artifactId/gaps", () => {
+      try {
+        const gap = deriveGapAssessment({ repository: isaRepository, artifactId: request.params.artifactId, ...request.body });
+        return { status: 201, body: { committed: true, gap: isaRepository.appendGapAssessment(gap) } };
+      } catch (error) { return { status: 400, body: { error: { code: "isa_gap_invalid", message: validationErrorMessage(error, "ISA gap projection is invalid") } } }; }
+    });
+  });
+
+  app.post("/api/ideal-state-reevaluations", (request, response) => {
+    try { response.json(assessReevaluation(request.body)); }
+    catch (error) { response.status(400).json({ error: { code: "isa_reevaluation_invalid", message: validationErrorMessage(error, "ISA reevaluation request is invalid") } }); }
   });
 
   const webDistribution = resolve(findPackageRoot(import.meta.url), "web-dist");

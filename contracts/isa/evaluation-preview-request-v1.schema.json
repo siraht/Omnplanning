@@ -1,0 +1,4389 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "contractVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "evaluationId": {
+      "type": "string",
+      "pattern": "^ice_[0-9a-f-]{36}$"
+    },
+    "bundle": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^isa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "version": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "revisionId": {
+              "type": "string",
+              "pattern": "^isar_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "scopeType": {
+              "type": "string",
+              "enum": [
+                "task",
+                "case",
+                "project",
+                "program",
+                "portfolio",
+                "life_direction",
+                "system"
+              ]
+            },
+            "scopeId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "governanceProfile": {
+              "type": "string",
+              "enum": [
+                "essential",
+                "standard",
+                "governed"
+              ]
+            },
+            "problemRevisionId": {
+              "type": "string",
+              "pattern": "^ipbr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "visionRevisionId": {
+              "type": "string",
+              "pattern": "^ivsr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "goalRevisionId": {
+              "type": "string",
+              "pattern": "^iglr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "principalStatementRevisionIds": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^ipsr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "intentFacetRevisionIds": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^ifcr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "stakeholderRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^istr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "stakeholderTensionRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^itnr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "principleRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^iprr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "constraintRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^icnr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "outOfScopeRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^iosr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "criterionRevisionIds": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^iscr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "fogRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^ifgr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "normativeAssumptionRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^iasr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "normativeMeasurementDefinitionRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "dependencyRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "ownedHierarchyMembershipRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "normativeTraceEdgeRevisionIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^iter_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              }
+            },
+            "horizon": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "point",
+                    "deadline",
+                    "window",
+                    "recurring",
+                    "continuous_guard"
+                  ]
+                },
+                "startsAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "endsAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "timezone": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "calendar": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "boundary": {
+                  "type": "string",
+                  "enum": [
+                    "closed",
+                    "open",
+                    "left_closed",
+                    "right_closed"
+                  ]
+                },
+                "recurrenceRule": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "gracePeriod": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "observationLatency": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "clockSource": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mode",
+                "timezone",
+                "calendar",
+                "boundary",
+                "clockSource"
+              ],
+              "additionalProperties": false
+            },
+            "maintenancePolicy": {
+              "type": "string",
+              "minLength": 1
+            },
+            "reviewCadence": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sensitivity": {
+              "type": "string",
+              "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+              ]
+            },
+            "retentionPolicy": {
+              "type": "string",
+              "minLength": 1
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "approvedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "actorSource": {
+              "type": "object",
+              "properties": {
+                "actorId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "actorType": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "system",
+                    "ai",
+                    "import",
+                    "engine"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "actorId",
+                "actorType",
+                "source"
+              ]
+            },
+            "semanticRootHash": {
+              "type": "string",
+              "pattern": "^isa-sem-v1:[a-f0-9]{64}$"
+            },
+            "manifestEnvelopeHash": {
+              "type": "string",
+              "pattern": "^isa-env-v1:[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "id",
+            "schemaVersion",
+            "version",
+            "revisionId",
+            "scopeType",
+            "scopeId",
+            "title",
+            "governanceProfile",
+            "problemRevisionId",
+            "visionRevisionId",
+            "goalRevisionId",
+            "principalStatementRevisionIds",
+            "intentFacetRevisionIds",
+            "stakeholderRevisionIds",
+            "stakeholderTensionRevisionIds",
+            "principleRevisionIds",
+            "constraintRevisionIds",
+            "outOfScopeRevisionIds",
+            "criterionRevisionIds",
+            "fogRevisionIds",
+            "normativeAssumptionRevisionIds",
+            "normativeMeasurementDefinitionRevisionIds",
+            "dependencyRevisionIds",
+            "ownedHierarchyMembershipRevisionIds",
+            "normativeTraceEdgeRevisionIds",
+            "reviewCadence",
+            "sensitivity",
+            "retentionPolicy",
+            "createdAt",
+            "approvedAt",
+            "actorSource",
+            "semanticRootHash",
+            "manifestEnvelopeHash"
+          ],
+          "additionalProperties": false
+        },
+        "principalStatements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "principal_statement"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ips_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^ipsr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "verbatimText": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "speakerOrSource": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "authorityScope": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "capturedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "consent": {
+                    "type": "string",
+                    "enum": [
+                      "explicit",
+                      "implicit_for_self",
+                      "withheld",
+                      "unknown"
+                    ]
+                  },
+                  "sensitivity": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "internal",
+                      "confidential",
+                      "restricted"
+                    ]
+                  },
+                  "clarificationOfIds": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^ips_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "supersedesIds": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^ips_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  }
+                },
+                "required": [
+                  "verbatimText",
+                  "speakerOrSource",
+                  "authorityScope",
+                  "capturedAt",
+                  "consent",
+                  "sensitivity"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "intentFacets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "intent_facet"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ifc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^ifcr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "surface": {
+                    "type": "string",
+                    "enum": [
+                      "problem",
+                      "vision",
+                      "goal",
+                      "boundary",
+                      "stakeholder_obligation",
+                      "principle",
+                      "constraint"
+                    ]
+                  },
+                  "sourceStatementIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^ips_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "sourceSpans": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "statementId": {
+                          "type": "string",
+                          "pattern": "^ips_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                        },
+                        "start": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "end": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "statementId",
+                        "start",
+                        "end"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "derivationType": {
+                    "type": "string",
+                    "enum": [
+                      "direct_restatement",
+                      "interpretation",
+                      "safety_derivation",
+                      "stakeholder_obligation",
+                      "technical_necessity"
+                    ]
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "materiality": {
+                    "type": "string",
+                    "enum": [
+                      "load_bearing",
+                      "important",
+                      "contextual"
+                    ]
+                  },
+                  "reviewState": {
+                    "type": "string",
+                    "enum": [
+                      "proposed",
+                      "reviewed",
+                      "rejected"
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "surface",
+                  "sourceStatementIds",
+                  "sourceSpans",
+                  "derivationType",
+                  "rationale",
+                  "materiality",
+                  "reviewState"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "problem": {
+          "type": "object",
+          "properties": {
+            "entityType": {
+              "type": "string",
+              "const": "problem"
+            },
+            "entityId": {
+              "type": "string",
+              "pattern": "^ipb_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "revisionId": {
+              "type": "string",
+              "pattern": "^ipbr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "actorSource": {
+              "type": "object",
+              "properties": {
+                "actorId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "actorType": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "system",
+                    "ai",
+                    "import",
+                    "engine"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "actorId",
+                "actorType",
+                "source"
+              ]
+            },
+            "provenance": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "content": {
+              "type": "object",
+              "properties": {
+                "statement": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "whyItMatters": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sourceStatementIds": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^ips_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  }
+                }
+              },
+              "required": [
+                "statement",
+                "whyItMatters",
+                "sourceStatementIds"
+              ],
+              "additionalProperties": false
+            },
+            "componentHash": {
+              "type": "string",
+              "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "entityType",
+            "entityId",
+            "revisionId",
+            "schemaVersion",
+            "createdAt",
+            "actorSource",
+            "content",
+            "componentHash"
+          ],
+          "additionalProperties": false
+        },
+        "vision": {
+          "type": "object",
+          "properties": {
+            "entityType": {
+              "type": "string",
+              "const": "vision"
+            },
+            "entityId": {
+              "type": "string",
+              "pattern": "^ivs_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "revisionId": {
+              "type": "string",
+              "pattern": "^ivsr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "actorSource": {
+              "type": "object",
+              "properties": {
+                "actorId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "actorType": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "system",
+                    "ai",
+                    "import",
+                    "engine"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "actorId",
+                "actorType",
+                "source"
+              ]
+            },
+            "provenance": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "content": {
+              "type": "object",
+              "properties": {
+                "experientialDescription": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "boundaries": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "sourceStatementIds": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^ips_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  }
+                }
+              },
+              "required": [
+                "experientialDescription",
+                "boundaries",
+                "sourceStatementIds"
+              ],
+              "additionalProperties": false
+            },
+            "componentHash": {
+              "type": "string",
+              "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "entityType",
+            "entityId",
+            "revisionId",
+            "schemaVersion",
+            "createdAt",
+            "actorSource",
+            "content",
+            "componentHash"
+          ],
+          "additionalProperties": false
+        },
+        "goal": {
+          "type": "object",
+          "properties": {
+            "entityType": {
+              "type": "string",
+              "const": "goal"
+            },
+            "entityId": {
+              "type": "string",
+              "pattern": "^igl_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "revisionId": {
+              "type": "string",
+              "pattern": "^iglr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "schemaVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "actorSource": {
+              "type": "object",
+              "properties": {
+                "actorId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "actorType": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "system",
+                    "ai",
+                    "import",
+                    "engine"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "actorId",
+                "actorType",
+                "source"
+              ]
+            },
+            "provenance": {
+              "default": [],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "content": {
+              "type": "object",
+              "properties": {
+                "statement": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "scope": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "horizon": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sourceStatementIds": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^ips_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  }
+                }
+              },
+              "required": [
+                "statement",
+                "scope",
+                "horizon",
+                "sourceStatementIds"
+              ],
+              "additionalProperties": false
+            },
+            "componentHash": {
+              "type": "string",
+              "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "entityType",
+            "entityId",
+            "revisionId",
+            "schemaVersion",
+            "createdAt",
+            "actorSource",
+            "content",
+            "componentHash"
+          ],
+          "additionalProperties": false
+        },
+        "stakeholders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "stakeholder"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ist_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^istr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "identityOrRole": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "affectedAreas": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "decisionAuthority": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "consentRequirement": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "notice",
+                      "explicit_consent",
+                      "formal_approval"
+                    ]
+                  },
+                  "recognizedAuthorityScope": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "approvalEvidenceContract": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "approvalExpiryOrRevocationRule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "tensionIds": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^itn_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "reviewTrigger": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sensitivity": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "internal",
+                      "confidential",
+                      "restricted"
+                    ]
+                  }
+                },
+                "required": [
+                  "identityOrRole",
+                  "affectedAreas",
+                  "decisionAuthority",
+                  "consentRequirement",
+                  "recognizedAuthorityScope",
+                  "reviewTrigger",
+                  "sensitivity"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "stakeholderTensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "stakeholder_tension"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^itn_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^itnr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "affectedCriterionIds": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "stakeholderAuthority": {
+                    "minItems": 2,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "stakeholderId": {
+                          "type": "string",
+                          "pattern": "^ist_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                        },
+                        "protectedRights": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "authorityScope": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "stakeholderId",
+                        "protectedRights",
+                        "authorityScope"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "negotiationOrEscalation": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "permittedDecisionRule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reviewTrigger": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "affectedCriterionIds",
+                  "stakeholderAuthority",
+                  "negotiationOrEscalation",
+                  "reviewTrigger"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "principles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "principle"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ipr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^iprr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "applicabilityScope": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "affectedDomains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "substrateIndependent": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "statement",
+                  "rationale",
+                  "applicabilityScope",
+                  "affectedDomains",
+                  "substrateIndependent"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "constraint"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^icn_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^icnr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "authority": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "authorityId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "principal",
+                            "stakeholder",
+                            "professional",
+                            "regulator",
+                            "system_owner",
+                            "reviewer"
+                          ]
+                        },
+                        "scope": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "adjudicationMode": {
+                          "type": "string",
+                          "enum": [
+                            "self_attestation",
+                            "explicit_approval",
+                            "independent_review",
+                            "external_record"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "authorityId",
+                        "role",
+                        "scope",
+                        "adjudicationMode"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "applicability": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "unconditional"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "conditional"
+                          },
+                          "languageVersion": {
+                            "type": "string",
+                            "const": "isa-applicability/1"
+                          },
+                          "expression": {
+                            "$ref": "#/$defs/__schema0"
+                          },
+                          "activationEventRequired": {
+                            "type": "boolean"
+                          },
+                          "protectedObligationBypassReviewed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "languageVersion",
+                          "expression",
+                          "activationEventRequired",
+                          "protectedObligationBypassReviewed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "reviewCondition": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "derivedAntiCriterionIds": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "nonCompensable": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "statement",
+                  "authority",
+                  "applicability",
+                  "reviewCondition",
+                  "nonCompensable"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "outOfScope": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "out_of_scope"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ios_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^iosr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "excludedOutcomeOrCapability": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "scope": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "derivedAntiCriterionIds": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "probePossible": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "excludedOutcomeOrCapability",
+                  "rationale",
+                  "scope",
+                  "probePossible"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "assumption"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ias_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^iasr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "semanticScope": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "origin": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "use": {
+                    "type": "string",
+                    "enum": [
+                      "intent_derivation",
+                      "measurement",
+                      "planning",
+                      "forecasting",
+                      "causal_identification",
+                      "utility",
+                      "operations"
+                    ]
+                  },
+                  "reviewState": {
+                    "type": "string",
+                    "enum": [
+                      "proposed",
+                      "accepted_provisional",
+                      "supported",
+                      "refuted",
+                      "stale",
+                      "retired"
+                    ]
+                  },
+                  "adverseEvidenceOrReviewMethod": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "evidenceIds": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "owner": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reviewAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "expiryTrigger": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "affectedEntityIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "normative": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label",
+                  "statement",
+                  "semanticScope",
+                  "origin",
+                  "use",
+                  "reviewState",
+                  "owner",
+                  "affectedEntityIds",
+                  "normative"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "measurementDefinitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "measurement_definition"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^imd_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "estimandOrQuantity": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "population": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "inclusionRules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "exclusionRules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "samplingFrame": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "scale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "direction": {
+                    "type": "string",
+                    "enum": [
+                      "higher_better",
+                      "lower_better",
+                      "target_range",
+                      "descriptive"
+                    ]
+                  },
+                  "validRange": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "clock": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "window": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "aggregation": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "percentile": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "roundingRule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dataSource": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "missingDataTreatment": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "outlierPolicy": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "qualityGates": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "instrumentCalibration": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "precision": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "detectionLimit": {
+                    "type": "number"
+                  },
+                  "measurementErrorModel": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "unitConversionProvenance": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "calculationId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "proxyLimitations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "gamingRisks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "compatibility": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "supersedesRevisionId": {
+                    "type": "string",
+                    "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "normative": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label",
+                  "purpose",
+                  "estimandOrQuantity",
+                  "population",
+                  "inclusionRules",
+                  "exclusionRules",
+                  "samplingFrame",
+                  "unit",
+                  "scale",
+                  "direction",
+                  "timezone",
+                  "clock",
+                  "window",
+                  "aggregation",
+                  "roundingRule",
+                  "dataSource",
+                  "missingDataTreatment",
+                  "outlierPolicy",
+                  "qualityGates",
+                  "calculationId",
+                  "proxyLimitations",
+                  "gamingRisks",
+                  "compatibility",
+                  "normative"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "criterion"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^iscr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "displayKey": {
+                    "type": "string",
+                    "pattern": "^ISC-[1-9][0-9]*$"
+                  },
+                  "parentId": {
+                    "type": "string",
+                    "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "claimRole": {
+                    "type": "string",
+                    "enum": [
+                      "outcome",
+                      "anti",
+                      "guardrail",
+                      "antecedent",
+                      "epistemic",
+                      "authority",
+                      "process_integrity",
+                      "model_quality"
+                    ]
+                  },
+                  "temporalMode": {
+                    "type": "string",
+                    "enum": [
+                      "point",
+                      "deadline",
+                      "window",
+                      "recurring",
+                      "continuous_guard"
+                    ]
+                  },
+                  "scopeRole": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "inherited",
+                      "bridge"
+                    ]
+                  },
+                  "polarity": {
+                    "type": "string",
+                    "enum": [
+                      "must_hold",
+                      "must_not_hold"
+                    ]
+                  },
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "anchors": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "intent_facet",
+                            "derived_claim"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "derivationRationale": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "scope": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "horizon": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "point",
+                          "deadline",
+                          "window",
+                          "recurring",
+                          "continuous_guard"
+                        ]
+                      },
+                      "startsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "endsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "timezone": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "calendar": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "boundary": {
+                        "type": "string",
+                        "enum": [
+                          "closed",
+                          "open",
+                          "left_closed",
+                          "right_closed"
+                        ]
+                      },
+                      "recurrenceRule": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "gracePeriod": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "observationLatency": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "clockSource": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "timezone",
+                      "calendar",
+                      "boundary",
+                      "clockSource"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "applicability": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "unconditional"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "conditional"
+                          },
+                          "languageVersion": {
+                            "type": "string",
+                            "const": "isa-applicability/1"
+                          },
+                          "expression": {
+                            "$ref": "#/$defs/__schema0"
+                          },
+                          "activationEventRequired": {
+                            "type": "boolean"
+                          },
+                          "protectedObligationBypassReviewed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "languageVersion",
+                          "expression",
+                          "activationEventRequired",
+                          "protectedObligationBypassReviewed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "resolutionRule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "adverseObservation": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "verificationPolicyRevisionId": {
+                    "type": "string",
+                    "pattern": "^ivpr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "authority": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "authorityId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "principal",
+                            "stakeholder",
+                            "professional",
+                            "regulator",
+                            "system_owner",
+                            "reviewer"
+                          ]
+                        },
+                        "scope": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "adjudicationMode": {
+                          "type": "string",
+                          "enum": [
+                            "self_attestation",
+                            "explicit_approval",
+                            "independent_review",
+                            "external_record"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "authorityId",
+                        "role",
+                        "scope",
+                        "adjudicationMode"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "obligationTier": {
+                    "type": "string",
+                    "enum": [
+                      "required",
+                      "target",
+                      "stretch"
+                    ]
+                  },
+                  "compositionPolicy": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operator": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "operator"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operator": {
+                            "type": "string",
+                            "const": "any"
+                          }
+                        },
+                        "required": [
+                          "operator"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operator": {
+                            "type": "string",
+                            "const": "at_least"
+                          },
+                          "threshold": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "operator",
+                          "threshold"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "atomicity": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "leaf",
+                          "container"
+                        ]
+                      },
+                      "probes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "probeId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "predicate": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "canFailIndependently": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "probeId",
+                            "predicate",
+                            "canFailIndependently"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "probes"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "relationships": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "targetCriterionId": {
+                          "type": "string",
+                          "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                        },
+                        "relation": {
+                          "type": "string",
+                          "enum": [
+                            "depends_on",
+                            "tension_with",
+                            "supports",
+                            "contradicts",
+                            "refines"
+                          ]
+                        },
+                        "rationale": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "targetCriterionId",
+                        "relation",
+                        "rationale"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "lifecycleState": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "retired",
+                      "tombstone"
+                    ]
+                  },
+                  "createdInVersion": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "retiredInVersion": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "splitFrom": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "mergedFrom": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "supersededBy": {
+                    "type": "string",
+                    "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "protectedObligation": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "displayKey",
+                  "claimRole",
+                  "temporalMode",
+                  "scopeRole",
+                  "polarity",
+                  "statement",
+                  "rationale",
+                  "anchors",
+                  "scope",
+                  "horizon",
+                  "applicability",
+                  "resolutionRule",
+                  "adverseObservation",
+                  "authority",
+                  "obligationTier",
+                  "atomicity",
+                  "relationships",
+                  "lifecycleState",
+                  "createdInVersion",
+                  "protectedObligation"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "verificationPolicies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "verification_policy"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ivp_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^ivpr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "criterionId": {
+                    "type": "string",
+                    "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "criterionRevisionHash": {
+                    "type": "string",
+                    "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+                  },
+                  "owningArtifactVersion": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "checks": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "checkId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "deterministic_assertion",
+                            "quantitative_threshold",
+                            "windowed_rate",
+                            "document_or_artifact_review",
+                            "human_experience_rubric",
+                            "external_authority_approval",
+                            "statistical_model_evaluation",
+                            "forecast_resolution",
+                            "causal_identification_gate",
+                            "cross_system_probe"
+                          ]
+                        },
+                        "procedure": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "measurementDefinitionRevisionId": {
+                          "type": "string",
+                          "pattern": "^imdr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                        },
+                        "threshold": {
+                          "type": "object",
+                          "properties": {
+                            "operator": {
+                              "type": "string",
+                              "enum": [
+                                "eq",
+                                "neq",
+                                "gt",
+                                "gte",
+                                "lt",
+                                "lte",
+                                "inside",
+                                "outside"
+                              ]
+                            },
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 2,
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            },
+                            "unit": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "operator",
+                            "values",
+                            "unit"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "scope": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "samplingFrame": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "evaluationWindow": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "observationCoverage": {
+                          "type": "object",
+                          "properties": {
+                            "required": {
+                              "type": "boolean"
+                            },
+                            "opportunityModel": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "expectedOpportunitiesOrDuration": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "observableOpportunitiesOrDuration": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "monitoredPopulationOrTime": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "detectionSensitivity": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "detectionLimit": {
+                              "type": "number"
+                            },
+                            "expectedLatency": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "missingOrCensoredIntervalsPolicy": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "lateArrivalPolicy": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "minimumCoverage": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "nonDetectionConclusion": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "supports_absence_with_coverage",
+                                "bounded_upper_limit"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "required",
+                            "missingOrCensoredIntervalsPolicy",
+                            "lateArrivalPolicy",
+                            "nonDetectionConclusion"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requiredEvidenceRoles": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "supports",
+                              "refutes",
+                              "resolves",
+                              "authorizes",
+                              "measures",
+                              "context_only",
+                              "provenance_only"
+                            ]
+                          }
+                        },
+                        "minimumQuality": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "evaluatorCapabilityId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "evaluatorAuthority": {
+                          "minItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "authorityId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "role": {
+                                "type": "string",
+                                "enum": [
+                                  "principal",
+                                  "stakeholder",
+                                  "professional",
+                                  "regulator",
+                                  "system_owner",
+                                  "reviewer"
+                                ]
+                              },
+                              "scope": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "adjudicationMode": {
+                                "type": "string",
+                                "enum": [
+                                  "self_attestation",
+                                  "explicit_approval",
+                                  "independent_review",
+                                  "external_record"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "authorityId",
+                              "role",
+                              "scope",
+                              "adjudicationMode"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "independenceRequirement": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "freshnessPolicy": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "missingDataPolicy": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "disputedResultPolicy": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "falsePositiveRisk": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "falseNegativeRisk": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "metricGamingRisk": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "statisticalProtocol": {
+                          "type": "object",
+                          "properties": {
+                            "framework": {
+                              "type": "string",
+                              "enum": [
+                                "frequentist",
+                                "bayesian",
+                                "conformal",
+                                "decision_theoretic"
+                              ]
+                            },
+                            "profile": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "estimand": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "uncertaintyOutput": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "errorOrLossCriterion": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "minimumEffectiveInformation": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "stoppingRule": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "multiplicityProfile": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "missingnessProfile": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "dependenceTreatment": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "robustnessAndSensitivity": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "distributionShiftProfile": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "preregistered": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "framework",
+                            "profile",
+                            "estimand",
+                            "uncertaintyOutput",
+                            "errorOrLossCriterion",
+                            "minimumEffectiveInformation",
+                            "stoppingRule",
+                            "multiplicityProfile",
+                            "missingnessProfile",
+                            "dependenceTreatment",
+                            "robustnessAndSensitivity",
+                            "distributionShiftProfile",
+                            "preregistered"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "evaluationMode": {
+                          "type": "string",
+                          "enum": [
+                            "preapproved_automatic",
+                            "review_required",
+                            "external_approval_required"
+                          ]
+                        },
+                        "earliestEvidenceAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "informationCutoff": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "preregistrationLockedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "computationalBudget": {
+                          "type": "object",
+                          "properties": {
+                            "wallClockMs": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "iterations": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "memoryBytes": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "wallClockMs"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "incompleteResultPolicy": {
+                          "type": "string",
+                          "enum": [
+                            "indeterminate",
+                            "refuse",
+                            "informational_only"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "checkId",
+                        "type",
+                        "procedure",
+                        "scope",
+                        "samplingFrame",
+                        "evaluationWindow",
+                        "observationCoverage",
+                        "requiredEvidenceRoles",
+                        "minimumQuality",
+                        "evaluatorCapabilityId",
+                        "evaluatorAuthority",
+                        "independenceRequirement",
+                        "freshnessPolicy",
+                        "missingDataPolicy",
+                        "disputedResultPolicy",
+                        "falsePositiveRisk",
+                        "falseNegativeRisk",
+                        "metricGamingRisk",
+                        "evaluationMode",
+                        "incompleteResultPolicy"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "combiner": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operator": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "operator"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operator": {
+                            "type": "string",
+                            "const": "any"
+                          }
+                        },
+                        "required": [
+                          "operator"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operator": {
+                            "type": "string",
+                            "const": "at_least"
+                          },
+                          "threshold": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "operator",
+                          "threshold"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "conflictRule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "policyEffectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "supersedesRevisionId": {
+                    "type": "string",
+                    "pattern": "^ivpr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  }
+                },
+                "required": [
+                  "criterionId",
+                  "criterionRevisionHash",
+                  "owningArtifactVersion",
+                  "checks",
+                  "combiner",
+                  "conflictRule",
+                  "policyEffectiveAt"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "fog": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "fog"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ifg_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^ifgr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "whyItMatters": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "imprecisionReason": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "affectedVisionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "affectedCriterionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^isc_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "affectedDecisionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "affectedRouteIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "potentialInformationSources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "decisionImpact": {
+                    "type": "object",
+                    "properties": {
+                      "materiality": {
+                        "type": "string",
+                        "enum": [
+                          "low",
+                          "medium",
+                          "high",
+                          "critical"
+                        ]
+                      },
+                      "provenance": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "thresholdEffects": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "valueEstimate": {
+                        "type": "object",
+                        "properties": {
+                          "lower": {
+                            "type": "number"
+                          },
+                          "upper": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "decisionModelId": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "lower",
+                          "upper",
+                          "unit",
+                          "decisionModelId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "materiality",
+                      "provenance",
+                      "thresholdEffects"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "researchBudget": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "stopRule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "nextObservationAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reviewTrigger": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "disposition": {
+                    "type": "string",
+                    "enum": [
+                      "captured",
+                      "question_stated",
+                      "researchable",
+                      "blocked",
+                      "graduated_to_criterion",
+                      "resolved_by_decision",
+                      "accepted_residual_uncertainty",
+                      "transferred",
+                      "dropped_with_rationale"
+                    ]
+                  },
+                  "resultingReference": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dispositionRationale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "inScope": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "whyItMatters",
+                  "imprecisionReason",
+                  "affectedVisionIds",
+                  "affectedCriterionIds",
+                  "affectedDecisionIds",
+                  "affectedRouteIds",
+                  "potentialInformationSources",
+                  "decisionImpact",
+                  "owner",
+                  "reviewTrigger",
+                  "disposition",
+                  "inScope"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "normativeTraceEdges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "entityType": {
+                "type": "string",
+                "const": "trace_edge"
+              },
+              "entityId": {
+                "type": "string",
+                "pattern": "^ite_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "revisionId": {
+                "type": "string",
+                "pattern": "^iter_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "schemaVersion": {
+                "type": "number",
+                "const": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "actorSource": {
+                "type": "object",
+                "properties": {
+                  "actorId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actorType": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "system",
+                      "ai",
+                      "import",
+                      "engine"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "actorId",
+                  "actorType",
+                  "source"
+                ]
+              },
+              "provenance": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "sourceId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sourceRevisionHash": {
+                    "type": "string",
+                    "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+                  },
+                  "targetId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "targetRevisionHash": {
+                    "type": "string",
+                    "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+                  },
+                  "relation": {
+                    "type": "string",
+                    "enum": [
+                      "derived_from_statement",
+                      "derived_from_principle",
+                      "enforces_constraint",
+                      "protects_criterion",
+                      "pursues_criterion",
+                      "causal_hypothesis_for_criterion",
+                      "measures_criterion",
+                      "threatens_criterion",
+                      "requires_criterion",
+                      "informs_decision",
+                      "resolves_fog",
+                      "forecast_for_criterion",
+                      "evidence_for_criterion",
+                      "monitor_for_criterion",
+                      "invalidates_if_changed",
+                      "bridges_to_criterion"
+                    ]
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "lifecycle": {
+                    "type": "string",
+                    "enum": [
+                      "proposed",
+                      "review_needed",
+                      "approved",
+                      "retired"
+                    ]
+                  },
+                  "authoringSource": {
+                    "type": "string",
+                    "enum": [
+                      "human",
+                      "assistant",
+                      "deterministic_derivation",
+                      "import"
+                    ]
+                  },
+                  "validFrom": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "validUntil": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "causalAssumptionIds": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^ias_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  }
+                },
+                "required": [
+                  "sourceId",
+                  "sourceRevisionHash",
+                  "targetId",
+                  "targetRevisionHash",
+                  "relation",
+                  "lifecycle",
+                  "authoringSource",
+                  "validFrom"
+                ],
+                "additionalProperties": false
+              },
+              "componentHash": {
+                "type": "string",
+                "pattern": "^isa-component-v1:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "entityType",
+              "entityId",
+              "revisionId",
+              "schemaVersion",
+              "createdAt",
+              "actorSource",
+              "content",
+              "componentHash"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "artifact",
+        "principalStatements",
+        "intentFacets",
+        "problem",
+        "vision",
+        "goal",
+        "stakeholders",
+        "stakeholderTensions",
+        "principles",
+        "constraints",
+        "outOfScope",
+        "assumptions",
+        "measurementDefinitions",
+        "criteria",
+        "verificationPolicies",
+        "fog",
+        "normativeTraceEdges"
+      ],
+      "additionalProperties": false
+    },
+    "criterionId": {
+      "type": "string",
+      "pattern": "^isc_[0-9a-f-]{36}$"
+    },
+    "currentState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^ics_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "artifactId": {
+          "type": "string",
+          "pattern": "^isa_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "artifactSemanticRootHash": {
+          "type": "string",
+          "pattern": "^isa-sem-v1:[a-f0-9]{64}$"
+        },
+        "informationCutoff": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "acceptedObservationIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "currentClaimIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "resourceState": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "activeOperationalBounds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "stakeholderObservationIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "unresolvedConflicts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "missingness": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "collectionCoverage": {
+          "type": "object",
+          "properties": {
+            "required": {
+              "type": "boolean"
+            },
+            "opportunityModel": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expectedOpportunitiesOrDuration": {
+              "type": "string",
+              "minLength": 1
+            },
+            "observableOpportunitiesOrDuration": {
+              "type": "string",
+              "minLength": 1
+            },
+            "monitoredPopulationOrTime": {
+              "type": "string",
+              "minLength": 1
+            },
+            "detectionSensitivity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "detectionLimit": {
+              "type": "number"
+            },
+            "expectedLatency": {
+              "type": "string",
+              "minLength": 1
+            },
+            "missingOrCensoredIntervalsPolicy": {
+              "type": "string",
+              "minLength": 1
+            },
+            "lateArrivalPolicy": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minimumCoverage": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "nonDetectionConclusion": {
+              "type": "string",
+              "enum": [
+                "none",
+                "supports_absence_with_coverage",
+                "bounded_upper_limit"
+              ]
+            }
+          },
+          "required": [
+            "required",
+            "missingOrCensoredIntervalsPolicy",
+            "lateArrivalPolicy",
+            "nonDetectionConclusion"
+          ],
+          "additionalProperties": false
+        },
+        "observationLatency": {
+          "type": "string",
+          "minLength": 1
+        },
+        "snapshotHash": {
+          "type": "string",
+          "pattern": "^isa-current-state-v1:[a-f0-9]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "actorSource": {
+          "type": "object",
+          "properties": {
+            "actorId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "actorType": {
+              "type": "string",
+              "enum": [
+                "user",
+                "system",
+                "ai",
+                "import",
+                "engine"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "actorId",
+            "actorType",
+            "source"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "artifactId",
+        "artifactSemanticRootHash",
+        "informationCutoff",
+        "acceptedObservationIds",
+        "currentClaimIds",
+        "resourceState",
+        "activeOperationalBounds",
+        "stakeholderObservationIds",
+        "unresolvedConflicts",
+        "missingness",
+        "collectionCoverage",
+        "observationLatency",
+        "snapshotHash",
+        "createdAt",
+        "actorSource"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "maxItems": 10000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "evidenceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "checkId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "supports",
+              "refutes",
+              "resolves",
+              "authorizes",
+              "measures",
+              "context_only",
+              "provenance_only"
+            ]
+          },
+          "modality": {
+            "type": "string",
+            "enum": [
+              "observation",
+              "document",
+              "human_attestation",
+              "external_authority_record",
+              "instrument_measurement",
+              "experiment_result",
+              "forecast",
+              "forecast_resolution",
+              "model_score"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "availableAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "producerId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "producerCapabilityIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "authorityIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "dependenceGroup": {
+            "type": "string",
+            "minLength": 1
+          },
+          "measurementDefinitionRevisionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "contentHash": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "selectedAfterOutcomeKnown": {
+            "default": false,
+            "type": "boolean"
+          },
+          "leakedPostCutoffInformation": {
+            "default": false,
+            "type": "boolean"
+          },
+          "multiplicityResolved": {
+            "default": true,
+            "type": "boolean"
+          },
+          "preregistrationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observationCoverage": {
+            "type": "object",
+            "properties": {
+              "observed": {
+                "type": "number",
+                "minimum": 0
+              },
+              "expected": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "censored": {
+                "default": 0,
+                "type": "number",
+                "minimum": 0
+              },
+              "monitoringOutage": {
+                "default": false,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "observed",
+              "expected"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "evidenceId",
+          "checkId",
+          "role",
+          "modality",
+          "scope",
+          "observedAt",
+          "availableAt",
+          "producerId",
+          "producerCapabilityIds",
+          "authorityIds",
+          "contentHash"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "checkOutcomes": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "checkId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "claimedResult": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "indeterminate",
+              "disputed"
+            ]
+          },
+          "evidenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "diagnostic": {
+            "type": "string",
+            "minLength": 1
+          },
+          "computedValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "checkId",
+          "claimedResult",
+          "evidenceIds",
+          "diagnostic"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "evaluator": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "capabilityIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "authorityIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "producedEvidenceIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "id",
+        "capabilityIds",
+        "authorityIds"
+      ],
+      "additionalProperties": false
+    },
+    "evaluatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "evaluationWindow": {
+      "type": "string",
+      "minLength": 1
+    },
+    "methodProvenance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "thresholdInputs": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "minLength": 1
+    },
+    "supersedesEvaluationId": {
+      "type": "string",
+      "pattern": "^ice_[0-9a-f-]{36}$"
+    },
+    "adjudicationOrSupersessionReason": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "contractVersion",
+    "evaluationId",
+    "bundle",
+    "criterionId",
+    "currentState",
+    "evidence",
+    "checkOutcomes",
+    "evaluator",
+    "evaluatedAt",
+    "evaluationWindow",
+    "methodProvenance",
+    "thresholdInputs",
+    "idempotencyKey"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "all"
+            },
+            "args": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "any"
+            },
+            "args": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "not"
+            },
+            "arg": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "op",
+            "arg"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "eq"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(route|decision|season|state|event|authority|phase)(\\.[A-Za-z0-9_-]+)+$"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "path",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "in"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(route|decision|season|state|event|authority|phase)(\\.[A-Za-z0-9_-]+)+$"
+            },
+            "values": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "op",
+            "path",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "exists"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(route|decision|season|state|event|authority|phase)(\\.[A-Za-z0-9_-]+)+$"
+            }
+          },
+          "required": [
+            "op",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "gt",
+                "gte",
+                "lt",
+                "lte"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(route|decision|season|state|event|authority|phase)(\\.[A-Za-z0-9_-]+)+$"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "path",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$id": "https://omnplanning.local/contracts/isa/evaluation-preview-request-v1.schema.json",
+  "title": "Omnplanning CriterionEvaluationPreviewRequest v1"
+}

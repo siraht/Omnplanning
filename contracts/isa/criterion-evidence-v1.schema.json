@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "evidenceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "checkId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "supports",
+        "refutes",
+        "resolves",
+        "authorizes",
+        "measures",
+        "context_only",
+        "provenance_only"
+      ]
+    },
+    "modality": {
+      "type": "string",
+      "enum": [
+        "observation",
+        "document",
+        "human_attestation",
+        "external_authority_record",
+        "instrument_measurement",
+        "experiment_result",
+        "forecast",
+        "forecast_resolution",
+        "model_score"
+      ]
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1
+    },
+    "observedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "availableAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "validUntil": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "producerId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "producerCapabilityIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "authorityIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "dependenceGroup": {
+      "type": "string",
+      "minLength": 1
+    },
+    "measurementDefinitionRevisionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "selectedAfterOutcomeKnown": {
+      "default": false,
+      "type": "boolean"
+    },
+    "leakedPostCutoffInformation": {
+      "default": false,
+      "type": "boolean"
+    },
+    "multiplicityResolved": {
+      "default": true,
+      "type": "boolean"
+    },
+    "preregistrationId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "observationCoverage": {
+      "type": "object",
+      "properties": {
+        "observed": {
+          "type": "number",
+          "minimum": 0
+        },
+        "expected": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "censored": {
+          "default": 0,
+          "type": "number",
+          "minimum": 0
+        },
+        "monitoringOutage": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "observed",
+        "expected"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "evidenceId",
+    "checkId",
+    "role",
+    "modality",
+    "scope",
+    "observedAt",
+    "availableAt",
+    "producerId",
+    "producerCapabilityIds",
+    "authorityIds",
+    "contentHash"
+  ],
+  "additionalProperties": false,
+  "$id": "https://omnplanning.local/contracts/isa/criterion-evidence-v1.schema.json",
+  "title": "Omnplanning CriterionEvidence v1"
+}

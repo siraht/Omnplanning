@@ -15,6 +15,8 @@ import { caseArchiveSchema, workspaceBackupSchema } from "./storage/archive.js";
 import { isaAuthoringRequestSchema } from "./isa/authoring.js";
 import { isaScopePackageSchema, isaScopeProposalSchema } from "./isa/scopePackage.js";
 import { operationalTraceInputSchema, traceTraversalRequestSchema } from "./isa/trace.js";
+import { criterionEvaluationPreviewRequestSchema } from "./isa/evaluation.js";
+import { reevaluationSignalSchema } from "./isa/evaluationLifecycle.js";
 
 export const CLI_CONTRACT_VERSION = "1.0.0";
 
@@ -28,6 +30,8 @@ const contractSchemas = {
   "ideal-state-trace-traversal": traceTraversalRequestSchema,
   "ideal-state-scope-package": isaScopePackageSchema,
   "ideal-state-scope-proposal": isaScopeProposalSchema,
+  "ideal-state-evaluation-preview": criterionEvaluationPreviewRequestSchema,
+  "ideal-state-reevaluation-signal": reevaluationSignalSchema,
   "planning-methods": planningMethodRequestSchema,
   "method-task-proposal": methodTaskProposalRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
@@ -126,6 +130,11 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       { name: "ideal-state scope-create", kind: "write", mutates: true, exactBase: true, output: "json" },
       { name: "ideal-state scope-reconcile", kind: "write", mutates: true, failClosed: true, output: "json" },
       { name: "ideal-state planning-audit", kind: "compute", mutates: false, output: "json" }
+      ,{ name: "ideal-state current-state-append", kind: "write", mutates: true, output: "json" }
+      ,{ name: "ideal-state evaluation-preview", kind: "compute", mutates: false, exactApprovalHash: true, output: "json" }
+      ,{ name: "ideal-state evaluation-approve", kind: "write", mutates: true, exactApprovalHash: true, output: "json" }
+      ,{ name: "ideal-state gap-create", kind: "write", mutates: true, deterministicProjection: true, output: "json" }
+      ,{ name: "ideal-state reevaluate", kind: "compute", mutates: false, output: "json" }
     ],
     contracts: contractNames().map((name) => ({ name, command: `omnplan-v2 schema ${name}` })),
     output: {
