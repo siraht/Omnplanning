@@ -49,6 +49,7 @@ describe("Ideal State Artifact workspace", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /I reviewed the intended interpretations/i }));
     fireEvent.click(screen.getByRole("button", { name: /compile review artifact/i }));
     expect(await screen.findByText("Principal · literal")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Structurally ready for deliberate approval" })).toBeInTheDocument();
     expect(screen.getAllByText(world.case.userGoal).length).toBeGreaterThan(0);
     expect(screen.getByText("System · derived interpretations")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create exact candidate/i })).toBeEnabled();
