@@ -195,6 +195,10 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
 .isa-audit-panel > ol p { font: 500 .9rem/1.35 var(--display); }
 .isa-audit-panel details { border-top: 1px solid var(--ink); padding: 1rem 1.4rem; }
 .isa-audit-panel summary { cursor: pointer; font-size: .65rem; font-weight: 800; text-transform: uppercase; letter-spacing: .09em; }
+.isa-criterion-tools { display: grid; grid-template-columns: minmax(8rem,.35fr) minmax(12rem,1fr); gap: .55rem 1rem; align-items: center; margin: 1rem 0; padding: .8rem; border: 1px solid var(--rule); }
+.isa-criterion-tools label { font-size: .62rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.isa-criterion-tools input { min-height: 44px; min-width: 0; border: 1px solid var(--rule-dark); background: var(--paper-light); color: var(--ink); padding: .65rem; font: inherit; }
+.isa-criterion-tools small { grid-column: 2; color: var(--ink-soft); line-height: 1.4; }
 .isa-audit-panel details article { margin-top: 1rem; padding-left: 1rem; border-left: 2px solid var(--signal); }
 .isa-audit-panel details article p, .isa-audit-panel details article small { display: block; margin: .25rem 0; color: var(--ink-soft); }
 .isa-commit-bar, .isa-approval-dock { padding: 1.4rem; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 1rem 2rem; align-items: center; color: var(--paper-light); background: var(--isa-night); }
@@ -1681,6 +1685,8 @@ textarea:focus, input:focus, select:focus { border-color: var(--ink); background
   .isa-field, .isa-review-grid article, .isa-audit-panel dl div { border-right: 0; }
   .isa-criterion > div { grid-template-columns: 55px minmax(0,1fr); }
   .isa-criterion small { grid-column: 2; text-align: left; }
+  .isa-criterion-tools { grid-template-columns: 1fr; }
+  .isa-criterion-tools small { grid-column: 1; }
   .isa-audit-panel > ol { grid-template-columns: 1fr; }
   .isa-commit-bar { grid-template-columns: 1fr; }
 }

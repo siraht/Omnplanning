@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { FormEvent, useDeferredValue, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ApiError, api, post } from "./api";
 import type { PlanningWorld } from "./types";
 import { IdealStateEvaluationPanel } from "./IdealStateEvaluationPanel";
@@ -120,6 +120,23 @@ function CriterionBranch({ criterion, all, depth = 0 }: { criterion: Criterion; 
 function CriterionTree({ criteria }: { criteria: Criterion[] }) {
   const roots = criteria.filter((item) => !item.content.parentId || !criteria.some((candidate) => candidate.entityId === item.content.parentId));
   return <ol className="isa-criterion-tree">{roots.map((criterion) => <CriterionBranch key={criterion.entityId} criterion={criterion} all={criteria} />)}</ol>;
+}
+
+function CriterionAtlas({ criteria }: { criteria: Criterion[] }) {
+  const [query, setQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(100);
+  const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase("en-US"));
+  const matches = useMemo(() => deferredQuery
+    ? criteria.filter((criterion) => `${criterion.content.displayKey} ${criterion.content.statement}`.toLocaleLowerCase("en-US").includes(deferredQuery))
+    : criteria, [criteria, deferredQuery]);
+  const visible = matches.slice(0, visibleLimit);
+  useEffect(() => { setVisibleLimit(100); }, [deferredQuery]);
+  return <section className="isa-criteria-panel"><header><div><p className="eyebrow">Criterion atlas</p><h4>{criteria.length} testable claims</h4></div><small>Guardrails and anti-criteria carry a coral edge.</small></header>
+    {criteria.length > 100 && <div className="isa-criterion-tools"><label htmlFor="isa-criterion-search">Search criteria</label><input id="isa-criterion-search" name="isa-criterion-search" type="search" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Display key or statement" /><small aria-live="polite">Showing {visible.length} of {matches.length} matching criteria. The view stays bounded; the approved projection API supports stable cursor pages.</small></div>}
+    {deferredQuery ? <ol className="isa-criterion-tree">{visible.map((criterion) => <CriterionBranch key={criterion.entityId} criterion={criterion} all={[]} />)}</ol> : <CriterionTree criteria={visible} />}
+    {visible.length < matches.length && <button className="button" type="button" onClick={() => setVisibleLimit((current) => current + 100)}>Show next {Math.min(100, matches.length - visible.length)} criteria</button>}
+    {matches.length === 0 && <p role="status">No criteria match this search.</p>}
+  </section>;
 }
 
 function TextArea({ label, value, onChange, hint, rows = 4 }: { label: string; value: string; onChange: (value: string) => void; hint?: string; rows?: number }) {
@@ -341,7 +358,7 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
           <article><span>Vision</span><p>{activeBundle.vision.content.experientialDescription}</p></article>
           <article><span>Goal</span><p>{activeBundle.goal.content.statement}</p></article>
         </div>
-        <section className="isa-criteria-panel"><header><div><p className="eyebrow">Criterion atlas</p><h4>{activeBundle.criteria.length} testable claims</h4></div><small>Guardrails and anti-criteria carry a coral edge.</small></header><CriterionTree criteria={activeBundle.criteria} /></section>
+        <CriterionAtlas criteria={activeBundle.criteria} />
         {activeAudit && <section className="isa-audit-panel">
           <header><div><p className="eyebrow">Readiness audit</p><h4>{activeAudit.diagnostics.some((item) => item.severity === "error") ? "Resolve semantic errors before approval" : activeAudit.ready ? "Structurally ready for deliberate approval" : "Approvable intent; pursuit paths still needed"}</h4></div><strong>{activeAudit.diagnostics.filter((item) => item.severity === "error").length} errors</strong></header>
           <dl><div><dt>Intent coverage</dt><dd>{activeAudit.coverage.coveredLoadBearingFacets}/{activeAudit.coverage.reviewedLoadBearingFacets}</dd></div><div><dt>Execution paths</dt><dd>{activeAudit.coverage.requiredCriteriaWithPath}/{activeAudit.coverage.requiredCriteria}</dd></div><div><dt>Active fog</dt><dd>{activeAudit.fog.active}</dd></div><div><dt>Authority gaps</dt><dd>{activeAudit.authority.criteriaMissingAuthority}</dd></div></dl>

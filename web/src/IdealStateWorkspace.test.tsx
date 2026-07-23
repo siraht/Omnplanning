@@ -101,4 +101,26 @@ describe("Ideal State Artifact workspace", () => {
     expect(screen.getByText("Forecasts affected").nextElementSibling).toHaveTextContent("1");
     expect(screen.getByText(/frozen recorded dependency graph/)).toBeInTheDocument();
   });
+
+  it("keeps large criterion atlases searchable and DOM-bounded", async () => {
+    const criteria = Array.from({ length: 205 }, (_, index) => ({
+      entityId: `criterion-${index + 1}`,
+      content: { displayKey: `ISC-${index + 1}`, statement: `Observable claim ${index + 1}`, obligationTier: "required", claimRole: "outcome", polarity: "must_hold", temporalMode: "point", protectedObligation: false }
+    }));
+    const large = { ...bundle, criteria };
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("pursuit-coverage")) return new Response(JSON.stringify({ tracedWorkIds: [], untracedWorkIds: [], pursuedCriterionIds: [], uncoveredRequiredCriterionIds: [], warnings: [] }), { status: 200, headers: { "content-type": "application/json" } });
+      if (url.includes("ideal-state-hierarchy")) return new Response(JSON.stringify({ memberships: [] }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ artifactId: bundle.artifact.id, approved: { bundle: large, audit }, manifests: [] }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    render(<IdealStateWorkspace world={world} />);
+    const search = await screen.findByRole("searchbox", { name: "Search criteria" });
+    expect(screen.getByText("Observable claim 100")).toBeInTheDocument();
+    expect(screen.queryByText("Observable claim 101")).not.toBeInTheDocument();
+    expect(screen.getByText(/Showing 100 of 205/)).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "claim 205" } });
+    expect(await screen.findByText("Observable claim 205")).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1 of 1/)).toBeInTheDocument();
+  });
 });
