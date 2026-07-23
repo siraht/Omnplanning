@@ -8,6 +8,7 @@ import {
   learningRecordSchema
 } from "./domain.js";
 import { isaCandidateEnvelopeSchema } from "./versioning.js";
+import { isaMigrationReceiptSchema } from "./legacyMigration.js";
 
 const nonEmpty = z.string().trim().min(1);
 const isoDateTime = z.string().datetime({ offset: true });
@@ -52,7 +53,7 @@ const isaArchiveBodySchema = z.object({
   criterionEvaluations: z.array(criterionEvaluationRecordSchema),
   gapAssessments: z.array(gapAssessmentSchema),
   learningRecords: z.array(learningRecordSchema),
-  migrationReceipts: z.array(z.record(z.string(), z.unknown()))
+  migrationReceipts: z.array(isaMigrationReceiptSchema)
 }).strict().superRefine((archive, context) => {
   const revisionIds = new Set(archive.manifests.map((item) => item.envelope.candidateRevisionId));
   if (revisionIds.size !== archive.manifests.length) context.addIssue({ code: "custom", path: ["manifests"], message: "ISA archive contains duplicate manifest revision IDs" });

@@ -1,7 +1,13 @@
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
+import { hashJson } from "../domain/validation.js";
 import { canonicalJson, domainSeparatedHash } from "./canonical.js";
 import { isaArchiveSchema, sealISAArchive, type ISAArchive } from "./archive.js";
+import {
+  isaMigrationReceiptSchema,
+  type ISAMigrationReceipt,
+  type LegacyMigrationPreview
+} from "./legacyMigration.js";
 import {
   criterionEvaluationHash,
   currentStateSnapshotHash,
@@ -463,6 +469,60 @@ export class ISARepository {
     return record;
   }
 
+  stageLegacyMigration(
+    preview: LegacyMigrationPreview,
+    actorSource: Record<string, unknown>,
+    expiresAt?: string
+  ): StoredISACandidate {
+    if (!preview.approvable) throw new TypeError("legacy ISA migration is not approvable until intent review and semantic validation pass");
+    const receipt = isaMigrationReceiptSchema.parse(preview.receipt);
+    if (
+      receipt.artifactId !== preview.bundle.artifact.id
+      || receipt.candidateRevisionId !== preview.bundle.artifact.revisionId
+      || receipt.candidateSemanticRootHash !== preview.bundle.artifact.semanticRootHash
+      || receipt.currentStateSnapshotId !== preview.currentState.id
+    ) throw new ISAIntegrityError("migration receipt does not bind the exact preview values");
+    const source = this.db.prepare(
+      "SELECT world_json FROM planning_world_read_models WHERE case_id = ?"
+    ).get(receipt.sourceCaseId) as { world_json: string } | undefined;
+    if (!source || hashJson(JSON.parse(source.world_json)) !== receipt.sourceSnapshotHash) {
+      throw new ISAIntegrityError("legacy migration source snapshot no longer matches the preview");
+    }
+    const existing = this.db.prepare(
+      `SELECT receipt_json FROM isa_migration_receipts WHERE source_case_id = ? AND source_snapshot_hash = ?`
+    ).get(receipt.sourceCaseId, receipt.sourceSnapshotHash) as { receipt_json: string } | undefined;
+    if (existing) {
+      const storedReceipt = isaMigrationReceiptSchema.parse(JSON.parse(existing.receipt_json));
+      if (storedReceipt.receiptHash !== receipt.receiptHash) throw new ISAIntegrityError("legacy source snapshot already has a different migration receipt");
+      const candidate = this.getCandidate(storedReceipt.candidateRevisionId);
+      if (!candidate) throw new ISAIntegrityError("migration receipt references a missing candidate");
+      return candidate;
+    }
+    return this.db.transaction(() => {
+      const candidate = this.createCandidate({
+        bundle: preview.bundle,
+        expectedBase: null,
+        actorSource,
+        createdAt: receipt.createdAt,
+        ...(expiresAt ? { expiresAt } : {})
+      });
+      this.db.prepare(
+        `INSERT INTO isa_migration_receipts(id, artifact_id, source_case_id, source_snapshot_hash,
+           candidate_revision_id, receipt_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        receipt.id, receipt.artifactId, receipt.sourceCaseId, receipt.sourceSnapshotHash,
+        receipt.candidateRevisionId, JSON.stringify(receipt), receipt.createdAt
+      );
+      this.appendEvent(receipt.artifactId, "isa_legacy_migration_staged", {
+        migrationReceiptId: receipt.id,
+        migrationReceiptHash: receipt.receiptHash,
+        sourceCaseId: receipt.sourceCaseId,
+        sourceSnapshotHash: receipt.sourceSnapshotHash
+      }, actorSource, receipt.createdAt);
+      return candidate;
+    })();
+  }
+
   exportArchive(artifactId: string, exportedAt = new Date().toISOString()): ISAArchive {
     const artifact = this.db.prepare(
       `SELECT scope_type, scope_id, current_approved_version, current_manifest_revision_id,
@@ -752,19 +812,16 @@ export class ISARepository {
     ).run(bundle.artifact.id, bundle.artifact.scopeType, bundle.artifact.scopeId, createdAt, createdAt);
   }
 
-  private insertMigrationReceiptFromArchive(artifactId: string, input: Record<string, unknown>): void {
-    const id = String(input.id ?? "");
-    const sourceCaseId = String(input.sourceCaseId ?? "");
-    const sourceSnapshotHash = String(input.sourceSnapshotHash ?? "");
-    const candidateRevisionId = String(input.candidateRevisionId ?? "");
-    const createdAt = String(input.createdAt ?? "");
-    if (!id || !sourceCaseId || !sourceSnapshotHash || !candidateRevisionId || !createdAt) {
-      throw new ISAIntegrityError("archived migration receipt is missing its immutable identity fields");
-    }
+  private insertMigrationReceiptFromArchive(artifactId: string, input: ISAMigrationReceipt): void {
+    const receipt = isaMigrationReceiptSchema.parse(input);
+    if (receipt.artifactId !== artifactId) throw new ISAIntegrityError("archived migration receipt belongs to another artifact");
     this.db.prepare(
       `INSERT INTO isa_migration_receipts(id, artifact_id, source_case_id, source_snapshot_hash,
          candidate_revision_id, receipt_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, artifactId, sourceCaseId, sourceSnapshotHash, candidateRevisionId, JSON.stringify(input), createdAt);
+    ).run(
+      receipt.id, artifactId, receipt.sourceCaseId, receipt.sourceSnapshotHash,
+      receipt.candidateRevisionId, JSON.stringify(receipt), receipt.createdAt
+    );
   }
 
   private insertComponentRevisions(bundle: IdealStateBundle): void {
