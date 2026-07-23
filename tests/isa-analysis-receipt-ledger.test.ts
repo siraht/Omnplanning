@@ -130,6 +130,14 @@ describe("ISA analysis receipt ledger", () => {
       }
     }));
 
+  it("accepts equivalent cross-runtime timestamp spellings without weakening purpose binding", () =>
+    withApproved((_storage, isa, bundle) => {
+      const record = analysisRecord(bundle);
+      record.receipt.informationCutoff = record.receipt.informationCutoff.replace(".000Z", "+00:00");
+      record.receiptHash = analysisReceiptHash(record.receipt);
+      expect(isa.appendAnalysisReceipt(record).receipt.informationCutoff).toContain("+00:00");
+    }));
+
   it("round-trips receipts through complete archive and reports them on explicit deletion", () =>
     withApproved((_storage, isa, bundle) => {
       const record = analysisRecord(bundle);

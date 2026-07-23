@@ -75,7 +75,7 @@ export function validateAnalysisReceiptIngestion(input: {
   ) {
     throw new TypeError("analysis receipt changed the reviewed operation contract");
   }
-  if (receipt.informationCutoff !== purpose.informationCutoff) {
+  if (Date.parse(receipt.informationCutoff) !== Date.parse(purpose.informationCutoff)) {
     throw new TypeError("analysis receipt changed the reviewed information cutoff");
   }
   if (Date.parse(receipt.startedAt) < Date.parse(purpose.createdAt) || Date.parse(receipt.finishedAt) > Date.parse(purpose.expiresAt)) {
