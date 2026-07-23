@@ -55,6 +55,7 @@ import { previewAnalysisPurposeSlice } from "./isa/purpose.js";
 import { analysisPurposeSliceSchema } from "./isa/interoperability.js";
 import { OmndictionClient } from "./omndiction/client.js";
 import { omndictionScenarioSpecSchema, serviceCapacityScenarioSpecSchema } from "./omndiction/contracts.js";
+import { evaluateLongitudinalEvidenceHealth, projectDirectionPortfolioHealth } from "./isa/longitudinal.js";
 
 const program = new Command();
 
@@ -745,6 +746,22 @@ idealState
       });
       process.stdout.write(JSON.stringify({ committed: true, ...result }, null, 2) + "\n");
     } finally { storage.close(); }
+  });
+
+idealState
+  .command("longitudinal-health")
+  .description("Project recurring evidence and monitor health from accepted records without claiming unobserved awareness.")
+  .requiredOption("--input <path>", "JSON containing evaluatedAt and monitors")
+  .action((options: { input: string }) => {
+    process.stdout.write(JSON.stringify(evaluateLongitudinalEvidenceHealth(JSON.parse(readFileSync(options.input, "utf8"))), null, 2) + "\n");
+  });
+
+idealState
+  .command("direction-health")
+  .description("Project portfolio and life-direction health as separate obligation, protection, allocation, and recurrence dimensions.")
+  .requiredOption("--input <path>", "JSON array of project, program, portfolio, and life-direction states")
+  .action((options: { input: string }) => {
+    process.stdout.write(JSON.stringify(projectDirectionPortfolioHealth(JSON.parse(readFileSync(options.input, "utf8"))), null, 2) + "\n");
   });
 
 idealState

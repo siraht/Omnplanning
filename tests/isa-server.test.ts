@@ -134,4 +134,27 @@ describe("ideal-state HTTP lifecycle", () => {
     expect(await proposed.json()).toMatchObject({ committed: false, proposal: { lifecycle: "review_needed", artifactId: "isa_example" } });
     expect(repository.db.prepare("SELECT COUNT(*) AS count FROM isa_artifacts").get()).toEqual({ count: 0 });
   });
+
+  it("serves non-mutating longitudinal and direction-health projections with honest boundaries", async () => {
+    const longitudinal = await fetch(`${baseUrl}/api/ideal-state-health/longitudinal`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+        evaluatedAt: "2026-07-23T12:00:00.000Z",
+        monitors: [{
+          monitorId: "consent-monitor", criterionId: "consent", artifactId: "isa-example", criterionRole: "authority",
+          reviewIntervalSeconds: 3600, maximumDetectionLatencySeconds: 300, observationCoverage: "unknown"
+        }]
+      })
+    });
+    expect(longitudinal.status).toBe(200);
+    expect(await longitudinal.json()).toMatchObject({ unobservedCriterionIds: ["consent"], awarenessBoundary: expect.stringMatching(/cannot detect/) });
+
+    const directions = await fetch(`${baseUrl}/api/ideal-state-health/directions`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify([{
+        artifactId: "life", scopeType: "life_direction", title: "Life direction", allocationState: "unknown",
+        criterionStates: [{ criterionId: "health", tier: "required", role: "guardrail", state: "not_evaluated" }]
+      }])
+    });
+    expect(directions.status).toBe(200);
+    expect(await directions.json()).toMatchObject({ overallPercentage: null, protectedAtRisk: [{ artifactId: "life", criterionId: "health" }] });
+  });
 });

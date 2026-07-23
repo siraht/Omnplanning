@@ -17,6 +17,7 @@ import { isaScopePackageSchema, isaScopeProposalSchema } from "./isa/scopePackag
 import { operationalTraceInputSchema, traceTraversalRequestSchema } from "./isa/trace.js";
 import { criterionEvaluationPreviewRequestSchema } from "./isa/evaluation.js";
 import { reevaluationSignalSchema } from "./isa/evaluationLifecycle.js";
+import { directionHealthInputSchema, longitudinalMonitorInputSchema } from "./isa/longitudinal.js";
 
 export const CLI_CONTRACT_VERSION = "1.0.0";
 
@@ -32,6 +33,8 @@ const contractSchemas = {
   "ideal-state-scope-proposal": isaScopeProposalSchema,
   "ideal-state-evaluation-preview": criterionEvaluationPreviewRequestSchema,
   "ideal-state-reevaluation-signal": reevaluationSignalSchema,
+  "ideal-state-longitudinal-monitor": longitudinalMonitorInputSchema,
+  "ideal-state-direction-health": directionHealthInputSchema,
   "planning-methods": planningMethodRequestSchema,
   "method-task-proposal": methodTaskProposalRequestSchema,
   "planning-portfolio": planningPortfolioRequestSchema,
@@ -139,6 +142,11 @@ export function capabilityDocument(version = installedVersion()): Record<string,
       ,{ name: "ideal-state analysis-run", kind: "compute-and-write", mutates: true, failClosed: true, output: "json" }
       ,{ name: "ideal-state receipt-ingest", kind: "write", mutates: true, failClosed: true, output: "json" }
       ,{ name: "ideal-state receipts", kind: "read", mutates: false, output: "json" }
+      ,{ name: "ideal-state impact", kind: "read", mutates: false, bounded: true, output: "json" }
+      ,{ name: "ideal-state hierarchy-show", kind: "read", mutates: false, output: "json" }
+      ,{ name: "ideal-state hierarchy-approve", kind: "write", mutates: true, exactBase: true, output: "json" }
+      ,{ name: "ideal-state longitudinal-health", kind: "compute", mutates: false, output: "json" }
+      ,{ name: "ideal-state direction-health", kind: "compute", mutates: false, output: "json" }
     ],
     contracts: contractNames().map((name) => ({ name, command: `omnplan-v2 schema ${name}` })),
     output: {

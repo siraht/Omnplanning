@@ -35,6 +35,23 @@ describe.sequential("ideal-state CLI lifecycle", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ committed: false, approvable: true, governance: { selectedProfile: "governed", downgradeRefused: true } });
   });
 
+  it("projects monitor and life-direction health without a database", () => {
+    const monitors = join(directory, "monitors.json");
+    writeFileSync(monitors, JSON.stringify({ evaluatedAt: "2026-07-23T12:00:00.000Z", monitors: [{
+      monitorId: "m1", criterionId: "c1", artifactId: "isa-one", criterionRole: "guardrail",
+      reviewIntervalSeconds: 3600, maximumDetectionLatencySeconds: 300, observationCoverage: "unknown"
+    }] }));
+    const monitorResult = run(["ideal-state", "longitudinal-health", "--input", monitors]);
+    expect(monitorResult.status, monitorResult.stderr).toBe(0);
+    expect(JSON.parse(monitorResult.stdout)).toMatchObject({ unobservedCriterionIds: ["c1"] });
+
+    const directions = join(directory, "directions.json");
+    writeFileSync(directions, JSON.stringify([{ artifactId: "life", scopeType: "life_direction", title: "Life", allocationState: "unknown", criterionStates: [] }]));
+    const directionResult = run(["ideal-state", "direction-health", "--input", directions]);
+    expect(directionResult.status, directionResult.stderr).toBe(0);
+    expect(JSON.parse(directionResult.stdout)).toMatchObject({ overallPercentage: null, byScope: { life_direction: 1 } });
+  });
+
   it("creates, inspects, audits, diffs, approves, and round-trips portable Markdown", () => {
     const createdProcess = run(["ideal-state", "create", "--input", input, "--db", database]);
     expect(createdProcess.status, createdProcess.stderr).toBe(0);

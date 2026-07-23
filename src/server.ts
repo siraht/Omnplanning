@@ -110,6 +110,7 @@ import { assessReevaluation } from "./isa/evaluationLifecycle.js";
 import { sealCurrentStateSnapshot } from "./isa/assessment.js";
 import { previewAnalysisPurposeSlice } from "./isa/purpose.js";
 import { analysisPurposeSliceSchema, type AnalysisReceipt } from "./isa/interoperability.js";
+import { evaluateLongitudinalEvidenceHealth, projectDirectionPortfolioHealth } from "./isa/longitudinal.js";
 
 type ActorSource = {
   actorId: string;
@@ -3052,6 +3053,22 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         return { status: code === "isa_concurrency_conflict" ? 409 : 400, body: { error: { code, message: validationErrorMessage(error, "ISA hierarchy approval is invalid") } } };
       }
     });
+  });
+
+  app.post("/api/ideal-state-health/longitudinal", (request, response) => {
+    try {
+      response.json(evaluateLongitudinalEvidenceHealth(request.body));
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_longitudinal_invalid", message: validationErrorMessage(error, "Longitudinal health input is invalid") } });
+    }
+  });
+
+  app.post("/api/ideal-state-health/directions", (request, response) => {
+    try {
+      response.json(projectDirectionPortfolioHealth(request.body));
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_direction_health_invalid", message: validationErrorMessage(error, "Direction health input is invalid") } });
+    }
   });
 
   app.post("/api/ideal-state-candidates/:revisionId/approve", (request, response) => {
