@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-07-23T02:13:10.373Z",
+  "environment": {
+    "node": "v24.18.0",
+    "platform": "linux",
+    "architecture": "x64",
+    "logicalCpuCount": 16,
+    "cpuModel": "AMD EPYC-Milan Processor",
+    "memoryBytes": 65837199360,
+    "cacheState": "warm process after one disclosed warm-up",
+    "referenceComparison": "development host; absolute v1 budgets enforced"
+  },
+  "corpus": {
+    "criteria": 10000,
+    "traces": 100000
+  },
+  "runs": [
+    {
+      "buildAndHash": 158.865567,
+      "reverseIndex": 41.10447099999999,
+      "indexedQuery": 0.04088999999999032,
+      "projectionRebuild": 5.230177000000026,
+      "total": 205.241105
+    },
+    {
+      "buildAndHash": 180.7555040000001,
+      "reverseIndex": 32.97219999999993,
+      "indexedQuery": 0.03184299999998075,
+      "projectionRebuild": 4.473807000000079,
+      "total": 218.23335400000008
+    },
+    {
+      "buildAndHash": 140.71144500000003,
+      "reverseIndex": 30.116428999999926,
+      "indexedQuery": 0.05445600000007289,
+      "projectionRebuild": 4.602968999999916,
+      "total": 175.48529899999994
+    },
+    {
+      "buildAndHash": 139.67599099999995,
+      "reverseIndex": 29.516634000000067,
+      "indexedQuery": 0.03424599999993916,
+      "projectionRebuild": 4.836483000000044,
+      "total": 174.063354
+    },
+    {
+      "buildAndHash": 134.44246899999985,
+      "reverseIndex": 37.64717900000005,
+      "indexedQuery": 0.036280999999917185,
+      "projectionRebuild": 4.5957740000001195,
+      "total": 176.72170299999993
+    },
+    {
+      "buildAndHash": 143.14829199999986,
+      "reverseIndex": 34.25008600000001,
+      "indexedQuery": 0.042582000000038533,
+      "projectionRebuild": 4.566107000000102,
+      "total": 182.007067
+    },
+    {
+      "buildAndHash": 132.83898900000008,
+      "reverseIndex": 30.268524999999954,
+      "indexedQuery": 0.03935700000010911,
+      "projectionRebuild": 4.999798999999939,
+      "total": 168.14667000000009
+    }
+  ],
+  "p95": {
+    "totalMs": 218.23335400000008,
+    "indexedQueryMs": 0.05445600000007289
+  },
+  "proofs": true,
+  "budgets": {
+    "mediumTotalP95Ms": 2000,
+    "indexedQueryP95Ms": 200
+  },
+  "accepted": true,
+  "limitations": [
+    "This M0 spike proves the selected normalized/structurally-shared design and in-memory index shape; M2 must repeat the budgets through SQLite.",
+    "Synthetic criteria and traces establish computational behavior, not field validity or real-world completeness."
+  ]
+}
