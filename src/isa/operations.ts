@@ -7,6 +7,7 @@ import {
 import { exportISAJSON, exportISAMarkdown, type ISAExportProfile } from "./export.js";
 import { ISARepository, type StoredISACandidate } from "./repository.js";
 import { isaCandidateApprovalHash } from "./versioning.js";
+import { computeRevisionImpact } from "./revisionImpact.js";
 
 export type ISAActorSource = {
   actorId: string;
@@ -104,6 +105,42 @@ export function diffISACandidate(repository: ISARepository, candidateRevisionId:
       changedEntityIds: []
     }
   };
+}
+
+/** Preview a candidate's transitive recorded-graph blast radius under explicit traversal budgets. */
+export function previewISACandidateImpact(
+  repository: ISARepository,
+  candidateRevisionId: string,
+  budget: { maxNodes: number; maxEdges: number; maxDepth: number } = { maxNodes: 5_000, maxEdges: 20_000, maxDepth: 16 }
+) {
+  const candidate = repository.getCandidate(candidateRevisionId);
+  if (!candidate?.envelope.base) throw new TypeError("revision impact requires a candidate with an approved base");
+  const base = repository.getApprovedBundle(candidate.envelope.artifactId, candidate.envelope.base.version);
+  if (!base) throw new TypeError("revision impact base is unavailable");
+  const changes = diffIdealStateBundles(base, candidate.bundle);
+  const startIds = [...new Set([...changes.changedEntityIds, ...changes.removedEntityIds])].sort();
+  const traversal = startIds.length ? repository.traverseOperationalTraces({
+    artifactId: candidate.envelope.artifactId,
+    startIds,
+    direction: "both",
+    maxNodes: budget.maxNodes,
+    maxEdges: budget.maxEdges,
+    maxDepth: budget.maxDepth
+  }) : undefined;
+  const archive = repository.exportArchive(candidate.envelope.artifactId, candidate.envelope.createdAt);
+  const operationalTraces = (traversal?.edges ?? []).map(({ sequence: _sequence, edgeHash: _edgeHash, ...edge }) => edge);
+  return computeRevisionImpact({
+    base,
+    candidate: candidate.bundle,
+    criterionEvaluations: archive.criterionEvaluations,
+    gapAssessments: archive.gapAssessments,
+    analysisReceipts: archive.analysisReceipts,
+    operationalTraces,
+    dependencyCoverage: traversal?.completeness ?? "complete_recorded_graph",
+    cutoffSequence: traversal?.cutoffSequence ?? 0,
+    frontierNodeIds: traversal?.frontierNodeIds ?? [],
+    budget: { maxNodes: budget.maxNodes, maxEdges: budget.maxEdges }
+  });
 }
 
 /** Approve exactly one stored candidate; the supplied hash is the human confirmation boundary. */

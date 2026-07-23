@@ -100,6 +100,7 @@ import {
   createAuthoredISACandidate,
   diffISACandidate,
   exportApprovedISA,
+  previewISACandidateImpact,
   showISA
 } from "./isa/operations.js";
 import { ISARepository } from "./isa/repository.js";
@@ -3020,6 +3021,37 @@ export function createApp(dependencies: AppDependencies = {}): Express {
     } catch (error) {
       response.status(404).json({ error: { code: "isa_candidate_not_found", message: validationErrorMessage(error, "ISA candidate not found") } });
     }
+  });
+
+  app.get("/api/ideal-state-candidates/:revisionId/impact", (request, response) => {
+    try {
+      response.json(previewISACandidateImpact(isaRepository, request.params.revisionId, {
+        maxNodes: Number(request.query.maxNodes ?? 5_000),
+        maxEdges: Number(request.query.maxEdges ?? 20_000),
+        maxDepth: Number(request.query.maxDepth ?? 16)
+      }));
+    } catch (error) {
+      response.status(400).json({ error: { code: "isa_impact_invalid", message: validationErrorMessage(error, "ISA revision impact is invalid") } });
+    }
+  });
+
+  app.get("/api/ideal-state-hierarchy", (request, response) => {
+    response.json({ memberships: isaRepository.listHierarchyMemberships(request.query.artifact ? String(request.query.artifact) : undefined) });
+  });
+
+  app.post("/api/ideal-state-hierarchy/memberships", (request, response) => {
+    void executeMutation(request, response, "POST:/api/ideal-state-hierarchy/memberships", () => {
+      try {
+        return { status: 201, body: { committed: true, ...isaRepository.approveHierarchyReparent({
+          membership: request.body.membership,
+          expectedPriorMembershipRevisionId: request.body.expectedPriorMembershipRevisionId ?? null,
+          approvedAt: String(request.body.approvedAt ?? new Date().toISOString())
+        }) } };
+      } catch (error) {
+        const code = typeof error === "object" && error && "code" in error ? String(error.code) : "isa_hierarchy_invalid";
+        return { status: code === "isa_concurrency_conflict" ? 409 : 400, body: { error: { code, message: validationErrorMessage(error, "ISA hierarchy approval is invalid") } } };
+      }
+    });
   });
 
   app.post("/api/ideal-state-candidates/:revisionId/approve", (request, response) => {

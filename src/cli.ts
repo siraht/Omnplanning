@@ -44,6 +44,7 @@ import {
   describeISACandidate,
   diffISACandidate,
   exportApprovedISA,
+  previewISACandidateImpact,
   showISA
 } from "./isa/operations.js";
 import { ISARepository } from "./isa/repository.js";
@@ -697,6 +698,53 @@ idealState
     } finally {
       storage.close();
     }
+  });
+
+idealState
+  .command("impact")
+  .description("Preview a candidate's bounded recorded-graph blast radius without mutation.")
+  .requiredOption("--candidate <revision-id>", "candidate manifest revision")
+  .option("--max-nodes <count>", "maximum graph nodes", "5000")
+  .option("--max-edges <count>", "maximum graph edges", "20000")
+  .option("--max-depth <count>", "maximum graph depth", "16")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { candidate: string; maxNodes: string; maxEdges: string; maxDepth: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      process.stdout.write(JSON.stringify(previewISACandidateImpact(new ISARepository(storage.db), options.candidate, {
+        maxNodes: Number(options.maxNodes), maxEdges: Number(options.maxEdges), maxDepth: Number(options.maxDepth)
+      }), null, 2) + "\n");
+    } finally { storage.close(); }
+  });
+
+idealState
+  .command("hierarchy-show")
+  .description("List active single-owned primary-parent memberships.")
+  .option("--artifact <id>", "optional parent or child artifact filter")
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { artifact?: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try { process.stdout.write(JSON.stringify({ memberships: new ISARepository(storage.db).listHierarchyMemberships(options.artifact) }, null, 2) + "\n"); }
+    finally { storage.close(); }
+  });
+
+idealState
+  .command("hierarchy-approve")
+  .description("Atomically approve one exact primary-parent or reparent definition and frozen context.")
+  .requiredOption("--input <path>", "hierarchy membership JSON")
+  .option("--expected-prior <revision-id>", "exact active membership revision, or none", "none")
+  .option("--approved-at <datetime>", "approval timestamp", () => new Date().toISOString())
+  .option("--db <path>", "SQLite database path", ".omnplanning/omnplanning-v2.db")
+  .action((options: { input: string; expectedPrior: string; approvedAt: string; db: string }) => {
+    const storage = new PlanningRepository(options.db);
+    try {
+      const result = new ISARepository(storage.db).approveHierarchyReparent({
+        membership: JSON.parse(readFileSync(options.input, "utf8")),
+        expectedPriorMembershipRevisionId: options.expectedPrior === "none" ? null : options.expectedPrior,
+        approvedAt: options.approvedAt
+      });
+      process.stdout.write(JSON.stringify({ committed: true, ...result }, null, 2) + "\n");
+    } finally { storage.close(); }
   });
 
 idealState
