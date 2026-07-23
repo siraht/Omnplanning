@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ApiError, api, post } from "./api";
 import type { PlanningWorld } from "./types";
+import { IdealStateEvaluationPanel } from "./IdealStateEvaluationPanel";
 
 type Diagnostic = { severity: "error" | "warning" | "advisory"; code: string; path: string; message: string; repair?: string };
 type Criterion = {
@@ -316,6 +317,7 @@ export function IdealStateWorkspace({ world }: { world: PlanningWorld }) {
           {pursuitCoverage.untracedWorkIds.length > 0 && <details><summary>Inspect untraced task identities</summary><ul>{pursuitCoverage.untracedWorkIds.map((id) => <li key={id}><code translate="no">{id}</code></li>)}</ul></details>}
           <p><strong>Coverage is not completion.</strong> Task status cannot satisfy an outcome criterion; only a separate eligible evaluation can do that.</p>
         </section>}
+        {approved && <IdealStateEvaluationPanel bundle={approved} onError={setError} />}
       </section>}
       {busy === "load" && <p role="status">Checking for an existing ideal state…</p>}
     </section>

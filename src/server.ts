@@ -104,6 +104,7 @@ import { ISARepository } from "./isa/repository.js";
 import { auditCriterionAwareProject } from "./isa/planningIntegration.js";
 import { approveCriterionEvaluation, deriveGapAssessment, previewCriterionEvaluation } from "./isa/evaluation.js";
 import { assessReevaluation } from "./isa/evaluationLifecycle.js";
+import { sealCurrentStateSnapshot } from "./isa/assessment.js";
 
 type ActorSource = {
   actorId: string;
@@ -3054,6 +3055,11 @@ export function createApp(dependencies: AppDependencies = {}): Express {
         return { status: 201, body: { committed: true, currentState: isaRepository.appendCurrentState(request.body.currentState) } };
       } catch (error) { return { status: 400, body: { error: { code: "isa_current_state_invalid", message: validationErrorMessage(error, "ISA current state is invalid") } } }; }
     });
+  });
+
+  app.post("/api/ideal-state-current-states/preview", (request, response) => {
+    try { response.json({ committed: false, currentState: sealCurrentStateSnapshot(request.body.currentState) }); }
+    catch (error) { response.status(400).json({ error: { code: "isa_current_state_invalid", message: validationErrorMessage(error, "ISA current state is invalid") } }); }
   });
 
   app.post("/api/ideal-state-evaluations/preview", (request, response) => {
