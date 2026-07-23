@@ -4,6 +4,8 @@
 
 `plan.md` is the normative product specification. This file controls build order, records what is actually present, and defines acceptance. A type, endpoint, kernel contract, or explanatory string is not an implemented capability unless a realistic user path invokes working behavior and tests prove its semantics.
 
+The adopted [`docs/ISA_INTEGRATION_PLAN.md`](docs/ISA_INTEGRATION_PLAN.md) is the controlling implementation and acceptance ledger for the ISA normative layer and Omndiction purpose/receipt integration. Its M0–M8 work extends this completed v2 foundation; status recorded below remains truthful for the pre-ISA feature set and must not be read as evidence that an ISA milestone is complete.
+
 Audited starting state on 2026-07-17:
 
 - `/home/travis/Projects/Omnplanning_wplanbranch` was selected as the canonical v2 repository. At audit time it had the right semantic foundation—typed `PlanningWorld`, separate probability/choice/allocation fields, a TypeScript/Python envelope, SQLite tables, exports, and privacy declarations—but was only a Phase 0 scaffold.

@@ -8,11 +8,13 @@ The product is a domain-general backwards-planning system for serious solo opera
 
 This document is the normative product specification. [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) is the authoritative execution order, audited status ledger, and release gate. The canonical v2 implementation remains in this repository while `/home/travis/Projects/Omnplanning` is preserved as migration material; no prototype probability, score, confidence, or evidence-update behavior may be carried over without assigning and validating its semantics.
 
+For ideal-state articulation and its cross-project purpose/receipt protocol, [`docs/ISA_INTEGRATION_PLAN.md`](docs/ISA_INTEGRATION_PLAN.md) is the adopted normative extension. It owns the distinctions among desired reality, current reality, action, evidence, forecasts, decisions, and evaluation. Where older phasing text describes Omndiction as only spec-informed or defers runtime integration, the adopted ISA plan supersedes that integration boundary with an independently installable, minimum-disclosure local protocol; it does not weaken the local-first or failure-honesty requirements here.
+
 Core intent:
 
 - Omndiction answers: "What futures are plausible under assumptions, evidence, and actions?"
 - Omnplanning answers: "Given a desired future, what paths, decisions, evidence, and adaptive actions best move me there?"
-- The connection is not a hard Omndiction runtime dependency in v1. It is spec-informed: ScenarioOS concepts shape the ontology, route scoring, evidence ledger, uncertainty labels, and calibration design.
+- The projects remain independently installable. When Omndiction is configured, Omnplanning uses the versioned, redacted ISA purpose-slice and immutable receipt protocol; otherwise the planning loop degrades honestly without fabricating analytical results.
 - AI is the translator/interviewer/compiler, not the sole planner. Deterministic code owns schemas, validation, scoring, simulation, ledgers, and repeatable updates.
 - Probabilities are always conditional on a horizon, policy/intervention, model class, assumptions, and evidence. Route outcome probabilities are conditional on different policies and are not normalized against each other; only explicit route-choice weights can form a mutually exclusive choice distribution.
 - Probabilistic estimates with different estimands, horizons, assumptions, or policy contexts are not averaged or compared as if they were exchangeable. Cross-route comparison happens through a declared decision rule, not through normalization of route outcome probabilities.
