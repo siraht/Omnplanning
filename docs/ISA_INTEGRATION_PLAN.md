@@ -1,6 +1,6 @@
 # ISA integration plan for Omnplanning and Omndiction
 
-- **Status:** Adopted cross-project implementation authority; M0 complete, M1 in progress
+- **Status:** Adopted cross-project implementation authority; M0–M1 complete, M2 in progress
 - **Date:** 2026-07-23
 - **Last reviewed:** 2026-07-23
 - **Primary owner:** Omnplanning
@@ -19,7 +19,7 @@ This section is the append-only human progress ledger for the implementation run
 - **Workspace preservation:** `omnplanning-v2-revisions.md` and `plan_audit_fixes.diff` were pre-existing untracked user files and remain untouched. This plan and its linked LifeOS source are in scope and will be committed.
 - **Baseline verification:** Omnplanning passes 321/321 tests on Node 24 after restoring its local Python engine environment. Omndiction initially passed 299/301 tests; the two failures exposed Python 3.13 `argparse` formatting drift in agent-facing typo suggestions. Commit `541e2fa` fixes the compatibility defect and the full Omndiction suite now passes 302/302 tests.
 - **Environment lesson:** The repository had been relocated with stale Python virtual-environment shebangs, and the interactive `node` shim was Bun while native dependencies targeted Node 24. Verification must use the declared Node 24 runtime and repository-local virtual environments. Clean-install acceptance must prove relocation-safe setup rather than depending on these repaired development environments.
-- **Next gate:** Ratify every M0 contract decision, land cross-repository schemas and analytic fixtures, then prove the storage and benchmark spike before M1 persistence work.
+- **Next gate:** Implement the M2 immutable SQLite ledger, projections, concurrency, migration, and lifecycle parity against the frozen M1 contracts.
 
 ### 2026-07-23 — M0 complete
 
@@ -29,6 +29,16 @@ This section is the append-only human progress ledger for the implementation run
 - **Hashing lesson:** Content identity binds the validated raw wire document. Parsing an ISO timestamp into language-native datetime objects can normalize `.000Z` to `Z`; hashing a parser's reserialization caused cross-language drift. Both runtimes now validate first but hash the original canonical wire representation, preserving the ratified no-implicit-timestamp-normalization rule.
 - **Verification:** Omnplanning passes contract generation, TypeScript/web type checks, and 336/336 tests across 66 files. Omndiction passes schema freshness, Ruff, strict MyPy across 49 source files, and its complete test suite. The cross-repository tests validate both fixtures through Zod, AJV, and Pydantic and compare all producer/consumer artifacts byte-for-byte.
 - **M0 exit judgment:** Complete. Reviewers have separate typed fields for intent criteria, decisions, analysis roles, result completeness, resolution/scoring, and criterion evaluation; all persistence decisions are frozen; cross-project fixtures agree; and the scale spike proves the selected storage/index design. The representative business forecast fixture is intentionally only a contract fixture—M1 must add the required software, physical-operations, research-decision, and life-direction analytic ISA fixtures before its exit.
+
+### 2026-07-23 — M1 complete
+
+- **Core model and rule semantics:** Commits `4976150`, `32f28b3`, and `2635f1b` implement the bounded `isa-applicability/1` AST, explicit four-state applicability, non-vacuous composition receipts, and immutable revisions for principal intent, problem, vision, goal, criteria, verification, fog, stakeholders, tensions, principles, constraints, out-of-scope declarations, assumptions, measurements, traces, learning, current-state snapshots, evaluations, gaps, and approved manifests. Validators reject malformed atomicity, unreviewed anchors, missing authority, hierarchy/dependency cycles, unsafe guardrail bypass, mixed-tier composition, missing measurement/policy bindings, uncovered load-bearing intent, and orphaned traces with stable diagnostic codes and repair guidance.
+- **Pure aggregate operations:** Commits `19e6544` and `f27407f` provide caller-controlled typed identity allocation and replay-pure create, normalize, component-hash, semantic-root, manifest-envelope, finalize, structural diff, validate, and audit functions. Component semantics exclude provenance; approval envelopes include it. Cross-revision hashes are resolved before final canonical ordering, so one rehash pass reaches a deterministic fixed point.
+- **Public contracts and examples:** Commit `a2c0504` publishes generated Draft 2020-12 schemas for the complete public ISA artifact/bundle and every criterion, verification, stakeholder, fog, assumption, measurement, trace, current-state, evaluation, gap, and learning contract. Deterministic current-state, evaluation, gap, learning, and full-bundle examples pass both authoritative Zod parsing and independent AJV validation. The tests prove that changing-reality fields cannot be smuggled into the approved ideal-state artifact and that projections bind exact immutable inputs.
+- **Analytic dogfood:** Commit `dc9bc7c` generates checked-in, reproducible software-suite, cold-plunge physical-operations, leakage-safe research-decision, and long-horizon life-direction fixtures. They exercise required/target/stretch tiers, conditional buy-versus-DIY routes, an independently protected recurring sanitation bridge, statistical protocol provenance, lived-experience self-authority, affected-person consent, and accepted residual uncertainty. Applicability plus `any` composition resolves the selected alternative while an inactive sibling cannot erase the shared guardrail.
+- **Lessons:** Canonical ordering cannot depend on stale component hashes; revision collections must be re-normalized after policy and trace bindings receive their resolved endpoint hashes. Tests and callers must select normalized records by stable semantic identity, never array position. Generated JSON Schema protects structural interchange, while cross-record semantic validation remains an explicit runtime step and must not be implied by schema acceptance alone.
+- **Verification:** Schema and fixture freshness checks pass, server and web TypeScript checks pass, and the complete Omnplanning suite passes 366/366 tests across 71 files on the declared Node 24 runtime. Commit `f02e390` gives the high-interaction life-direction authoring scenario the same explicit test budget as its sibling after full-suite contention revealed a false five-second timeout; isolated behavior remained correct.
+- **M1 exit judgment:** Complete. All four required analytic domains validate and rehash identically; invalid compound, unanchored, circular, authority-free, and statistically underspecified artifacts fail with repairs; conditional alternatives, recurring bridge guardrails, and separate minimum/target/stretch semantics resolve without enum workarounds; and aggregate creation, normalization, hashing, diff, and audit are deterministic and non-mutating.
 
 This document proposes how to integrate the useful doctrine of the LifeOS Ideal State Artifact (ISA) into Omnplanning and Omndiction without weakening either project's existing semantic, evidence, privacy, or failure-honesty contracts. It is a plan, not a claim that the described capabilities are currently implemented. The existing project plans remain authoritative until this proposal is explicitly adopted into them.
 
@@ -1422,6 +1432,8 @@ Exit gate:
 - Every unresolved design choice that would change persistence is explicitly decided.
 
 ### M1 — Omnplanning core ISA contracts and validators
+
+**Status: Complete on 2026-07-23.** The implementation record above identifies the contracts, fixtures, validation behavior, commits, lessons, and full-suite evidence.
 
 Deliverables:
 
