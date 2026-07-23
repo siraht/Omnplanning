@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createIdealStateBundle,
   createISAId,
   diffIdealStateBundles,
   finalizeIdealStateBundle,
@@ -10,6 +11,16 @@ import { validateIdealStateBundle } from "../src/isa/validation.js";
 import { validISABundle } from "./helpers/isaFixture.js";
 
 describe("canonical ISA aggregate operations", () => {
+  it("creates deterministically without mutating the caller's draft", () => {
+    const draft = validISABundle();
+    const before = structuredClone(draft);
+    const first = createIdealStateBundle(draft);
+    const second = createIdealStateBundle(draft);
+    expect(first.ok).toBe(true);
+    expect(first.bundle).toEqual(second.bundle);
+    expect(draft).toEqual(before);
+  });
+
   it("allocates opaque typed identity without content-derived reuse", () => {
     expect(createISAId("isc", () => "01234567-89ab-4cde-8fab-0123456789ab")).toBe(
       "isc_01234567-89ab-4cde-8fab-0123456789ab"

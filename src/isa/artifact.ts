@@ -209,6 +209,14 @@ export type FinalizeISAResult = {
   bundle?: IdealStateBundle;
 };
 
+/**
+ * Create a hash-complete ISA value from caller-supplied identities and timestamps.
+ * Allocation and clocks stay outside this function so replaying a draft is pure.
+ */
+export function createIdealStateBundle(input: unknown): FinalizeISAResult {
+  return finalizeIdealStateBundle(structuredClone(input));
+}
+
 /** Create a canonical hash-complete aggregate, refusing semantic invalidity without mutation. */
 export function finalizeIdealStateBundle(input: unknown): FinalizeISAResult {
   const before = validateIdealStateBundle(input);
