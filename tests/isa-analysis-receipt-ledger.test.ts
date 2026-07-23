@@ -129,4 +129,22 @@ describe("ISA analysis receipt ledger", () => {
         expect(() => isa.appendAnalysisReceipt(record)).toThrow(ISAIntegrityError);
       }
     }));
+
+  it("round-trips receipts through complete archive and reports them on explicit deletion", () =>
+    withApproved((_storage, isa, bundle) => {
+      const record = analysisRecord(bundle);
+      isa.appendAnalysisReceipt(record);
+      const archive = isa.exportArchive(bundle.artifact.id, "2026-07-23T12:04:00.000Z");
+      expect(archive.analysisReceipts).toEqual([record]);
+      expect(isa.deleteArtifact(bundle.artifact.id, "2026-07-23T12:05:00.000Z").deleted.analysisReceipts).toBe(1);
+
+      const restoredStorage = new PlanningRepository(":memory:");
+      try {
+        const restored = new ISARepository(restoredStorage.db);
+        restored.importArchive(archive);
+        expect(restored.listAnalysisReceipts(bundle.artifact.id)).toEqual([record]);
+      } finally {
+        restoredStorage.close();
+      }
+    }));
 });

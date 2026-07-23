@@ -11,6 +11,7 @@ import { isaCandidateEnvelopeSchema } from "./versioning.js";
 import { isaMigrationReceiptSchema } from "./legacyMigration.js";
 import { isaScopePackageSchema, isaScopeReconciliationReceiptSchema } from "./scopePackage.js";
 import { operationalTraceInputSchema } from "./trace.js";
+import { analysisReceiptRecordSchema } from "./receiptLedger.js";
 
 const nonEmpty = z.string().trim().min(1);
 const isoDateTime = z.string().datetime({ offset: true });
@@ -58,7 +59,8 @@ const isaArchiveBodySchema = z.object({
   migrationReceipts: z.array(isaMigrationReceiptSchema),
   operationalTraces: z.array(operationalTraceInputSchema).default([]),
   scopePackages: z.array(isaScopePackageSchema).default([]),
-  scopeReconciliationReceipts: z.array(isaScopeReconciliationReceiptSchema).default([])
+  scopeReconciliationReceipts: z.array(isaScopeReconciliationReceiptSchema).default([]),
+  analysisReceipts: z.array(analysisReceiptRecordSchema).default([])
 }).strict().superRefine((archive, context) => {
   const revisionIds = new Set(archive.manifests.map((item) => item.envelope.candidateRevisionId));
   if (revisionIds.size !== archive.manifests.length) context.addIssue({ code: "custom", path: ["manifests"], message: "ISA archive contains duplicate manifest revision IDs" });

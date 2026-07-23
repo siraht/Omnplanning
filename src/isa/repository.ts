@@ -91,7 +91,7 @@ export type ISADeletionReceipt = {
   artifactId: string;
   deletedAt: string;
   deleted: Record<
-    "migrationReceipts" | "learningRecords" | "gapAssessments" | "criterionEvaluations" | "currentStateSnapshots"
+    "migrationReceipts" | "analysisReceipts" | "learningRecords" | "gapAssessments" | "criterionEvaluations" | "currentStateSnapshots"
     | "traceProjections" | "criterionProjections" | "events" | "manifestComponents" | "manifests"
     | "operationalTraces" | "scopePackages" | "scopeReconciliationReceipts"
     | "artifacts" | "unreferencedComponentRevisions",
@@ -767,7 +767,8 @@ export class ISARepository {
       ).all(artifactId) as Array<{ package_json: string }>).map((row) => JSON.parse(row.package_json)),
       scopeReconciliationReceipts: (this.db.prepare(
         `SELECT receipt_json FROM isa_scope_reconciliation_receipts WHERE artifact_id = ? ORDER BY created_at, receipt_hash`
-      ).all(artifactId) as Array<{ receipt_json: string }>).map((row) => JSON.parse(row.receipt_json))
+      ).all(artifactId) as Array<{ receipt_json: string }>).map((row) => JSON.parse(row.receipt_json)),
+      analysisReceipts: this.listAnalysisReceipts(artifactId)
     });
   }
 
@@ -801,6 +802,18 @@ export class ISARepository {
     for (const assessment of archive.gapAssessments) {
       const { assessmentHash, ...body } = assessment;
       if (assessment.artifactId !== archive.artifactId || gapAssessmentHash(body) !== assessmentHash) throw new ISAIntegrityError(`invalid archived gap assessment: ${assessment.id}`);
+    }
+    for (const record of archive.analysisReceipts) {
+      const manifest = archive.manifests.find((item) =>
+        item.approvedVersion === record.purpose.source.artifactVersion
+        && item.bundle.artifact.semanticRootHash === record.purpose.source.semanticRootHash
+      );
+      if (!manifest) throw new ISAIntegrityError("archived analysis receipt references an absent approved manifest");
+      try {
+        validateAnalysisReceiptIngestion({ bundle: manifest.bundle, ...record });
+      } catch (error) {
+        throw new ISAIntegrityError(error instanceof Error ? error.message : "invalid archived analysis receipt");
+      }
     }
     this.db.transaction(() => {
       this.db.prepare(
@@ -878,6 +891,18 @@ export class ISARepository {
          proposal_hash, receipt_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
       ).run(receipt.receiptHash, receipt.packageHash, receipt.artifactId, receipt.status,
         receipt.proposalHash, JSON.stringify(receipt), receipt.createdAt);
+      for (const record of archive.analysisReceipts) this.db.prepare(
+        `INSERT INTO isa_analysis_receipts(receipt_hash, receipt_id, artifact_id, artifact_version,
+         manifest_revision_id, semantic_root_hash, slice_id, slice_hash, analysis_kind, capability_id,
+         status, purpose_slice_json, receipt_json, ingested_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        record.receiptHash, record.receipt.receiptId, record.purpose.source.artifactId,
+        record.purpose.source.artifactVersion, record.purpose.source.artifactRevisionId,
+        record.purpose.source.semanticRootHash, record.purpose.sliceId, record.receipt.purpose.sliceHash,
+        record.receipt.analysisKind, record.receipt.method.capabilityId, record.receipt.status,
+        JSON.stringify(record.purpose), JSON.stringify(record.receipt), record.ingestedAt
+      );
       if (archive.currentManifestRevisionId) {
         const current = archive.manifests.find((item) => item.envelope.candidateRevisionId === archive.currentManifestRevisionId);
         if (!current) throw new ISAIntegrityError("archive current manifest disappeared during import");
@@ -896,6 +921,7 @@ export class ISARepository {
     ).all(artifactId) as Array<{ revision_id: string }>).map((row) => row.revision_id);
     const deleted: ISADeletionReceipt["deleted"] = {
       migrationReceipts: count("isa_migration_receipts"),
+      analysisReceipts: count("isa_analysis_receipts"),
       operationalTraces: count("isa_operational_traces"),
       scopePackages: count("isa_scope_packages"),
       scopeReconciliationReceipts: count("isa_scope_reconciliation_receipts"),
